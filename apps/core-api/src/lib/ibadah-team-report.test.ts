@@ -44,4 +44,11 @@ describe('buildTeamReport', () => {
     expect(usher.perPertemuan).toBe(1.5);
   });
   it('per ibadah', () => expect(r.perIbadah.A).toEqual({ tugas: 3, pertemuan: 2, perPertemuan: 1.5 }));
+  it('per pekan (label hari Minggu) & per pertemuan', () => {
+    expect(r.perMinggu.weeks).toEqual(['2026-11-01', '2026-11-08']);
+    expect(r.perMinggu.rows[0]!.cells['2026-11-01']).toEqual({ pelayan: 2, hadir: 1 });
+    expect(r.perMinggu.rows[0]!.cells['2026-11-08']).toEqual({ pelayan: 1, hadir: 1 });
+    expect(r.perMinggu.totalPerWeek).toEqual({ '2026-11-01': 2, '2026-11-08': 1 });
+    expect(r.perPertemuanMap['A|2026-11-08']).toEqual({ pelayan: 1, hadir: 1 });
+  });
 });

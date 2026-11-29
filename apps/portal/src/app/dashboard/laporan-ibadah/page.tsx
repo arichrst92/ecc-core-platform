@@ -108,9 +108,88 @@ interface TeamData {
     kosong: number;
   }[];
   perIbadah: Record<string, { tugas: number; pertemuan: number; perPertemuan: number | null }>;
+  /** Server lama tidak mengirim field di bawah ini. */
+  perPertemuanMap?: Record<string, { pelayan: number; hadir: number }>;
+  perMinggu?: {
+    weeks: string[];
+    rows: { ibadahId: string; cells: Record<string, { pelayan: number; hadir: number }>; total: number }[];
+    totalPerWeek: Record<string, number>;
+  };
 }
 
-function TeamSection({ t, totalHadir }: { t: TeamData; totalHadir: number }) {
+/** Pelayan (orang berbeda) per ibadah per pekan — label = tanggal hari Minggu. */
+function TeamWeekly({ t, labels }: { t: TeamData; labels: Map<string, IbadahLabel> }) {
+  const pm = t.perMinggu;
+  if (!pm || !pm.weeks.length) return null;
+  const wl = (w: string) => new Date(`${w}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  const max = Math.max(1, ...pm.rows.flatMap((r) => Object.values(r.cells).map((c) => c.pelayan)));
+  return (
+    <div>
+      <div className="text-sm font-semibold text-neutral-800 mb-1">Pelayan per ibadah per minggu</div>
+      <p className="text-[11px] text-neutral-500 mb-2">
+        Jumlah orang berbeda yang melayani · kolom = tanggal hari Minggu (pekan Senin–Minggu) · angka kecil = tercatat hadir.
+      </p>
+      <div className="overflow-x-auto border border-neutral-100 rounded-lg">
+        <table className="text-sm min-w-full">
+          <thead className="bg-neutral-50 text-[11px] text-neutral-500 uppercase">
+            <tr>
+              <th className="text-left px-3 py-2 font-medium sticky left-0 bg-neutral-50 min-w-[180px]">Ibadah</th>
+              {pm.weeks.map((w) => (
+                <th key={w} className="text-right px-2.5 py-2 font-medium whitespace-nowrap">
+                  {wl(w)}
+                </th>
+              ))}
+              <th className="text-right px-3 py-2 font-medium">Total</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-neutral-100">
+            {pm.rows.map((r) => {
+              const l = labels.get(r.ibadahId);
+              return (
+                <tr key={r.ibadahId}>
+                  <td className="px-3 py-1.5 sticky left-0 bg-white">
+                    <span className="font-medium">{l?.nama ?? '—'}</span> <span className="text-xs text-neutral-400">{l?.jamMulai ?? ''}</span>
+                  </td>
+                  {pm.weeks.map((w) => {
+                    const c = r.cells[w];
+                    return (
+                      <td key={w} className="px-2.5 py-1.5 text-right tabular-nums">
+                        {c ? (
+                          <span
+                            className="inline-flex flex-col items-end rounded-md px-1.5 py-0.5"
+                            style={{ background: `rgba(20,184,166,${0.08 + (c.pelayan / max) * 0.3})` }}
+                            title={`${c.pelayan} pelayan · ${c.hadir} tercatat hadir`}
+                          >
+                            <span className="font-semibold text-teal-900">{c.pelayan}</span>
+                            <span className="text-[10px] text-teal-700">{c.hadir}</span>
+                          </span>
+                        ) : (
+                          <span className="text-neutral-300">—</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{r.total.toLocaleString('id-ID')}</td>
+                </tr>
+              );
+            })}
+            <tr className="bg-neutral-50 font-semibold">
+              <td className="px-3 py-1.5 sticky left-0 bg-neutral-50">Total</td>
+              {pm.weeks.map((w) => (
+                <td key={w} className="px-2.5 py-1.5 text-right tabular-nums">
+                  {(pm.totalPerWeek[w] ?? 0).toLocaleString('id-ID')}
+                </td>
+              ))}
+              <td className="px-3 py-1.5 text-right tabular-nums">{pm.rows.reduce((a, r) => a + r.total, 0).toLocaleString('id-ID')}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function TeamSection({ t, totalHadir, labels }: { t: TeamData; totalHadir: number; labels: Map<string, IbadahLabel> }) {
   const maxT = Math.max(1, ...t.perPelayanan.map((p) => p.tugas));
   const nf = (v: number | null) => (v == null ? '—' : v.toLocaleString('id-ID'));
   const kpis: [string, string][] = [
@@ -184,6 +263,7 @@ function TeamSection({ t, totalHadir }: { t: TeamData; totalHadir: number }) {
             </tbody>
           </table>
         </div>
+        <TeamWeekly t={t} labels={labels} />
       </div>
     </div>
   );
@@ -679,7 +759,11 @@ export default function LaporanIbadahPage() {
             </div>
           </div>
 
-          {hasTim ? <TeamSection t={d.tim!} totalHadir={d.summary.totalHadir} /> : null}
+          {hasTim ? <TeamSection
+              t={d.tim!}
+              totalHadir={d.summary.totalHadir}
+              labels={new Map([...d.occurrences.map((o) => [o.ibadahId, o.ibadah] as const), ...d.insights.perIbadah.map((p) => [p.ibadah.id, p.ibadah] as const)])}
+            /> : null}
 
           {d.kids ? <KidsSection k={d.kids} /> : null}
 
@@ -838,6 +922,7 @@ export default function LaporanIbadahPage() {
                     <th className="text-right px-4 py-2 font-medium">Jemaat</th>
                     <th className="text-right px-4 py-2 font-medium">Tamu</th>
                     <th className="text-right px-4 py-2 font-medium">Tamu baru</th>
+                    {hasTim ? <th className="text-right px-4 py-2 font-medium">Pelayan</th> : null}
                     <th className="text-left px-4 py-2 font-medium">Cara check-in</th>
                   </tr>
                 </thead>
@@ -859,6 +944,14 @@ export default function LaporanIbadahPage() {
                       <td className="px-4 py-2 text-right">{o.jemaat}</td>
                       <td className="px-4 py-2 text-right text-violet-700">{o.tamu}</td>
                       <td className="px-4 py-2 text-right text-violet-700">{o.tamuBaru || ''}</td>
+                      {hasTim ? (
+                        <td className="px-4 py-2 text-right text-teal-700" title="Pelayan (orang berbeda) · tercatat hadir">
+                          {(() => {
+                            const c = d.tim!.perPertemuanMap?.[`${o.ibadahId}|${o.tanggal}`];
+                            return c ? `${c.pelayan}` : '—';
+                          })()}
+                        </td>
+                      ) : null}
                       <td className="px-4 py-2">
                         <MethodInline methods={o.methods} />
                       </td>
@@ -866,7 +959,7 @@ export default function LaporanIbadahPage() {
                   ))}
                   {occ.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="text-center text-neutral-400 py-8">
+                      <td colSpan={hasTim ? 10 : 9} className="text-center text-neutral-400 py-8">
                         Tidak ada pertemuan di periode ini.
                       </td>
                     </tr>

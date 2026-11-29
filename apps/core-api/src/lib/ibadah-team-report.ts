@@ -10,6 +10,7 @@
  * dalam laporan pada tanggal yang sama. Tidak check-in ≠ pasti tidak datang.
  */
 import { prisma } from '@ecc/database';
+import { weekSunday } from './attendance-report.js';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -45,6 +46,19 @@ export interface TeamReport {
   }[];
   /** ibadahId → rata-rata petugas per pertemuan. */
   perIbadah: Record<string, { tugas: number; pertemuan: number; perPertemuan: number | null }>;
+  /** Pelayan (orang berbeda) per pertemuan: `${ibadahId}|${tanggal}` → jumlah. */
+  perPertemuanMap: Record<string, { pelayan: number; hadir: number }>;
+  /**
+   * Pelayan per ibadah per pekan (label = tanggal hari Minggu, sama dengan tren).
+   * Sel = orang berbeda yang melayani ibadah itu di pekan itu.
+   */
+  perMinggu: {
+    weeks: string[];
+    rows: { ibadahId: string; cells: Record<string, { pelayan: number; hadir: number }>; total: number }[];
+    totalPerWeek: Record<string, number>;
+  };
+  /** Rinci per pekan × ibadah × pelayanan (Excel). */
+  perMingguPelayanan: { week: string; ibadahId: string; pelayanan: string; pelayan: number; hadir: number }[];
   /** Daftar petugas (untuk Excel). */
   daftar: { pelayanan: string; nama: string; peran: string; tugas: number; hadir: number }[];
 }
@@ -71,12 +85,22 @@ export function buildTeamReport(
   let hadir = 0;
   let pertemuanDenganTim = 0;
   const hadirKeys = new Set<string>();
+  const perPertemuanMap: TeamReport['perPertemuanMap'] = {};
+  // pekan|ibadah → orang (union) ; pekan|ibadah|pelayanan → orang
+  const wk = new Map<string, { ibadahId: string; week: string; orang: Set<string>; hadir: Set<string> }>();
+  const wkPel = new Map<string, { week: string; ibadahId: string; pelayanan: string; orang: Set<string>; hadir: Set<string> }>();
 
   for (const o of occurrences) {
     const ls = linksBy.get(o.ibadahId) ?? [];
     if (!ls.length) continue;
     pertemuanDenganTim++;
     let slotsHere = 0;
+    const week = weekSunday(new Date(`${o.tanggal}T00:00:00.000Z`));
+    const occPeople = new Set<string>();
+    const occHadir = new Set<string>();
+    const wKey = `${week}|${o.ibadahId}`;
+    const w = wk.get(wKey) ?? { ibadahId: o.ibadahId, week, orang: new Set<string>(), hadir: new Set<string>() };
+    wk.set(wKey, w);
     for (const l of ls) {
       const overrides = l.petugas.filter((p) => p.tanggalIbadah && ymd(p.tanggalIbadah) === o.tanggal);
       const eff = overrides.length ? overrides : l.petugas.filter((p) => p.tanggalIbadah === null);
@@ -84,8 +108,19 @@ export function buildTeamReport(
       const a = perPel.get(l.pelayananId) ?? { nama: l.pelayananNama, petugas: new Set<string>(), tugas: 0, pertemuan: 0, hadir: 0, kosong: 0 };
       a.pertemuan++;
       if (!uniq.size) a.kosong++;
+      const wpKey = `${wKey}|${l.pelayananId}`;
+      const wp = wkPel.get(wpKey) ?? { week, ibadahId: o.ibadahId, pelayanan: l.pelayananNama, orang: new Set<string>(), hadir: new Set<string>() };
+      wkPel.set(wpKey, wp);
       for (const p of uniq.values()) {
         const h = attended.has(`${o.tanggal}|${p.jemaatId}`);
+        occPeople.add(p.jemaatId);
+        w.orang.add(p.jemaatId);
+        wp.orang.add(p.jemaatId);
+        if (h) {
+          occHadir.add(p.jemaatId);
+          w.hadir.add(p.jemaatId);
+          wp.hadir.add(p.jemaatId);
+        }
         a.petugas.add(p.jemaatId);
         a.tugas++;
         if (h) a.hadir++;
@@ -104,6 +139,7 @@ export function buildTeamReport(
       }
       perPel.set(l.pelayananId, a);
     }
+    perPertemuanMap[`${o.ibadahId}|${o.tanggal}`] = { pelayan: occPeople.size, hadir: occHadir.size };
     const pi = perIbadah[o.ibadahId] ?? { tugas: 0, pertemuan: 0, perPertemuan: null };
     pi.tugas += slotsHere;
     pi.pertemuan++;
@@ -112,6 +148,16 @@ export function buildTeamReport(
   }
 
   const di_luar = Math.max(0, totalHadir - hadirKeys.size);
+  const weeks = [...new Set([...wk.values()].map((x) => x.week))].sort();
+  const rowsBy = new Map<string, TeamReport['perMinggu']['rows'][number]>();
+  const totalPerWeek: Record<string, number> = {};
+  for (const x of wk.values()) {
+    const r = rowsBy.get(x.ibadahId) ?? { ibadahId: x.ibadahId, cells: {}, total: 0 };
+    r.cells[x.week] = { pelayan: x.orang.size, hadir: x.hadir.size };
+    r.total += x.orang.size;
+    rowsBy.set(x.ibadahId, r);
+    totalPerWeek[x.week] = (totalPerWeek[x.week] ?? 0) + x.orang.size;
+  }
   return {
     tim: perPel.size,
     petugas: allPetugas.size,
@@ -136,6 +182,12 @@ export function buildTeamReport(
       }))
       .sort((x, y) => y.tugas - x.tugas || x.nama.localeCompare(y.nama)),
     perIbadah,
+    perPertemuanMap,
+    perMinggu: { weeks, rows: [...rowsBy.values()].sort((a, b) => b.total - a.total), totalPerWeek },
+    perMingguPelayanan: [...wkPel.values()]
+      .filter((x) => x.orang.size > 0)
+      .map((x) => ({ week: x.week, ibadahId: x.ibadahId, pelayanan: x.pelayanan, pelayan: x.orang.size, hadir: x.hadir.size }))
+      .sort((a, b) => a.week.localeCompare(b.week) || a.ibadahId.localeCompare(b.ibadahId) || a.pelayanan.localeCompare(b.pelayanan)),
     daftar: [...people.values()].sort((x, y) => x.pelayanan.localeCompare(y.pelayanan) || y.tugas - x.tugas || x.nama.localeCompare(y.nama)),
   };
 }

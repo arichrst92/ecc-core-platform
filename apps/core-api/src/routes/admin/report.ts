@@ -475,6 +475,12 @@ reportRouter.get('/ibadah', async (req, res) => {
   res.json({ success: true, data: await ibadahReportData(req) });
 });
 
+/** Label ibadah dari data laporan (untuk tabel tim pelayanan di Excel). */
+function ibadahLabelOf(d: Awaited<ReturnType<typeof ibadahReportData>>, id: string) {
+  const o = d.occurrences.find((x) => x.ibadahId === id);
+  return o?.ibadah ?? { nama: '—', jamMulai: '', cabang: null as string | null };
+}
+
 reportRouter.get('/ibadah/export', async (req, res) => {
   await assertAccess(req, 'laporan-ibadah');
   const d = await ibadahReportData(req);
@@ -567,6 +573,21 @@ reportRouter.get('/ibadah/export', async (req, res) => {
             ['Pelayanan', 'Petugas', 'Tugas', 'Pertemuan', 'Per pertemuan', 'Tercatat hadir', 'Tercatat hadir (%)', 'Pertemuan tanpa petugas'],
             ...d.tim.perPelayanan.map((p) => [p.nama, p.petugas, p.tugas, p.pertemuan, p.perPertemuan ?? '', p.hadir, p.persenHadir ?? '', p.kosong]),
             [],
+            ['PELAYAN PER IBADAH PER MINGGU (orang berbeda; tanggal = hari Minggu, pekan Senin–Minggu)'],
+            ['Ibadah', 'Jam', 'Cabang', ...d.tim.perMinggu.weeks, 'Total'],
+            ...d.tim.perMinggu.rows.map((r) => {
+              const l = ibadahLabelOf(d, r.ibadahId);
+              return [l.nama, l.jamMulai, l.cabang ?? '', ...d.tim!.perMinggu.weeks.map((w) => r.cells[w]?.pelayan ?? ''), r.total];
+            }),
+            ['Total', '', '', ...d.tim.perMinggu.weeks.map((w) => d.tim!.perMinggu.totalPerWeek[w] ?? 0), d.tim.perMinggu.rows.reduce((a, r) => a + r.total, 0)],
+            [],
+            ['PELAYAN PER MINGGU PER PELAYANAN'],
+            ['Minggu', 'Ibadah', 'Jam', 'Cabang', 'Pelayanan', 'Pelayan', 'Tercatat hadir'],
+            ...d.tim.perMingguPelayanan.map((x) => {
+              const l = ibadahLabelOf(d, x.ibadahId);
+              return [x.week, l.nama, l.jamMulai, l.cabang ?? '', x.pelayanan, x.pelayan, x.hadir];
+            }),
+            [],
             ['DAFTAR PETUGAS', 'Nama', 'Peran', 'Tugas', 'Tercatat hadir'],
             ...d.tim.daftar.map((x) => [x.pelayanan, x.nama, x.peran, x.tugas, x.hadir]),
             [],
@@ -591,7 +612,7 @@ reportRouter.get('/ibadah/export', async (req, res) => {
       ]),
       [],
       ['PER PERTEMUAN'],
-      ['Tanggal', 'Ibadah', 'Jam', 'Cabang', 'Total hadir', 'Seat', 'Okupansi (%)', 'Jemaat', 'Tamu', 'Tamu baru', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m])],
+      ['Tanggal', 'Ibadah', 'Jam', 'Cabang', 'Total hadir', 'Seat', 'Okupansi (%)', 'Jemaat', 'Tamu', 'Tamu baru', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m]), 'Pelayan', 'Pelayan tercatat hadir'],
       ...d.occurrences.map((o) => [
         o.tanggal,
         o.ibadah.nama,
@@ -604,6 +625,8 @@ reportRouter.get('/ibadah/export', async (req, res) => {
         o.tamu,
         o.tamuBaru,
         ...CHECKIN_METHODS.map((m) => o.methods[m]),
+        d.tim?.perPertemuanMap[`${o.ibadahId}|${o.tanggal}`]?.pelayan ?? '',
+        d.tim?.perPertemuanMap[`${o.ibadahId}|${o.tanggal}`]?.hadir ?? '',
       ]),
       [],
       ['ULASAN JEMAAT', 'Jumlah', 'Rata-rata (1–5)', 'Komentar'],

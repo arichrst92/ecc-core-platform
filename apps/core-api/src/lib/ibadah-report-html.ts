@@ -9,7 +9,7 @@ import { reportIcon } from './report-icons.js';
 import { esc, fmtTgl } from './print-report.js';
 import { CHECKIN_METHODS, METHOD_LABEL, type MethodCount } from './attendance-report.js';
 import { VISUAL_CSS } from './visual-svg.js';
-import { REPORT_CSS, barRow, columnChart, donut, kpi, n, pctTxt, section } from './cabang-report-html.js';
+import { REPORT_CSS, SLIDE_CSS, barRow, columnChart, donut, kpi, n, pctTxt, section } from './cabang-report-html.js';
 import { reviewSectionHtml } from './service-review-html.js';
 
 /** Bentuk data dari routes/admin/report.ts → ibadahReportData(). */
@@ -107,8 +107,8 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
   const trend = columnChart(
     d.trend.map((t: { week: string; jemaat: number; tamu: number }) => ({ label: fmtTgl(t.week).replace(/ \d{4}$/, ''), value: t.jemaat + t.tamu })),
     '#f97316',
-    720,
-    150,
+    1100,
+    165,
   );
 
   const methods = donut(
@@ -220,7 +220,7 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
       ${barRow('Masih hadir 4 minggu terakhir', n(rt.tetapHadir), rt.rutin ? (rt.tetapHadir / rt.rutin) * 100 : 0, '#14b8a6')}
       ${barRow('Mulai jarang hadir', n(rt.mulaiJarang), rt.rutin ? (rt.mulaiJarang / rt.rutin) * 100 : 0, '#f59e0b')}
       <div class="sub-t" style="margin-top:8px">Pertama kali hadir di periode ini: <b>${n(rt.pertamaKali)}</b> jemaat</div>
-      <p class="muted small" style="margin-top:4px">Rutin = hadir ≥ ${rt.minHadir}× pada ${fmtTgl(rt.jendelaDasar.from)} – ${fmtTgl(rt.jendelaDasar.to)}; mulai jarang = tidak hadir ${fmtTgl(
+      <p class="muted small" style="margin-top:4px">Daftar nama: Portal → Jemaat → filter <b>Butuh followup</b>. Rutin = hadir ≥ ${rt.minHadir}× pada ${fmtTgl(rt.jendelaDasar.from)} – ${fmtTgl(rt.jendelaDasar.to)}; mulai jarang = tidak hadir ${fmtTgl(
         rt.jendelaBaru.from,
       )} – ${fmtTgl(rt.jendelaBaru.to)}.</p>`
     : '<p class="muted">—</p>';
@@ -267,17 +267,6 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
         )
         .join('')}</tbody></table>`
     : '';
-  const jarangHtml =
-    rt && rt.daftar.length
-      ? `<table><thead><tr><th>Nama</th><th>Cabang</th><th class="r">Hadir sebelumnya</th><th>Terakhir hadir</th><th>Ibadah terakhir</th></tr></thead><tbody>${rt.daftar
-          .slice(0, 40)
-          .map(
-            (x) =>
-              `<tr><td><b>${esc(x.nama)}</b></td><td>${esc(x.cabang ?? '—')}</td><td class="r">${n(x.kaliHadir)}×</td><td>${fmtTgl(x.terakhir)}</td><td class="muted">${esc(x.ibadahTerakhir ?? '—')}</td></tr>`,
-          )
-          .join('')}</tbody></table>${rt.daftar.length > 40 ? `<p class="muted small">+${n(rt.daftar.length - 40)} lainnya — daftar lengkap (dengan no HP) di Excel.</p>` : ''}`
-      : '';
-
   // Pelayan per ibadah per minggu (PDF).
   const timWeekly =
     hasTim && tim!.perMinggu && tim!.perMinggu.weeks.length
@@ -327,7 +316,7 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
 
   return `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><title>Laporan Ibadah — ${d.period.from} s.d. ${d.period.to}</title>
-<style>${REPORT_CSS}${VISUAL_CSS}
+<style>${REPORT_CSS}${SLIDE_CSS}${VISUAL_CSS}
   .gb { display: inline-block; margin-top: 4px; font-size: 8.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
   .tm-g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .tm-k { background: #f0fdfa; border-radius: 10px; padding: 7px 10px; } .tm-v { font-size: 16px; font-weight: 800; color: #0f766e; } .tm-l { font-size: 8.5px; color: #475569; }
@@ -361,7 +350,6 @@ ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : 
     ${section('Retensi Jemaat', '🎯', '#f59e0b', retensiHtml, 'Jemaat (bukan tamu) di ibadah dalam laporan ini')}
     ${section('Perjalanan Tamu', '🙋', '#8b5cf6', tamuHtml, 'Dari datang sampai jadi jemaat')}
   </div>
-  ${jarangHtml ? section(`Jemaat Mulai Jarang Hadir (${n(rt!.mulaiJarang)})`, '🎯', '#f59e0b', jarangHtml, 'Untuk tindak lanjut gembala / homecell — diurutkan dari yang paling rutin sebelumnya') : ''}
 
   ${kidsSection}
   ${section('Ringkasan per Ibadah', '⛪', '#f97316', perIbadahTable, 'Pertemuan ada kehadiran / terjadwal · okupansi = rata-rata hadir ÷ seat · vs lalu = total dibanding periode sebelumnya')}

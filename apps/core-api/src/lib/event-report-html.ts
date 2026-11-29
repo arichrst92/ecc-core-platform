@@ -8,7 +8,7 @@ import { ideaLogoSvg } from './idea-logo.js';
 import { reportIcon } from './report-icons.js';
 import { esc, fmtTgl } from './print-report.js';
 import { CHECKIN_METHODS, METHOD_LABEL, type MethodCount } from './attendance-report.js';
-import { REPORT_CSS, barRow, donut, kpi, n, pctTxt, section } from './cabang-report-html.js';
+import { REPORT_CSS, SLIDE_CSS, barRow, donut, kpi, n, pctTxt, section } from './cabang-report-html.js';
 import { reviewSectionHtml } from './service-review-html.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -178,7 +178,7 @@ export function renderEventReportHtml(d: EventReportData, opts: { isMobileUa: bo
 
   return `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><title>Laporan Event — ${d.period ? `${d.period.from} s.d. ${d.period.to}` : 'event'}</title>
-<style>${REPORT_CSS}
+<style>${REPORT_CSS}${SLIDE_CSS}
   .gb { display: inline-block; margin-top: 4px; font-size: 8.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
   .gb-up { background: #dcfce7; color: #15803d; } .gb-down { background: #fee2e2; color: #b91c1c; } .gb-n { background: #f1f5f9; color: #94a3b8; }
   .hl { display: flex; gap: 6px; align-items: baseline; font-size: 9px; padding: 3px 0; border-bottom: 1px solid #f1f5f9; } .hl-v { margin-left: auto; font-weight: 800; color: #0f172a; white-space: nowrap; }

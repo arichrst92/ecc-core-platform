@@ -16,6 +16,7 @@ import { requireMenu } from '../../middleware/require-menu.js';
 import { z } from 'zod';
 import { phoneSearchTerms } from '../../lib/phone-search.js';
 import { JUNK_LABEL, invalidateJunkCache, junkMap, junkSummary } from '../../lib/junk-data.js';
+import { FOLLOWUP_LABEL, followupMap, followupSummary, type FollowupInfo } from '../../lib/jemaat-followup.js';
 import { audit } from '../../lib/audit.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { deleteProfilePhoto, saveProfilePhoto } from '../../lib/storage.js';
@@ -128,6 +129,7 @@ jemaatRouter.get('/', async (req, res) => {
   const journeySteps = await loadJourneySteps();
   applyJourneyFilter(req, where, journeySteps);
   const junk = await applySumberJunkFilter(req, where);
+  const followup = await applyFollowupFilter(req, where);
 
   // Filter usia: tanggalLahir antara (now - umurMax) .. (now - umurMin)
   // Mis. umurMin=20 umurMax=30 → tanggalLahir between (today-30y) and (today-20y).
@@ -221,6 +223,8 @@ jemaatRouter.get('/', async (req, res) => {
       spiritualJourney: journeySteps.length ? stageOf(journeySteps, d.jemaatRoles) : null,
       // Potensial junk data: kode + label alasan (kosong = tidak ditandai).
       junk: (junk.get(d.id) ?? []).map((k) => ({ kode: k, label: JUNK_LABEL[k] ?? k })),
+      // Butuh followup (sebelumnya rutin, sekarang tidak terlihat di ibadah). null = tidak.
+      followup: followup.get(d.id) ?? null,
       sumber: d.legacyShiftsoftId != null ? 'SHIFTSOFT' : d.primaryGuardianId || d.registeredViaJemaatId ? 'KELUARGA' : 'APP_PORTAL',
     })),
     meta: { page: q.page, limit: q.limit, total, totalPages: Math.ceil(total / q.limit) },
@@ -252,6 +256,26 @@ async function applySumberJunkFilter(req: any, where: any): Promise<Map<string, 
     and.push({ id: { in: ids.length ? ids : ['00000000-0000-0000-0000-000000000000'] } });
   }
   if (and.length) where.AND = and;
+  return map;
+}
+
+/**
+ * Filter ?followup=ya|MULAI_JARANG|LAMA (Butuh Followup, lib/jemaat-followup.ts).
+ * Mengembalikan peta info followup (dipakai untuk kolom / export).
+ */
+async function applyFollowupFilter(req: any, where: any): Promise<Map<string, FollowupInfo>> {
+  const map = await followupMap();
+  const f = getQueryString(req, 'followup');
+  if (f === 'ya' || f === 'MULAI_JARANG' || f === 'LAMA') {
+    const ids = [...map.entries()].filter(([, v]) => f === 'ya' || v.level === f).map(([id]) => id);
+    const and: any[] = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+    and.push({ id: { in: ids.length ? ids : ['00000000-0000-0000-0000-000000000000'] } });
+    where.AND = and;
+  } else if (f === 'tidak') {
+    const and: any[] = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+    and.push({ id: { notIn: [...map.keys()] } });
+    where.AND = and;
+  }
   return map;
 }
 
@@ -610,6 +634,7 @@ jemaatRouter.get('/export', async (req, res) => {
   const journeySteps = await loadJourneySteps();
   applyJourneyFilter(req, where, journeySteps);
   const junk = await applySumberJunkFilter(req, where);
+  const followup = await applyFollowupFilter(req, where);
   const rows = await fetchJemaatForExport(where);
 
   const dataRows = rows.map((r: any) => {
@@ -690,6 +715,13 @@ jemaatRouter.get('/export', async (req, res) => {
         : '',
       sumber: r.legacyShiftsoftId != null ? 'Shiftsoft' : r.primaryGuardianId || r.registeredViaJemaatId ? 'Didaftarkan keluarga' : 'App / Portal',
       potensialJunk: (junk.get(r.id) ?? []).map((k: string) => JUNK_LABEL[k] ?? k).join('; '),
+      followupInfo: followup.get(r.id),
+      butuhFollowup: followup.get(r.id)?.label ?? '',
+      followupMinggu: followup.get(r.id)?.mingguAbsen ?? '',
+      followupTerakhir: followup.get(r.id) ? `${followup.get(r.id)!.terakhir}${followup.get(r.id)!.ibadahTerakhir ? ` (${followup.get(r.id)!.ibadahTerakhir})` : ''}` : '',
+      followupSebelumnya: followup.get(r.id)?.kaliSebelumnya ?? '',
+      followupHomecell: followup.get(r.id) ? (followup.get(r.id)!.masihHomecell ? 'Ya' : 'Tidak') : '',
+      followupApp: followup.get(r.id) ? (followup.get(r.id)!.masihApp ? 'Ya' : 'Tidak') : '',
       lastLogin: r.user?.lastLoginAt
         ? new Date(r.user.lastLoginAt).toISOString().slice(0, 19).replace('T', ' ')
         : 'Belum pernah login',
@@ -727,6 +759,12 @@ jemaatRouter.get('/export', async (req, res) => {
     'Last Login',
     'Sumber Data',
     'Potensial Junk',
+    'Butuh Followup',
+    'Minggu Tidak Hadir',
+    'Terakhir Hadir Ibadah',
+    'Hadir Sebelumnya (12 minggu)',
+    'Masih Hadir Homecell',
+    'Masih Buka Els App',
   ];
   const KEYS: (keyof (typeof dataRows)[number])[] = [
     'kode',
@@ -759,6 +797,12 @@ jemaatRouter.get('/export', async (req, res) => {
     'lastLogin',
     'sumber',
     'potensialJunk',
+    'butuhFollowup',
+    'followupMinggu',
+    'followupTerakhir',
+    'followupSebelumnya',
+    'followupHomecell',
+    'followupApp',
   ];
   const timestamp = new Date().toISOString().slice(0, 10);
 
@@ -806,7 +850,11 @@ jemaatRouter.get('/export', async (req, res) => {
   <td>${escapeHtml(row.ministry)}${row.levelPelayanan ? `<div class="sub">Level tertinggi ${escapeHtml(row.levelPelayanan)}</div>` : ''}</td>
   <td>${escapeHtml([row.pekerjaan, row.statusPernikahan].filter(Boolean).join(' · '))}</td>
   <td>${escapeHtml(row.spiritualJourney)}</td>
-  <td class="bds">${badge(row.status, row.status === 'Aktif' ? '#DCFCE7' : '#F5F5F5', row.status === 'Aktif' ? '#15803D' : '#737373')}${badge(row.elsApp === 'Sudah' ? 'Els App' : '', '#FFEDD5', '#C2410C', 'smartphone')}${badge(row.homecellLeader === 'Ya' ? 'HC Leader' : '', '#EDE9FE', '#6D28D9', 'home')}${badge(row.zoneLeader === 'Ya' ? 'Zone Leader' : '', '#E0F2FE', '#0369A1', 'mapPinned')}</td>
+  <td class="bds">${badge(row.status, row.status === 'Aktif' ? '#DCFCE7' : '#F5F5F5', row.status === 'Aktif' ? '#15803D' : '#737373')}${badge(row.elsApp === 'Sudah' ? 'Els App' : '', '#FFEDD5', '#C2410C', 'smartphone')}${badge(row.homecellLeader === 'Ya' ? 'HC Leader' : '', '#EDE9FE', '#6D28D9', 'home')}${badge(row.zoneLeader === 'Ya' ? 'Zone Leader' : '', '#E0F2FE', '#0369A1', 'mapPinned')}${
+    row.followupInfo
+      ? `${badge(`${row.followupInfo.label} · ${row.followupInfo.mingguAbsen} mgg`, row.followupInfo.level === 'LAMA' ? '#FEE2E2' : '#FEF3C7', row.followupInfo.level === 'LAMA' ? '#B91C1C' : '#B45309')}<div class="sub">Terakhir ${escapeHtml(row.followupInfo.terakhir)} · sebelumnya ${row.followupInfo.kaliSebelumnya}×${row.followupInfo.masihHomecell ? ' · masih homecell' : ''}${row.followupInfo.masihApp ? ' · masih buka app' : ''}</div>`
+      : ''
+  }</td>
 </tr>`,
       )
       .join('');
@@ -815,7 +863,7 @@ jemaatRouter.get('/export', async (req, res) => {
 <html lang="id"><head><meta charset="utf-8">
 <title>Daftar Jemaat — ${timestamp}</title>
 <style>
-  @page { size: A4 landscape; margin: 10mm; }
+  @page { size: 338.67mm 190.5mm; margin: 8mm; }
   * { box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 9.5px; color: #171717; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .wrap { padding: 8mm; }
@@ -883,7 +931,9 @@ ${
   <div class="hero-ic">${xi('users', 22, '#fff')}</div>
   <div style="flex:1">
     <h1>Daftar Jemaat ECC</h1>
-    <div class="meta"><span>${xi('users', 11, '#fff')} ${n.toLocaleString('id-ID')} jemaat</span><span>${xi('calendar', 11, '#fff')} Diekspor ${escapeHtml(new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }))} WIB</span></div>
+    <div class="meta"><span>${xi('users', 11, '#fff')} ${n.toLocaleString('id-ID')} jemaat</span>${
+      cnt((r) => !!r.followupInfo) ? `<span>${xi('userCheck', 11, '#fff')} ${cnt((r) => !!r.followupInfo).toLocaleString('id-ID')} butuh followup</span>` : ''
+    }<span>${xi('calendar', 11, '#fff')} Diekspor ${escapeHtml(new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }))} WIB</span></div>
   </div>
   <div style="background:#fff;border-radius:10px;padding:5px 9px;display:flex"><img src="${portalUrl}/logo-ecc-church.webp" alt="ECC" onerror="this.parentElement.style.display='none'" style="height:28px;width:auto"/></div>
 </div>
@@ -1008,6 +1058,8 @@ async function exportFilterChips(req: any, steps: JourneySteps): Promise<{ icon:
   add('users', 'Pernikahan', kos(q('statusPernikahan')));
   const sumber = q('sumber');
   add('database', 'Sumber data', sumber === 'SHIFTSOFT' ? 'Shiftsoft (impor)' : sumber === 'KELUARGA' ? 'Didaftarkan keluarga' : sumber === 'APP_PORTAL' ? 'App / Portal' : null);
+  const fu = q('followup');
+  add('userCheck', 'Butuh followup', fu === 'ya' ? 'Semua tingkat' : fu === 'MULAI_JARANG' || fu === 'LAMA' ? FOLLOWUP_LABEL[fu] : fu === 'tidak' ? 'Tidak' : null);
   add('database', 'Potensial junk', q('junk') === '1' ? (q('junkAlasan') ? JUNK_LABEL[q('junkAlasan')!] ?? q('junkAlasan')! : 'Semua alasan') : null);
   return out;
 }
@@ -1135,6 +1187,11 @@ jemaatRouter.get('/by-kode/:kode', async (req, res) => {
 });
 
 // ===== Potensial junk data =====
+// GET /admin/jemaat/followup-summary → { total, mulaiJarang, lama }
+jemaatRouter.get('/followup-summary', async (_req, res) => {
+  res.json({ success: true, data: await followupSummary() });
+});
+
 // GET /admin/jemaat/junk-summary → { total, perAlasan: { KODE: n }, label }
 jemaatRouter.get('/junk-summary', async (_req, res) => {
   res.json({ success: true, data: { ...(await junkSummary()), label: JUNK_LABEL } });

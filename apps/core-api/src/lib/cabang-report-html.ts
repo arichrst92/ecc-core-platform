@@ -117,6 +117,19 @@ export function columnChart(data: { label: string; value: number }[], color: str
 }
 
 /** CSS laporan visual (dipakai laporan cabang & laporan ibadah). */
+/**
+ * Tambahan untuk laporan ukuran slide 16:9 (seukuran PowerPoint yang di-PDF-kan,
+ * 13,33 × 7,5 inci, landscape). Ditaruh SETELAH REPORT_CSS.
+ */
+export const SLIDE_CSS = `
+  @page { size: 338.67mm 190.5mm; margin: 8mm; }
+  .page { max-width: 322mm; }
+  .kpis { grid-template-columns: repeat(6, 1fr); }
+  .kpi-v { font-size: 18px; }
+  .grid2 { break-inside: avoid; }
+  table { break-inside: auto; } tr { break-inside: avoid; } thead { display: table-header-group; }
+`;
+
 export const REPORT_CSS = `  @page { size: A4 portrait; margin: 10mm; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 10px; color: #0f172a; margin: 0; background: #f8fafc; }

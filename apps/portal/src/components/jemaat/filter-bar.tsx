@@ -35,6 +35,8 @@ export interface JemaatFilterState {
   junk: string;
   /** Kode alasan junk tertentu ('' = semua alasan). */
   junkAlasan: string;
+  /** Butuh followup: '' = semua, 'ya' = semua tingkat, MULAI_JARANG / LAMA, 'tidak'. Opsional (state lama tersimpan). */
+  followup?: string;
   // 2026-11 — multi-select struktur (menggantikan cabangId/homecellAreaId/homecellId tunggal)
   cabangIds?: string[];
   homecellAreaIds?: string[];
@@ -69,6 +71,7 @@ export const defaultJemaatFilter: JemaatFilterState = {
   sumber: '',
   junk: '',
   junkAlasan: '',
+  followup: '',
   cabangIds: [],
   homecellAreaIds: [],
   homecellIds: [],
@@ -116,6 +119,7 @@ export function toJemaatQueryParams(s: JemaatFilterState): Record<string, string
     sumber: s.sumber || undefined,
     junk: s.junk || undefined,
     junkAlasan: s.junk && s.junkAlasan ? s.junkAlasan : undefined,
+    followup: s.followup || undefined,
     sortBy: s.sortBy,
     sortOrder: s.sortOrder,
   };
@@ -145,7 +149,8 @@ export function isFilterActive(s: JemaatFilterState): boolean {
     !!s.statusPernikahan ||
     !!s.journeyStage ||
     !!s.sumber ||
-    !!s.junk
+    !!s.junk ||
+    !!s.followup
   );
 }
 
@@ -169,6 +174,12 @@ export function JemaatFilterBar({ value, onChange }: Props) {
           '/admin/jemaat/junk-summary',
         )
       ).data.data,
+    staleTime: 5 * 60_000,
+  });
+  const followupQ = useQuery({
+    queryKey: ['jemaat', 'followup-summary'],
+    queryFn: async () =>
+      (await apiClient.get<{ data: { total: number; mulaiJarang: number; lama: number } }>('/admin/jemaat/followup-summary')).data.data,
     staleTime: 5 * 60_000,
   });
   const rolesQ = useQuery({
@@ -445,6 +456,16 @@ export function JemaatFilterBar({ value, onChange }: Props) {
             <option value="APP_PORTAL">App / Portal</option>
             <option value="SHIFTSOFT">Shiftsoft (impor)</option>
             <option value="KELUARGA">Didaftarkan keluarga</option>
+          </select>
+        </Field>
+
+        <Field label="Butuh followup">
+          <select value={value.followup ?? ''} onChange={(e) => patch({ followup: e.target.value })} className={selectCls}>
+            <option value="">Semua jemaat</option>
+            <option value="ya">Butuh followup{followupQ.data ? ` (${followupQ.data.total.toLocaleString('id-ID')})` : ''}</option>
+            <option value="MULAI_JARANG">— Mulai jarang, 4–7 minggu{followupQ.data ? ` (${followupQ.data.mulaiJarang.toLocaleString('id-ID')})` : ''}</option>
+            <option value="LAMA">— Lama tidak hadir, 8–26 minggu{followupQ.data ? ` (${followupQ.data.lama.toLocaleString('id-ID')})` : ''}</option>
+            <option value="tidak">Tidak butuh followup</option>
           </select>
         </Field>
 

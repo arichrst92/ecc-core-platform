@@ -4,6 +4,7 @@ import { createJemaatSchema, updateJemaatSchema } from '@ecc/shared-types';
 import type { ResourceConfig } from '../crud-types';
 import { statusBadge, nestedField, calcAge } from './render-helpers';
 import { JunkBadge, type JunkReason } from '@/components/jemaat/junk-badge';
+import { FollowupCell, type FollowupInfo } from '@/components/jemaat/followup-cell';
 import { mailUrl, waUrl } from '@/lib/contact-links';
 
 const API_BASE = process.env.NEXT_PUBLIC_CORE_API_URL ?? '';
@@ -343,6 +344,12 @@ export function buildJemaatResource(
             </span>
           );
         },
+      },
+      {
+        key: 'followup',
+        label: 'Butuh Followup',
+        width: '170px',
+        render: (_v, row) => <FollowupCell f={row.followup as FollowupInfo | null | undefined} />,
       },
       { key: 'isActive', label: 'Status', width: '80px', render: statusBadge },
     ],

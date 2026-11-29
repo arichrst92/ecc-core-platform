@@ -92,6 +92,20 @@ describe('buildEventReport', () => {
     expect(r.summary.tamuUnik).toBe(1);
     expect(r.guests[0]!.walkIn).toBe(true);
   });
+  it('event tanpa absensi / belum mulai tidak menurunkan % hadir', () => {
+    const r2 = buildEventReport(
+      ['E', 'G'],
+      [
+        ...rows,
+        { eventId: 'G', status: 'DAFTAR', checkinMethod: null, guestSource: null, invitedByJemaatId: null, jemaat: j('j5') },
+        { eventId: 'G', status: 'DAFTAR', checkinMethod: null, guestSource: null, invitedByJemaatId: null, jemaat: j('j6') },
+      ],
+      new Set(['E']),
+    );
+    expect(r2.events.find((x) => x.eventId === 'G')!.persenHadir).toBeNull();
+    expect(r2.summary.persenHadir).toBe(67);
+    expect(r2.summary.eventTanpaPersen).toBe(1);
+  });
 });
 
 describe('okupansi seat', () => {

@@ -244,7 +244,12 @@ export interface EventReportRow {
   methods: MethodCount;
 }
 
-export function buildEventReport(eventIds: string[], rows: EventParticipationRow[]) {
+/**
+ * @param tracked event yang kehadirannya memang dicatat & sudah dimulai. Bila
+ *   diisi, % hadir hanya dihitung untuk event ini (event tanpa absensi / belum
+ *   mulai → persenHadir null dan tidak menurunkan % hadir keseluruhan).
+ */
+export function buildEventReport(eventIds: string[], rows: EventParticipationRow[], tracked?: Set<string>) {
   const per = new Map<string, EventReportRow>();
   for (const id of eventIds) {
     per.set(id, { eventId: id, terdaftar: 0, batal: 0, hadir: 0, persenHadir: null, tamuTerdaftar: 0, tamuHadir: 0, methods: emptyMethods() });
@@ -290,20 +295,25 @@ export function buildEventReport(eventIds: string[], rows: EventParticipationRow
       });
     }
   }
+  const isTracked = (id: string) => !tracked || tracked.has(id);
   const events = [...per.values()].map((e) => ({
     ...e,
-    persenHadir: e.terdaftar ? Math.round((e.hadir / e.terdaftar) * 100) : null,
+    persenHadir: e.terdaftar && isTracked(e.eventId) ? Math.round((e.hadir / e.terdaftar) * 100) : null,
   }));
   const sum = (f: (e: EventReportRow) => number) => events.reduce((n, e) => n + f(e), 0);
   const terdaftar = sum((e) => e.terdaftar);
   const hadir = sum((e) => e.hadir);
+  const terdaftarTracked = events.filter((e) => isTracked(e.eventId)).reduce((n, e) => n + e.terdaftar, 0);
+  const hadirTracked = events.filter((e) => isTracked(e.eventId)).reduce((n, e) => n + e.hadir, 0);
   return {
     summary: {
       event: events.length,
       terdaftar,
       hadir,
       batal: sum((e) => e.batal),
-      persenHadir: terdaftar ? Math.round((hadir / terdaftar) * 100) : null,
+      persenHadir: terdaftarTracked ? Math.round((hadirTracked / terdaftarTracked) * 100) : null,
+      /** Event yang tidak ikut dihitung % hadir (tanpa absensi / belum dimulai). */
+      eventTanpaPersen: events.filter((e) => !isTracked(e.eventId)).length,
       tamuTerdaftar: sum((e) => e.tamuTerdaftar),
       tamuHadir: sum((e) => e.tamuHadir),
       tamuUnik: new Set(guests.map((g) => g.id)).size,

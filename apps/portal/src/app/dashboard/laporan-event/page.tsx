@@ -37,6 +37,8 @@ interface EventReport {
     hadir: number;
     batal: number;
     persenHadir: number | null;
+    /** Server baru: event tanpa absensi / belum mulai (tidak dihitung di % hadir). */
+    eventTanpaPersen?: number;
     tamuTerdaftar: number;
     tamuHadir: number;
     tamuUnik: number;
@@ -181,7 +183,11 @@ export default function LaporanEventPage() {
             <StatCard label="Event" value={d.summary.event} />
             <StatCard label="Peserta terdaftar" value={d.summary.terdaftar} hint={d.summary.batal ? `${d.summary.batal} batal` : undefined} />
             <StatCard label="Hadir" value={d.summary.hadir} />
-            <StatCard label="Tingkat kehadiran" value={d.summary.persenHadir != null ? `${d.summary.persenHadir}%` : '—'} />
+            <StatCard
+              label="Tingkat kehadiran"
+              value={d.summary.persenHadir != null ? `${d.summary.persenHadir}%` : '—'}
+              hint={d.summary.eventTanpaPersen ? `${d.summary.eventTanpaPersen} event tanpa absensi / belum mulai tidak dihitung` : undefined}
+            />
             <StatCard label="Tamu hadir" value={d.summary.tamuHadir} hint={`${d.summary.tamuTerdaftar} tamu terdaftar`} accent="tamu" />
             <StatCard
               label="Tamu unik"

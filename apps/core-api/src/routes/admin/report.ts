@@ -16,6 +16,7 @@ import { prisma, type Prisma } from '@ecc/database';
 import { BadRequest, Forbidden, Unauthorized } from '../../lib/errors.js';
 import { resolveJemaatAccess } from '../../lib/menu-access.js';
 import { generateOccurrences } from '../../lib/ibadah-occurrences.js';
+import { occurrenceStart } from '../../lib/reservasi-window.js';
 import { resolvePeriod, todayWib, ymd } from '../../lib/last-attendance.js';
 import { esc, fmtTgl, sendCsv, sendPrintHtml, summaryCards } from '../../lib/print-report.js';
 import { buildReviewReport, eventReviews, ibadahReviews } from '../../lib/service-review.js';
@@ -100,7 +101,7 @@ async function ibadahReportData(req: Request) {
       isActive: true,
       isKidsIbadah: true,
       kapasitasSeat: true,
-      cabang: { select: { id: true, nama: true } },
+      cabang: { select: { id: true, nama: true, timezone: true } },
       kategoriIbadah: { select: { nama: true } },
     },
     orderBy: [{ nama: 'asc' }],
@@ -124,7 +125,13 @@ async function ibadahReportData(req: Request) {
         ? []
         : generateOccurrences(i, period.from, until).map((dt) => ({ ibadahId: i.id, tanggal: ymd(dt) })),
     )
-    .filter((o) => !cancelledSet.has(`${o.ibadahId}|${o.tanggal}`));
+    .filter((o) => !cancelledSet.has(`${o.ibadahId}|${o.tanggal}`))
+    // Pertemuan hari ini yang belum dimulai belum dihitung (bukan "tanpa kehadiran").
+    .filter((o) => {
+      if (o.tanggal !== ymd(today)) return true;
+      const ib = ibadahs.find((i) => i.id === o.ibadahId);
+      return !ib || occurrenceStart(o.tanggal, ib.jamMulai, ib.cabang?.timezone ?? undefined).getTime() <= Date.now();
+    });
 
   const rows = ids.length
     ? await prisma.reservasi.findMany({
@@ -720,7 +727,10 @@ async function eventReportData(req: Request) {
         },
       })
     : [];
-  const report = buildEventReport(ids, rows);
+  // % hadir hanya untuk event yang mencatat kehadiran & sudah dimulai.
+  const nowTs = Date.now();
+  const tracked = new Set(events.filter((e) => e.butuhKehadiran && e.tanggalMulai.getTime() <= nowTs).map((e) => e.id));
+  const report = buildEventReport(ids, rows, tracked);
   const rvRaw = buildReviewReport(await eventReviews(ids), (r) => r.eventId);
   const rvByEvent = new Map(rvRaw.perKey.map((p) => [p.key, p]));
   const inviterNames = await namesOf([...new Set(report.guests.map((g) => g.inviterId).filter((x): x is string => !!x))]);

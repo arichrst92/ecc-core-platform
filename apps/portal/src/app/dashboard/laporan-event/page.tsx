@@ -11,9 +11,10 @@ import { useState } from 'react';
 import { usePersistentState } from '@/lib/use-persistent-state';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Loader2, UserPlus } from 'lucide-react';
+import { BarChart3, Loader2, UserPlus, LayoutDashboard, CalendarDays, CalendarCheck, Wallet, Star } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
-import { EventCompare, EventExecCards, rupiah, type EventExec, type EventMoney } from '@/components/report/event-exec';
+import { PersonaTabs, type PersonaTab } from '@/components/ui/persona-tabs';
+import { EventAttendanceCard, EventCompare, EventExecCards, EventGuestJourneyCard, EventMoneyCard, rupiah, type EventExec, type EventMoney } from '@/components/report/event-exec';
 import {
   ExportButtons,
   Field,
@@ -29,6 +30,8 @@ import {
   type MethodCount,
   type PeriodState,
 } from '@/components/report/report-ui';
+
+type EvTab = 'ringkasan' | 'event' | 'kehadiran' | 'keuangan' | 'tamu' | 'ulasan';
 
 interface EventReport {
   period: { from: string; to: string; label: string } | null;
@@ -103,6 +106,7 @@ export default function LaporanEventPage() {
   const [period, setPeriod] = usePersistentState<PeriodState>('laporan-event:period', { periode: 'last_30d', from: '', to: '' });
   // Satu event (opsional) — laporan & export lengkap event itu (daftar peserta, pembayaran).
   const [eventId, setEventId] = useState('');
+  const [tab, setTab] = usePersistentState<EvTab>('laporan-event:tab', 'ringkasan');
   const cabangQ = useCabangOptions();
   const baseParams = { cabangId: cabangId || undefined, ...periodParams(period) };
   const params = { ...baseParams, eventId: eventId || undefined };
@@ -119,6 +123,15 @@ export default function LaporanEventPage() {
     placeholderData: (p) => p,
   });
   const d = q.data;
+  const evTabs: PersonaTab<EvTab>[] = [
+    { key: 'ringkasan', label: 'Ringkasan', Icon: LayoutDashboard },
+    { key: 'event', label: 'Per Event', Icon: CalendarDays, badge: d?.events.length ?? null },
+    { key: 'kehadiran', label: 'Kehadiran', Icon: CalendarCheck },
+    { key: 'keuangan', label: 'Keuangan', Icon: Wallet },
+    { key: 'tamu', label: 'Tamu', Icon: UserPlus, badge: d?.guests.length ?? null },
+    { key: 'ulasan', label: 'Ulasan', Icon: Star, badge: d?.reviews?.overall.count ?? null },
+  ];
+  const curTab: EvTab = evTabs.some((t) => t.key === tab) ? tab : 'ringkasan';
   const maxHadir = Math.max(1, ...(d?.events ?? []).map((e) => e.terdaftar));
 
   return (
@@ -188,178 +201,207 @@ export default function LaporanEventPage() {
         </div>
       ) : (
         <>
-          {d.exec ? <EventCompare x={d.exec} s={d.summary} /> : null}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-            <StatCard label="Event" value={d.summary.event} />
-            <StatCard label="Peserta terdaftar" value={d.summary.terdaftar} hint={d.summary.batal ? `${d.summary.batal} batal` : undefined} />
-            <StatCard label="Hadir" value={d.summary.hadir} />
-            <StatCard
-              label="Tingkat kehadiran"
-              value={d.summary.persenHadir != null ? `${d.summary.persenHadir}%` : '—'}
-              hint={d.summary.eventTanpaPersen ? `${d.summary.eventTanpaPersen} event tanpa absensi / belum mulai tidak dihitung` : undefined}
-            />
-            <StatCard label="Tamu hadir" value={d.summary.tamuHadir} hint={`${d.summary.tamuTerdaftar} tamu terdaftar`} accent="tamu" />
-            <StatCard
-              label="Tamu unik"
-              value={d.summary.tamuUnik}
-              accent="tamu"
-              hint={d.summary.tamuKategori ? `New Comer ${d.summary.tamuKategori.NEW_COMER} · Visitor ${d.summary.tamuKategori.VISITOR}` : undefined}
-            />
-          </div>
+          <PersonaTabs sticky items={evTabs} value={curTab} onChange={setTab} />
 
-          {d.exec ? <EventExecCards x={d.exec} persenHadir={d.summary.persenHadir} /> : null}
-
-          <div className="bg-white border border-neutral-200 rounded-xl p-4">
-            <h2 className="font-semibold text-neutral-900 mb-3">Cara check-in</h2>
-            <MethodBar methods={d.summary.methods} />
-          </div>
-
-          <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
-            <div className="px-3 sm:px-5 py-3 border-b border-neutral-100">
-              <h2 className="font-semibold text-neutral-900">Per event ({d.events.length})</h2>
+          {curTab === 'ringkasan' ? (
+            <div className="space-y-4">
+              {d.exec ? <EventCompare x={d.exec} s={d.summary} /> : null}
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                <StatCard label="Event" value={d.summary.event} />
+                <StatCard label="Peserta terdaftar" value={d.summary.terdaftar} hint={d.summary.batal ? `${d.summary.batal} batal` : undefined} />
+                <StatCard label="Hadir" value={d.summary.hadir} />
+                <StatCard
+                  label="Tingkat kehadiran"
+                  value={d.summary.persenHadir != null ? `${d.summary.persenHadir}%` : '—'}
+                  hint={d.summary.eventTanpaPersen ? `${d.summary.eventTanpaPersen} event tanpa absensi / belum mulai tidak dihitung` : undefined}
+                />
+                <StatCard label="Tamu hadir" value={d.summary.tamuHadir} hint={`${d.summary.tamuTerdaftar} tamu terdaftar`} accent="tamu" />
+                <StatCard
+                  label="Tamu unik"
+                  value={d.summary.tamuUnik}
+                  accent="tamu"
+                  hint={d.summary.tamuKategori ? `New Comer ${d.summary.tamuKategori.NEW_COMER} · Visitor ${d.summary.tamuKategori.VISITOR}` : undefined}
+                />
+              </div>
+              {d.exec ? <EventExecCards x={d.exec} persenHadir={d.summary.persenHadir} /> : null}
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] text-sm">
-                <thead className="bg-neutral-50 text-xs text-neutral-500 uppercase">
-                  <tr>
-                    <th className="text-left px-4 py-2 font-medium">Tanggal</th>
-                    <th className="text-left px-4 py-2 font-medium">Event</th>
-                    <th className="text-left px-4 py-2 font-medium w-56">Hadir / terdaftar</th>
-                    <th className="text-right px-4 py-2 font-medium">%</th>
-                    <th className="text-right px-4 py-2 font-medium">Tamu</th>
-                    <th className="text-right px-4 py-2 font-medium">Batal</th>
-                    {d.exec ? (
-                      <>
-                        <th className="text-right px-4 py-2 font-medium">Tidak datang</th>
-                        <th className="text-right px-4 py-2 font-medium">Kuota</th>
-                        <th className="text-right px-4 py-2 font-medium">Pelayan</th>
-                        <th className="text-right px-4 py-2 font-medium">Diterima</th>
-                      </>
-                    ) : null}
-                    <th className="text-right px-4 py-2 font-medium">Rating</th>
-                    <th className="text-left px-4 py-2 font-medium">Cara check-in</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100">
-                  {d.events.map((e) => (
-                    <tr key={e.eventId}>
-                      <td className="px-4 py-2 whitespace-nowrap">{fmtTgl(e.tanggalMulai.slice(0, 10))}</td>
-                      <td className="px-4 py-2">
-                        <Link href={`/dashboard/event/${e.eventId}`} className="font-medium hover:text-brand-600 hover:underline">
-                          {e.judul}
-                        </Link>
-                        <div className="text-[11px] text-neutral-400">
-                          {[e.cabang ?? 'Global', e.butuhKehadiran ? null : 'tanpa absensi', e.allowSelfCheckin ? 'self check-in' : null]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2">
-                        <div className="h-2.5 bg-neutral-100 rounded-full overflow-hidden" title={`${e.hadir} hadir dari ${e.terdaftar} terdaftar`}>
-                          <div className="h-full bg-neutral-300 rounded-full" style={{ width: `${(e.terdaftar / maxHadir) * 100}%` }}>
-                            <div className="h-full bg-brand-500 rounded-full" style={{ width: `${e.terdaftar ? (e.hadir / e.terdaftar) * 100 : 0}%` }} />
-                          </div>
-                        </div>
-                        <div className="text-[11px] text-neutral-500 mt-0.5">
-                          {e.hadir} / {e.terdaftar}
-                          {e.quotaPeserta ? ` · kuota ${e.quotaPeserta}` : ''}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2 text-right font-semibold">{e.persenHadir != null ? `${e.persenHadir}%` : '—'}</td>
-                      <td className="px-4 py-2 text-right text-violet-700">
-                        {e.tamuHadir}/{e.tamuTerdaftar}
-                      </td>
-                      <td className="px-4 py-2 text-right text-neutral-500">{e.batal || ''}</td>
-                      {d.exec ? (
-                        <>
-                          <td className="px-4 py-2 text-right text-red-600" title={e.batalOtomatis ? `${e.batalOtomatis} dibatalkan otomatis karena tidak check-in` : undefined}>
-                            {e.tidakDatang ? e.tidakDatang : ''}
+          ) : null}
+
+          {curTab === 'event' ? (
+            <div className="space-y-4">
+              <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+                <div className="px-3 sm:px-5 py-3 border-b border-neutral-100">
+                  <h2 className="font-semibold text-neutral-900">Per event ({d.events.length})</h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[880px] text-sm">
+                    <thead className="bg-neutral-50 text-xs text-neutral-500 uppercase">
+                      <tr>
+                        <th className="text-left px-4 py-2 font-medium">Tanggal</th>
+                        <th className="text-left px-4 py-2 font-medium">Event</th>
+                        <th className="text-left px-4 py-2 font-medium w-56">Hadir / terdaftar</th>
+                        <th className="text-right px-4 py-2 font-medium">%</th>
+                        <th className="text-right px-4 py-2 font-medium">Tamu</th>
+                        <th className="text-right px-4 py-2 font-medium">Batal</th>
+                        {d.exec ? (
+                          <>
+                            <th className="text-right px-4 py-2 font-medium">Tidak datang</th>
+                            <th className="text-right px-4 py-2 font-medium">Kuota</th>
+                            <th className="text-right px-4 py-2 font-medium">Pelayan</th>
+                            <th className="text-right px-4 py-2 font-medium">Diterima</th>
+                          </>
+                        ) : null}
+                        <th className="text-right px-4 py-2 font-medium">Rating</th>
+                        <th className="text-left px-4 py-2 font-medium">Cara check-in</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-100">
+                      {d.events.map((e) => (
+                        <tr key={e.eventId}>
+                          <td className="px-4 py-2 whitespace-nowrap">{fmtTgl(e.tanggalMulai.slice(0, 10))}</td>
+                          <td className="px-4 py-2">
+                            <Link href={`/dashboard/event/${e.eventId}`} className="font-medium hover:text-brand-600 hover:underline">
+                              {e.judul}
+                            </Link>
+                            <div className="text-[11px] text-neutral-400">
+                              {[e.cabang ?? 'Global', e.butuhKehadiran ? null : 'tanpa absensi', e.allowSelfCheckin ? 'self check-in' : null]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
                           </td>
-                          <td className="px-4 py-2 text-right">{e.kuotaPersen != null ? `${e.kuotaPersen.toLocaleString('id-ID')}%` : ''}</td>
-                          <td className="px-4 py-2 text-right text-teal-700" title={e.pelayan ? `${e.pelayanHadir ?? 0} pelayan tercatat hadir` : undefined}>
-                            {e.pelayan || ''}
+                          <td className="px-4 py-2">
+                            <div className="h-2.5 bg-neutral-100 rounded-full overflow-hidden" title={`${e.hadir} hadir dari ${e.terdaftar} terdaftar`}>
+                              <div className="h-full bg-neutral-300 rounded-full" style={{ width: `${(e.terdaftar / maxHadir) * 100}%` }}>
+                                <div className="h-full bg-brand-500 rounded-full" style={{ width: `${e.terdaftar ? (e.hadir / e.terdaftar) * 100 : 0}%` }} />
+                              </div>
+                            </div>
+                            <div className="text-[11px] text-neutral-500 mt-0.5">
+                              {e.hadir} / {e.terdaftar}
+                              {e.quotaPeserta ? ` · kuota ${e.quotaPeserta}` : ''}
+                            </div>
                           </td>
+                          <td className="px-4 py-2 text-right font-semibold">{e.persenHadir != null ? `${e.persenHadir}%` : '—'}</td>
+                          <td className="px-4 py-2 text-right text-violet-700">
+                            {e.tamuHadir}/{e.tamuTerdaftar}
+                          </td>
+                          <td className="px-4 py-2 text-right text-neutral-500">{e.batal || ''}</td>
+                          {d.exec ? (
+                            <>
+                              <td className="px-4 py-2 text-right text-red-600" title={e.batalOtomatis ? `${e.batalOtomatis} dibatalkan otomatis karena tidak check-in` : undefined}>
+                                {e.tidakDatang ? e.tidakDatang : ''}
+                              </td>
+                              <td className="px-4 py-2 text-right">{e.kuotaPersen != null ? `${e.kuotaPersen.toLocaleString('id-ID')}%` : ''}</td>
+                              <td className="px-4 py-2 text-right text-teal-700" title={e.pelayan ? `${e.pelayanHadir ?? 0} pelayan tercatat hadir` : undefined}>
+                                {e.pelayan || ''}
+                              </td>
+                              <td className="px-4 py-2 text-right whitespace-nowrap">
+                                {e.uang && e.uang.diterima + e.uang.donasiTambahan ? rupiah(e.uang.diterima + e.uang.donasiTambahan) : ''}
+                                {e.uang?.menunggu ? <div className="text-[10px] text-amber-700">+{rupiah(e.uang.menunggu)} menunggu</div> : null}
+                              </td>
+                            </>
+                          ) : null}
                           <td className="px-4 py-2 text-right whitespace-nowrap">
-                            {e.uang && e.uang.diterima + e.uang.donasiTambahan ? rupiah(e.uang.diterima + e.uang.donasiTambahan) : ''}
-                            {e.uang?.menunggu ? <div className="text-[10px] text-amber-700">+{rupiah(e.uang.menunggu)} menunggu</div> : null}
+                            {e.ratingAvg != null ? (
+                              <span className="font-semibold text-amber-600">{e.ratingAvg}★ <span className="text-[11px] text-neutral-400 font-normal">({e.ratingCount})</span></span>
+                            ) : (
+                              <span className="text-neutral-300">—</span>
+                            )}
                           </td>
-                        </>
+                          <td className="px-4 py-2">
+                            <MethodInline methods={e.methods} />
+                          </td>
+                        </tr>
+                      ))}
+                      {d.events.length === 0 ? (
+                        <tr>
+                          <td colSpan={d.exec ? 12 : 8} className="text-center text-neutral-400 py-8">
+                            Tidak ada event di periode ini.
+                          </td>
+                        </tr>
                       ) : null}
-                      <td className="px-4 py-2 text-right whitespace-nowrap">
-                        {e.ratingAvg != null ? (
-                          <span className="font-semibold text-amber-600">{e.ratingAvg}★ <span className="text-[11px] text-neutral-400 font-normal">({e.ratingCount})</span></span>
-                        ) : (
-                          <span className="text-neutral-300">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2">
-                        <MethodInline methods={e.methods} />
-                      </td>
-                    </tr>
-                  ))}
-                  {d.events.length === 0 ? (
-                    <tr>
-                      <td colSpan={d.exec ? 12 : 8} className="text-center text-neutral-400 py-8">
-                        Tidak ada event di periode ini.
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-          </div>
+          ) : null}
 
-          {/* Ulasan jemaat */}
-          <ReviewReportCard data={d.reviews} itemHeader="Event" />
+          {curTab === 'kehadiran' ? (
+            <div className="space-y-4">
+              {d.exec ? <EventAttendanceCard x={d.exec} persenHadir={d.summary.persenHadir} /> : null}
+              <div className="bg-white border border-neutral-200 rounded-xl p-4">
+                <h2 className="font-semibold text-neutral-900 mb-3">Cara check-in</h2>
+                <MethodBar methods={d.summary.methods} />
+              </div>
+            </div>
+          ) : null}
 
-          <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
-            <div className="px-3 sm:px-5 py-3 border-b border-neutral-100">
-              <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-violet-600" /> Daftar tamu ({d.guests.length})
-              </h2>
+          {curTab === 'keuangan' ? (
+            <div className="space-y-4">
+              {d.exec ? <EventMoneyCard x={d.exec} /> : <p className="text-sm text-neutral-400">Data keuangan belum tersedia.</p>}
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead className="bg-neutral-50 text-xs text-neutral-500 uppercase">
-                  <tr>
-                    <th className="text-left px-4 py-2 font-medium">Event</th>
-                    <th className="text-left px-4 py-2 font-medium">Nama</th>
-                    <th className="text-left px-4 py-2 font-medium">No HP</th>
-                    <th className="text-left px-4 py-2 font-medium">Kategori</th>
-                    <th className="text-left px-4 py-2 font-medium">Status</th>
-                    <th className="text-left px-4 py-2 font-medium">Dibawa oleh</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100">
-                  {d.guests.map((g) => (
-                    <tr key={`${g.eventId}-${g.id}`}>
-                      <td className="px-4 py-2 text-neutral-600">{g.eventJudul}</td>
-                      <td className="px-4 py-2">
-                        <Link href={`/dashboard/jemaat/${g.id}`} className="font-medium hover:text-brand-600 hover:underline">
-                          {g.namaLengkap}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-2 text-neutral-600">{g.noHp ?? '—'}</td>
-                      <td className="px-4 py-2">
-                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${KATEGORI_TAMU[g.kategori ?? 'VISITOR']!.cls}`}>
-                          {KATEGORI_TAMU[g.kategori ?? 'VISITOR']!.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2">{STATUS_LABEL[g.status] ?? g.status}</td>
-                      <td className="px-4 py-2 text-neutral-600">{g.walkIn ? 'Walk-in' : (g.inviter ?? '—')}</td>
-                    </tr>
-                  ))}
-                  {d.guests.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="text-center text-neutral-400 py-8">
-                        Tidak ada tamu.
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
+          ) : null}
+
+          {curTab === 'tamu' ? (
+            <div className="space-y-4">
+              {d.exec ? <EventGuestJourneyCard x={d.exec} /> : null}
+              <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+                <div className="px-3 sm:px-5 py-3 border-b border-neutral-100">
+                  <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
+                    <UserPlus className="w-4 h-4 text-violet-600" /> Daftar tamu ({d.guests.length})
+                  </h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-sm">
+                    <thead className="bg-neutral-50 text-xs text-neutral-500 uppercase">
+                      <tr>
+                        <th className="text-left px-4 py-2 font-medium">Event</th>
+                        <th className="text-left px-4 py-2 font-medium">Nama</th>
+                        <th className="text-left px-4 py-2 font-medium">No HP</th>
+                        <th className="text-left px-4 py-2 font-medium">Kategori</th>
+                        <th className="text-left px-4 py-2 font-medium">Status</th>
+                        <th className="text-left px-4 py-2 font-medium">Dibawa oleh</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-100">
+                      {d.guests.map((g) => (
+                        <tr key={`${g.eventId}-${g.id}`}>
+                          <td className="px-4 py-2 text-neutral-600">{g.eventJudul}</td>
+                          <td className="px-4 py-2">
+                            <Link href={`/dashboard/jemaat/${g.id}`} className="font-medium hover:text-brand-600 hover:underline">
+                              {g.namaLengkap}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-2 text-neutral-600">{g.noHp ?? '—'}</td>
+                          <td className="px-4 py-2">
+                            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${KATEGORI_TAMU[g.kategori ?? 'VISITOR']!.cls}`}>
+                              {KATEGORI_TAMU[g.kategori ?? 'VISITOR']!.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2">{STATUS_LABEL[g.status] ?? g.status}</td>
+                          <td className="px-4 py-2 text-neutral-600">{g.walkIn ? 'Walk-in' : (g.inviter ?? '—')}</td>
+                        </tr>
+                      ))}
+                      {d.guests.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="text-center text-neutral-400 py-8">
+                            Tidak ada tamu.
+                          </td>
+                        </tr>
+                      ) : null}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-          </div>
+          ) : null}
+
+          {curTab === 'ulasan' ? (
+            <div className="space-y-4">
+              {/* Ulasan jemaat */}
+              <ReviewReportCard data={d.reviews} itemHeader="Event" />
+            </div>
+          ) : null}
         </>
       )}
     </div>

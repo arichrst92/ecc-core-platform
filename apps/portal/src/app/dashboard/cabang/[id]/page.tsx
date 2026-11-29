@@ -29,7 +29,12 @@ import {
   Footprints as WalkIcon,
   Baby,
   Gift,
+  LayoutDashboard,
+  Church,
+  Landmark,
 } from 'lucide-react';
+import { PersonaTabs, type PersonaTab } from '@/components/ui/persona-tabs';
+import { usePersistentState } from '@/lib/use-persistent-state';
 import { ExportButtons } from '@/components/report/report-ui';
 import { apiClient } from '@/lib/api-client';
 import { BarChart, DonutChart, LineChart } from '@/components/charts/simple-charts';
@@ -37,6 +42,8 @@ import { RekeningSection } from '@/components/cabang/rekening-section';
 import { todayYmd, daysAgoYmd, parseYmd } from '@/lib/dates';
 
 // ============== Types ==============
+
+type CabTab = 'ringkasan' | 'jemaat' | 'ibadah' | 'event' | 'homecell' | 'visit' | 'ckids' | 'rekening';
 
 interface CabangStats {
   cabang: {
@@ -203,6 +210,19 @@ export default function CabangDetailPage() {
 
   const [from, setFrom] = useState(() => isoDaysAgo(29));
   const [to, setTo] = useState(() => isoToday());
+  const [tabRaw, setTab] = usePersistentState<CabTab>('cabang-detail:tab', 'ringkasan');
+  const cabTabs: PersonaTab<CabTab>[] = [
+    { key: 'ringkasan', label: 'Ringkasan', Icon: LayoutDashboard },
+    { key: 'jemaat', label: 'Jemaat', Icon: Users },
+    { key: 'ibadah', label: 'Ibadah', Icon: Church },
+    { key: 'event', label: 'Event', Icon: Megaphone },
+    { key: 'homecell', label: 'Homecell', Icon: HomeIcon },
+    { key: 'visit', label: 'Visit', Icon: WalkIcon },
+    { key: 'ckids', label: 'CKids', Icon: Baby },
+    { key: 'rekening', label: 'Rekening', Icon: Landmark },
+  ];
+  const tab: CabTab = cabTabs.some((t) => t.key === tabRaw) ? tabRaw : 'ringkasan';
+  const curTab = tab;
 
   const statsQ = useQuery({
     queryKey: ['cabang', 'stats', cabangId, from, to],
@@ -254,7 +274,9 @@ export default function CabangDetailPage() {
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h1 className="text-2xl font-bold text-neutral-900 flex items-center gap-2">
-              <Building2 className="w-6 h-6 text-brand-500" />
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white inline-flex items-center justify-center shadow-sm">
+                <Building2 className="w-5 h-5" />
+              </span>
               {stats.cabang.nama}
               <span className="text-base font-mono px-2 py-0.5 bg-neutral-100 text-neutral-600 rounded">
                 {stats.cabang.kode}
@@ -334,281 +356,322 @@ export default function CabangDetailPage() {
         </div>
       </div>
 
-      {/* ================= Ringkasan eksekutif ================= */}
-      <ExecutiveSummary x={stats.executive} kpi={stats.kpi} cabangId={stats.cabang.id} />
+      <PersonaTabs sticky items={cabTabs} value={curTab} onChange={setTab} />
 
-      {/* KPI cards — row 1: jemaat + 3 jenis kehadiran */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <KpiCard
-          icon={Users}
-          label="Jemaat Aktif"
-          value={stats.kpi.jemaatAktif}
-          color="bg-brand-500"
-        />
-        <KpiCard
-          icon={Calendar}
-          label="Kehadiran Ibadah"
-          value={stats.kpi.totalIbadahCheckin}
-          sublabel={`dari ${stats.kpi.ibadahAktif} ibadah aktif`}
-          color="bg-blue-500"
-        />
-        <KpiCard
-          icon={Megaphone}
-          label="Kehadiran Event"
-          value={stats.kpi.totalEventCheckin}
-          sublabel={`dari ${stats.kpi.eventDiPeriode} event yang diikuti jemaat cabang`}
-          color="bg-amber-500"
-        />
-        <KpiCard
-          icon={UserCheck}
-          label="Kehadiran Homecell"
-          value={stats.kpi.totalHomecellKehadiran}
-          sublabel={`dari ${stats.kpi.totalHomecellPertemuan} pertemuan di periode`}
-          color="bg-purple-500"
-        />
-      </div>
+      {tab === 'ringkasan' ? (
+        <div className="space-y-4">
+          <ExecutiveSummary x={stats.executive} kpi={stats.kpi} cabangId={stats.cabang.id} part="kpi" />
 
-      {/* KPI cards — row 2: struktur cabang (area + homecell + total pertemuan) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-        <KpiCard
-          icon={MapPin}
-          label="Zona"
-          value={stats.kpi.homecellArea}
-          sublabel="zona pengelompokan"
-          color="bg-teal-500"
-        />
-        <KpiCard
-          icon={HomeIcon}
-          label="Homecell Aktif"
-          value={stats.kpi.homecellAktif}
-          sublabel={`di ${stats.kpi.homecellArea} zona`}
-          color="bg-green-500"
-        />
-        <KpiCard
-          icon={CalendarDays}
-          label="Total Pertemuan"
-          value={stats.kpi.totalHomecellPertemuan}
-          sublabel="jadwal homecell di periode"
-          color="bg-indigo-500"
-        />
-      </div>
-
-      {/* Time series */}
-      <Card
-        icon={TrendingUp}
-        title="Tren Kehadiran"
-        subtitle={
-          stats.timeSeriesPerPekan
-            ? 'Kehadiran ibadah & event per pekan (tanggal = hari Minggu, pekan Senin–Minggu) — periode panjang diringkas per pekan.'
-            : 'Kehadiran ibadah & event per hari di rentang periode.'
-        }
-      >
-        <LineChart
-          xLabels={stats.timeSeries.map((t) => t.tanggal)}
-          series={[
-            {
-              label: 'Ibadah',
-              color: '#3b82f6',
-              data: stats.timeSeries.map((t) => t.ibadahCheckin),
-              fill: true,
-            },
-            {
-              label: 'Event',
-              color: '#f59e0b',
-              data: stats.timeSeries.map((t) => t.eventCheckin),
-              fill: false,
-            },
-          ]}
-        />
-      </Card>
-
-      {/* Row: top ibadah + reservasi breakdown */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card
-          icon={Calendar}
-          title="Ibadah Terpopuler"
-          subtitle="Top 10 ibadah berdasarkan total check-in di periode."
-        >
-          <BarChart
-            data={stats.topIbadah.map((i) => ({
-              label: i.ibadahNama,
-              value: i.kehadiran,
-              hint: i.kategori ?? undefined,
-            }))}
-            color="bg-blue-500"
-          />
-        </Card>
-        <Card
-          icon={TrendingUp}
-          title="Status Reservasi Ibadah"
-          subtitle="Distribusi status reservasi sepanjang periode."
-        >
-          <ReservasiDonut data={stats.reservasiStatusBreakdown} />
-        </Card>
-      </div>
-
-      {/* Top event */}
-      <Card
-        icon={Megaphone}
-        title="Partisipasi Event"
-        subtitle="Event cabang ini + event sinode/umum yang diikuti jemaat cabang ini. Angka = peserta dari cabang ini."
-      >
-        {stats.topEvent.length === 0 ? (
-          <p className="text-sm text-neutral-400 italic text-center py-6">
-            Belum ada event di periode ini.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-neutral-200 text-neutral-500">
-                <tr>
-                  <th className="text-left py-2 px-2 font-medium">Event</th>
-                  <th className="text-left py-2 px-2 font-medium w-32">Tanggal</th>
-                  <th className="text-right py-2 px-2 font-medium w-20">Terdaftar</th>
-                  <th className="text-right py-2 px-2 font-medium w-16">Hadir</th>
-                  <th className="text-right py-2 px-2 font-medium w-20">% hadir</th>
-                  <th className="text-right py-2 px-2 font-medium w-16">Batal</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.topEvent.map((e) => (
-                  <tr key={e.eventId} className="border-b border-neutral-100 hover:bg-neutral-50">
-                    <td className="py-2 px-2">
-                      <Link
-                        href={`/dashboard/event/${e.eventId}`}
-                        className="text-brand-600 hover:underline font-medium"
-                      >
-                        {e.judul}
-                      </Link>
-                      {e.kapasitas && (
-                        <span className="ml-1.5 text-[10px] text-neutral-400">
-                          (max {e.kapasitas})
-                        </span>
-                      )}
-                      {e.butuhKehadiran && (
-                        <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] bg-green-100 text-green-700 rounded">
-                          Absensi
-                        </span>
-                      )}
-                      {e.milikCabang === false && (
-                        <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] bg-neutral-100 text-neutral-600 rounded">Sinode / umum</span>
-                      )}
-                    </td>
-                    <td className="py-2 px-2 text-neutral-600">
-                      {formatDateID(e.tanggalMulai)}
-                    </td>
-                    <td className="py-2 px-2 text-right tabular-nums text-neutral-900 font-semibold">
-                      {e.totalPartisipasi}
-                    </td>
-                    <td className="py-2 px-2 text-right tabular-nums text-green-700 font-semibold">
-                      {e.hadir}
-                    </td>
-                    <td className="py-2 px-2 text-right tabular-nums text-neutral-600">
-                      {e.persenHadir == null ? '—' : `${e.persenHadir}%`}
-                    </td>
-                    <td className="py-2 px-2 text-right tabular-nums text-red-600">{e.batal || ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {/* KPI cards — row 1: jemaat + 3 jenis kehadiran */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <KpiCard
+              icon={Users}
+              label="Jemaat Aktif"
+              value={stats.kpi.jemaatAktif}
+              color="bg-brand-500"
+            />
+            <KpiCard
+              icon={Calendar}
+              label="Kehadiran Ibadah"
+              value={stats.kpi.totalIbadahCheckin}
+              sublabel={`dari ${stats.kpi.ibadahAktif} ibadah aktif`}
+              color="bg-blue-500"
+            />
+            <KpiCard
+              icon={Megaphone}
+              label="Kehadiran Event"
+              value={stats.kpi.totalEventCheckin}
+              sublabel={`dari ${stats.kpi.eventDiPeriode} event yang diikuti jemaat cabang`}
+              color="bg-amber-500"
+            />
+            <KpiCard
+              icon={UserCheck}
+              label="Kehadiran Homecell"
+              value={stats.kpi.totalHomecellKehadiran}
+              sublabel={`dari ${stats.kpi.totalHomecellPertemuan} pertemuan di periode`}
+              color="bg-purple-500"
+            />
           </div>
-        )}
-      </Card>
 
-      {/* Homecell summary table — per-homecell: member aktif, pertemuan,
-          attendance, dan rata-rata kehadiran. Sengaja table (bukan bar chart)
-          biar bisa surface 4 metric sekaligus dengan ranking yg jelas. */}
-      <Card
-        icon={HomeIcon}
-        title="Aktivitas Homecell"
-        subtitle="Per homecell di cabang ini: anggota aktif, pertemuan, kehadiran, dan rata-rata persentase (dari pertemuan yang sudah diabsen)."
-      >
-        {stats.homecells.length === 0 ? (
-          <p className="text-sm text-neutral-400 italic text-center py-6">
-            Belum ada homecell di cabang ini.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-neutral-200 text-neutral-500">
-                <tr>
-                  <th className="text-left py-2 px-2 font-medium">Homecell</th>
-                  <th className="text-left py-2 px-2 font-medium w-28">Zona</th>
-                  <th className="text-right py-2 px-2 font-medium w-20">Member</th>
-                  <th className="text-right py-2 px-2 font-medium w-24">Baru</th>
-                  <th className="text-right py-2 px-2 font-medium w-24">Pertemuan</th>
-                  <th className="text-right py-2 px-2 font-medium w-24">Hadir</th>
-                  <th className="text-right py-2 px-2 font-medium w-28">Rata² Hadir</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.homecells.map((h) => {
-                  const pct = h.avgAttendancePercent;
-                  const pctColor =
-                    pct === null
-                      ? 'text-neutral-400'
-                      : pct >= 75
-                        ? 'text-green-700'
-                        : pct >= 50
-                          ? 'text-amber-700'
-                          : 'text-red-700';
-                  return (
-                    <tr
-                      key={h.id}
-                      className={`border-b border-neutral-100 hover:bg-neutral-50 ${h.isActive ? '' : 'opacity-50'}`}
-                    >
-                      <td className="py-2 px-2">
-                        <Link
-                          href={`/dashboard/homecell/${h.id}`}
-                          className="text-brand-600 hover:underline font-medium"
-                        >
-                          {h.nama}
-                        </Link>
-                        {!h.isActive && (
-                          <span className="ml-1.5 text-[10px] text-neutral-400">
-                            (nonaktif)
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 px-2 text-neutral-600 truncate">{h.area}</td>
-                      <td className="py-2 px-2 text-right tabular-nums text-neutral-700">
-                        {h.memberAktif}
-                      </td>
-                      <td className="py-2 px-2 text-right tabular-nums text-green-700">
-                        {h.memberBaru > 0 ? `+${h.memberBaru}` : '—'}
-                      </td>
-                      <td className="py-2 px-2 text-right tabular-nums text-neutral-700">
-                        {h.scheduleCount}
-                        {h.pertemuanTanpaAbsen ? (
-                          <div className="text-[10px] text-amber-700" title="Pertemuan yang belum diabsen tidak dihitung di rata-rata">
-                            {h.pertemuanTanpaAbsen} belum diabsen
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="py-2 px-2 text-right tabular-nums text-neutral-700">
-                        {h.totalAttendance}
-                      </td>
-                      <td
-                        className={`py-2 px-2 text-right tabular-nums font-semibold ${pctColor}`}
-                        title={
-                          pct === null
-                            ? 'Belum ada pertemuan atau member di periode ini'
-                            : `${h.totalAttendance} hadir dari ${h.memberAktif * (h.scheduleCount - (h.pertemuanTanpaAbsen ?? 0))} potensi check-in (pertemuan yang sudah diabsen)`
-                        }
-                      >
-                        {pct === null ? '—' : `${pct}%`}
-                      </td>
+          {/* KPI cards — row 2: struktur cabang (area + homecell + total pertemuan) */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            <KpiCard
+              icon={MapPin}
+              label="Zona"
+              value={stats.kpi.homecellArea}
+              sublabel="zona pengelompokan"
+              color="bg-teal-500"
+            />
+            <KpiCard
+              icon={HomeIcon}
+              label="Homecell Aktif"
+              value={stats.kpi.homecellAktif}
+              sublabel={`di ${stats.kpi.homecellArea} zona`}
+              color="bg-green-500"
+            />
+            <KpiCard
+              icon={CalendarDays}
+              label="Total Pertemuan"
+              value={stats.kpi.totalHomecellPertemuan}
+              sublabel="jadwal homecell di periode"
+              color="bg-indigo-500"
+            />
+          </div>
+
+          {/* Time series */}
+          <Card
+            icon={TrendingUp}
+            title="Tren Kehadiran"
+            subtitle={
+              stats.timeSeriesPerPekan
+                ? 'Kehadiran ibadah & event per pekan (tanggal = hari Minggu, pekan Senin–Minggu) — periode panjang diringkas per pekan.'
+                : 'Kehadiran ibadah & event per hari di rentang periode.'
+            }
+          >
+            <LineChart
+              xLabels={stats.timeSeries.map((t) => t.tanggal)}
+              series={[
+                {
+                  label: 'Ibadah',
+                  color: '#3b82f6',
+                  data: stats.timeSeries.map((t) => t.ibadahCheckin),
+                  fill: true,
+                },
+                {
+                  label: 'Event',
+                  color: '#f59e0b',
+                  data: stats.timeSeries.map((t) => t.eventCheckin),
+                  fill: false,
+                },
+              ]}
+            />
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === 'jemaat' ? (
+        <div className="space-y-4">
+          <ExecutiveSummary x={stats.executive} kpi={stats.kpi} cabangId={stats.cabang.id} part="jemaat" />
+        </div>
+      ) : null}
+
+      {tab === 'ibadah' ? (
+        <div className="space-y-4">
+          <ExecutiveSummary x={stats.executive} kpi={stats.kpi} cabangId={stats.cabang.id} part="ibadah" />
+
+          {/* Row: top ibadah + reservasi breakdown */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card
+              icon={Calendar}
+              title="Ibadah Terpopuler"
+              subtitle="Top 10 ibadah berdasarkan total check-in di periode."
+            >
+              <BarChart
+                data={stats.topIbadah.map((i) => ({
+                  label: i.ibadahNama,
+                  value: i.kehadiran,
+                  hint: i.kategori ?? undefined,
+                }))}
+                color="bg-blue-500"
+              />
+            </Card>
+            <Card
+              icon={TrendingUp}
+              title="Status Reservasi Ibadah"
+              subtitle="Distribusi status reservasi sepanjang periode."
+            >
+              <ReservasiDonut data={stats.reservasiStatusBreakdown} />
+            </Card>
+          </div>
+        </div>
+      ) : null}
+
+      {tab === 'event' ? (
+        <div className="space-y-4">
+          {/* Top event */}
+          <Card
+            icon={Megaphone}
+            title="Partisipasi Event"
+            subtitle="Event cabang ini + event sinode/umum yang diikuti jemaat cabang ini. Angka = peserta dari cabang ini."
+          >
+            {stats.topEvent.length === 0 ? (
+              <p className="text-sm text-neutral-400 italic text-center py-6">
+                Belum ada event di periode ini.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-neutral-200 text-neutral-500">
+                    <tr>
+                      <th className="text-left py-2 px-2 font-medium">Event</th>
+                      <th className="text-left py-2 px-2 font-medium w-32">Tanggal</th>
+                      <th className="text-right py-2 px-2 font-medium w-20">Terdaftar</th>
+                      <th className="text-right py-2 px-2 font-medium w-16">Hadir</th>
+                      <th className="text-right py-2 px-2 font-medium w-20">% hadir</th>
+                      <th className="text-right py-2 px-2 font-medium w-16">Batal</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+                  </thead>
+                  <tbody>
+                    {stats.topEvent.map((e) => (
+                      <tr key={e.eventId} className="border-b border-neutral-100 hover:bg-neutral-50">
+                        <td className="py-2 px-2">
+                          <Link
+                            href={`/dashboard/event/${e.eventId}`}
+                            className="text-brand-600 hover:underline font-medium"
+                          >
+                            {e.judul}
+                          </Link>
+                          {e.kapasitas && (
+                            <span className="ml-1.5 text-[10px] text-neutral-400">
+                              (max {e.kapasitas})
+                            </span>
+                          )}
+                          {e.butuhKehadiran && (
+                            <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] bg-green-100 text-green-700 rounded">
+                              Absensi
+                            </span>
+                          )}
+                          {e.milikCabang === false && (
+                            <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] bg-neutral-100 text-neutral-600 rounded">Sinode / umum</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-2 text-neutral-600">
+                          {formatDateID(e.tanggalMulai)}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums text-neutral-900 font-semibold">
+                          {e.totalPartisipasi}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums text-green-700 font-semibold">
+                          {e.hadir}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums text-neutral-600">
+                          {e.persenHadir == null ? '—' : `${e.persenHadir}%`}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums text-red-600">{e.batal || ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      ) : null}
 
-      {/* Rekening Bank section */}
-      <RekeningSection cabangId={stats.cabang.id} />
+      {tab === 'homecell' ? (
+        <div className="space-y-4">
+          {/* Homecell summary table — per-homecell: member aktif, pertemuan,
+              attendance, dan rata-rata kehadiran. Sengaja table (bukan bar chart)
+              biar bisa surface 4 metric sekaligus dengan ranking yg jelas. */}
+          <Card
+            icon={HomeIcon}
+            title="Aktivitas Homecell"
+            subtitle="Per homecell di cabang ini: anggota aktif, pertemuan, kehadiran, dan rata-rata persentase (dari pertemuan yang sudah diabsen)."
+          >
+            {stats.homecells.length === 0 ? (
+              <p className="text-sm text-neutral-400 italic text-center py-6">
+                Belum ada homecell di cabang ini.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-neutral-200 text-neutral-500">
+                    <tr>
+                      <th className="text-left py-2 px-2 font-medium">Homecell</th>
+                      <th className="text-left py-2 px-2 font-medium w-28">Zona</th>
+                      <th className="text-right py-2 px-2 font-medium w-20">Member</th>
+                      <th className="text-right py-2 px-2 font-medium w-24">Baru</th>
+                      <th className="text-right py-2 px-2 font-medium w-24">Pertemuan</th>
+                      <th className="text-right py-2 px-2 font-medium w-24">Hadir</th>
+                      <th className="text-right py-2 px-2 font-medium w-28">Rata² Hadir</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.homecells.map((h) => {
+                      const pct = h.avgAttendancePercent;
+                      const pctColor =
+                        pct === null
+                          ? 'text-neutral-400'
+                          : pct >= 75
+                            ? 'text-green-700'
+                            : pct >= 50
+                              ? 'text-amber-700'
+                              : 'text-red-700';
+                      return (
+                        <tr
+                          key={h.id}
+                          className={`border-b border-neutral-100 hover:bg-neutral-50 ${h.isActive ? '' : 'opacity-50'}`}
+                        >
+                          <td className="py-2 px-2">
+                            <Link
+                              href={`/dashboard/homecell/${h.id}`}
+                              className="text-brand-600 hover:underline font-medium"
+                            >
+                              {h.nama}
+                            </Link>
+                            {!h.isActive && (
+                              <span className="ml-1.5 text-[10px] text-neutral-400">
+                                (nonaktif)
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 px-2 text-neutral-600 truncate">{h.area}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-neutral-700">
+                            {h.memberAktif}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums text-green-700">
+                            {h.memberBaru > 0 ? `+${h.memberBaru}` : '—'}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums text-neutral-700">
+                            {h.scheduleCount}
+                            {h.pertemuanTanpaAbsen ? (
+                              <div className="text-[10px] text-amber-700" title="Pertemuan yang belum diabsen tidak dihitung di rata-rata">
+                                {h.pertemuanTanpaAbsen} belum diabsen
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums text-neutral-700">
+                            {h.totalAttendance}
+                          </td>
+                          <td
+                            className={`py-2 px-2 text-right tabular-nums font-semibold ${pctColor}`}
+                            title={
+                              pct === null
+                                ? 'Belum ada pertemuan atau member di periode ini'
+                                : `${h.totalAttendance} hadir dari ${h.memberAktif * (h.scheduleCount - (h.pertemuanTanpaAbsen ?? 0))} potensi check-in (pertemuan yang sudah diabsen)`
+                            }
+                          >
+                            {pct === null ? '—' : `${pct}%`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === 'visit' ? (
+        <div className="space-y-4">
+          <ExecutiveSummary x={stats.executive} kpi={stats.kpi} cabangId={stats.cabang.id} part="visit" />
+        </div>
+      ) : null}
+
+      {tab === 'ckids' ? (
+        <div className="space-y-4">
+          <ExecutiveSummary x={stats.executive} kpi={stats.kpi} cabangId={stats.cabang.id} part="ckids" />
+        </div>
+      ) : null}
+
+      {tab === 'rekening' ? (
+        <div className="space-y-4">
+          {/* Rekening Bank section */}
+          <RekeningSection cabangId={stats.cabang.id} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -661,7 +724,9 @@ function Card({
     <div className="bg-white border border-neutral-200 rounded-xl p-5">
       <div className="mb-4">
         <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
-          <Icon className="w-4 h-4 text-neutral-400" />
+          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white inline-flex items-center justify-center shadow-sm shrink-0">
+            <Icon className="w-4 h-4" />
+          </span>
           {title}
         </h2>
         {subtitle && <p className="text-xs text-neutral-500 mt-0.5">{subtitle}</p>}
@@ -696,232 +761,252 @@ function ReservasiDonut({
 
 // ============== Ringkasan eksekutif ==============
 
-function ExecutiveSummary({ x, kpi, cabangId }: { x: Executive; kpi: CabangStats['kpi']; cabangId: string }) {
+type ExecPart = 'kpi' | 'jemaat' | 'ibadah' | 'visit' | 'ckids';
+
+function ExecutiveSummary({ x, kpi, cabangId, part }: { x: Executive; kpi: CabangStats['kpi']; cabangId: string; part: ExecPart }) {
   const n = (v: number) => v.toLocaleString('id-ID');
   const ageMax = Math.max(1, ...x.ageGroups.map((g) => g.count));
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-bold text-neutral-900">Ringkasan Eksekutif</h2>
-        <p className="text-xs text-neutral-500">
-          Persentase dihitung dari jemaat aktif (anggota) cabang saat ini. Kehadiran & jemaat baru mengikuti periode di atas.
-        </p>
-      </div>
+      {part === 'kpi' ? (
+        <>
+        <div>
+          <h2 className="text-lg font-bold text-neutral-900">Ringkasan Eksekutif</h2>
+          <p className="text-xs text-neutral-500">
+            Persentase dihitung dari jemaat aktif (anggota) cabang saat ini. Kehadiran & jemaat baru mengikuti periode di atas.
+          </p>
+        </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <KpiCard icon={Users} label="Jemaat Aktif" value={x.jemaat.aktif} sublabel={`+${n(x.jemaat.baru)} baru di periode`} color="bg-brand-500" />
-        <KpiCard
-          icon={UserCheck}
-          label="Hadir Ibadah"
-          value={x.ibadah.jemaatHadirUnik}
-          sublabel={`${x.ibadah.jemaatHadirPct}% jemaat aktif (unik)`}
-          color="bg-blue-500"
-        />
-        <KpiCard icon={UserPlus} label="Tamu Hadir" value={x.ibadah.tamuHadirUnik} sublabel={`${n(x.jemaat.tamuBaru)} tamu baru tercatat`} color="bg-violet-500" />
-        <KpiCard icon={HeartHandshake} label="Terlibat Pelayanan" value={x.keterlibatan.pelayanan} sublabel={`${x.keterlibatan.pelayananPct}% jemaat aktif`} color="bg-pink-500" />
-        <KpiCard icon={HomeIcon} label="Terlibat Homecell" value={x.keterlibatan.homecell} sublabel={`${x.keterlibatan.homecellPct}% jemaat aktif`} color="bg-purple-500" />
-        <KpiCard icon={Smartphone} label="Aktif di App" value={x.app.aktif30Hari} sublabel={`${x.app.aktif30HariPct}% · membuka Els App ±30 hari terakhir`} color="bg-emerald-500" />
-      </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <KpiCard icon={Users} label="Jemaat Aktif" value={x.jemaat.aktif} sublabel={`+${n(x.jemaat.baru)} baru di periode`} color="bg-brand-500" />
+          <KpiCard
+            icon={UserCheck}
+            label="Hadir Ibadah"
+            value={x.ibadah.jemaatHadirUnik}
+            sublabel={`${x.ibadah.jemaatHadirPct}% jemaat aktif (unik)`}
+            color="bg-blue-500"
+          />
+          <KpiCard icon={UserPlus} label="Tamu Hadir" value={x.ibadah.tamuHadirUnik} sublabel={`${n(x.jemaat.tamuBaru)} tamu baru tercatat`} color="bg-violet-500" />
+          <KpiCard icon={HeartHandshake} label="Terlibat Pelayanan" value={x.keterlibatan.pelayanan} sublabel={`${x.keterlibatan.pelayananPct}% jemaat aktif`} color="bg-pink-500" />
+          <KpiCard icon={HomeIcon} label="Terlibat Homecell" value={x.keterlibatan.homecell} sublabel={`${x.keterlibatan.homecellPct}% jemaat aktif`} color="bg-purple-500" />
+          <KpiCard icon={Smartphone} label="Aktif di App" value={x.app.aktif30Hari} sublabel={`${x.app.aktif30HariPct}% · membuka Els App ±30 hari terakhir`} color="bg-emerald-500" />
+        </div>
+        </>
+      ) : null}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card icon={Footprints} title="Spiritual Journey" subtitle="Jumlah jemaat aktif per tahap saat ini (berurutan dari tahap 1).">
-          {x.journey.total === 0 ? (
-            <p className="text-sm text-neutral-400 italic text-center py-6">
-              Belum ada tahap. Atur di menu{' '}
-              <Link href="/dashboard/spiritual-journey" className="text-brand-600 hover:underline">
-                Spiritual Journey
-              </Link>
-              .
-            </p>
-          ) : (
+      {part === 'jemaat' ? (
+        <>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card icon={Footprints} title="Spiritual Journey" subtitle="Jumlah jemaat aktif per tahap saat ini (berurutan dari tahap 1).">
+            {x.journey.total === 0 ? (
+              <p className="text-sm text-neutral-400 italic text-center py-6">
+                Belum ada tahap. Atur di menu{' '}
+                <Link href="/dashboard/spiritual-journey" className="text-brand-600 hover:underline">
+                  Spiritual Journey
+                </Link>
+                .
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {x.journey.stages.map((st) => (
+                  <PctBar
+                    key={st.stage}
+                    label={st.label}
+                    count={st.count}
+                    pct={st.pct}
+                    color={st.stage === 0 ? 'bg-neutral-300' : 'bg-emerald-500'}
+                    href={`/dashboard/jemaat?cabangId=${cabangId}&journeyStage=${st.stage}`}
+                  />
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card icon={PieChart} title="Keterlibatan Jemaat" subtitle="Seberapa banyak jemaat aktif yang terhubung ke pelayanan & homecell.">
             <div className="space-y-2.5">
-              {x.journey.stages.map((st) => (
+              <PctBar label="Terlibat pelayanan" count={x.keterlibatan.pelayanan} pct={x.keterlibatan.pelayananPct} color="bg-pink-500" icon={HeartHandshake} />
+              <PctBar label="Terlibat homecell" count={x.keterlibatan.homecell} pct={x.keterlibatan.homecellPct} color="bg-purple-500" icon={HomeIcon} />
+              <PctBar label="Pelayanan & homecell" count={x.keterlibatan.keduanya} pct={x.keterlibatan.keduanyaPct} color="bg-brand-500" icon={Users} />
+              <PctBar label="Belum terhubung" count={x.keterlibatan.belumTerhubung} pct={x.keterlibatan.belumTerhubungPct} color="bg-neutral-400" icon={Link2Off} />
+            </div>
+            <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-neutral-100 text-center">
+              <MiniStat label="Rata-rata hadir / ibadah" value={n(x.ibadah.rataRataPerPertemuan)} />
+              <MiniStat label="Pertemuan ibadah" value={n(x.ibadah.pertemuan)} />
+              <MiniStat label="Pernah login app" value={`${x.app.pernahLoginPct}%`} />
+            </div>
+          </Card>
+        </div>
+
+        <Card icon={Briefcase} title="Demografi Jemaat Aktif" subtitle="Jenis kelamin & kelompok usia.">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
+              <div className="flex h-3 rounded-full overflow-hidden bg-neutral-100">
+                {x.jemaat.aktif > 0 ? (
+                  <>
+                    <div className="bg-sky-500" style={{ width: `${(x.jemaat.pria / x.jemaat.aktif) * 100}%` }} />
+                    <div className="bg-pink-400" style={{ width: `${(x.jemaat.wanita / x.jemaat.aktif) * 100}%` }} />
+                  </>
+                ) : null}
+              </div>
+              <div className="flex justify-between text-xs mt-2">
+                <span className="text-sky-700 font-semibold">Laki-laki {n(x.jemaat.pria)}</span>
+                <span className="text-pink-700 font-semibold">Perempuan {n(x.jemaat.wanita)}</span>
+              </div>
+              {x.jemaat.tanpaGender > 0 ? (
+                <p className="text-[11px] text-neutral-400 mt-1">{n(x.jemaat.tanpaGender)} belum mengisi jenis kelamin</p>
+              ) : null}
+              <p className="text-[11px] text-neutral-500 mt-3">
+                Tamu tercatat: <strong>{n(x.jemaat.tamu)}</strong> · Ibadah aktif: <strong>{n(kpi.ibadahAktif)}</strong>
+              </p>
+            </div>
+            <div className="md:col-span-2 space-y-1.5">
+              {x.ageGroups.map((g) => (
+                <div key={g.label} className="flex items-center gap-3 text-xs">
+                  <span className="w-28 text-neutral-600 shrink-0">{g.label}</span>
+                  <div className="flex-1 h-2.5 bg-neutral-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-amber-500 rounded-full" style={{ width: `${(g.count / ageMax) * 100}%` }} />
+                  </div>
+                  <span className="w-12 text-right tabular-nums font-semibold text-neutral-800">{n(g.count)}</span>
+                </div>
+              ))}
+              {x.jemaat.tanpaTanggalLahir > 0 ? (
+                <p className="text-[11px] text-neutral-400">{n(x.jemaat.tanpaTanggalLahir)} belum mengisi tanggal lahir</p>
+              ) : null}
+            </div>
+          </div>
+        </Card>
+        </>
+      ) : null}
+
+      {part === 'ibadah' ? (
+        <>
+          {/* Okupansi ibadah */}
+          <Card icon={Armchair} title="Okupansi Ibadah" subtitle="Rata-rata hadir ÷ jumlah seat (pendataan).">
+            <div className="flex items-baseline gap-2 mb-3">
+              <span
+                className={`text-3xl font-bold tabular-nums ${
+                  (x.okupansi.rataOkupansi ?? 0) > 100 ? 'text-red-600' : 'text-teal-700'
+                }`}
+              >
+                {x.okupansi.rataOkupansi == null ? '—' : `${x.okupansi.rataOkupansi.toLocaleString('id-ID')}%`}
+              </span>
+              <span className="text-xs text-neutral-500">
+                rata-rata
+                {x.okupansi.melebihi ? (
+                  <span className="text-red-600 font-semibold"> · {x.okupansi.melebihi}× melebihi seat</span>
+                ) : null}
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              {x.okupansi.perIbadah.slice(0, 6).map((r) => (
                 <PctBar
-                  key={st.stage}
-                  label={st.label}
-                  count={st.count}
-                  pct={st.pct}
-                  color={st.stage === 0 ? 'bg-neutral-300' : 'bg-emerald-500'}
-                  href={`/dashboard/jemaat?cabangId=${cabangId}&journeyStage=${st.stage}`}
+                  key={r.ibadahId}
+                  label={`${r.nama} ${r.jamMulai}`}
+                  count={r.rataHadir}
+                  pct={r.rataOkupansi ?? 0}
+                  pctLabel={r.rataOkupansi == null ? 'seat belum diisi' : `${r.rataOkupansi.toLocaleString('id-ID')}%`}
+                  color={
+                    r.rataOkupansi == null
+                      ? 'bg-neutral-200'
+                      : r.rataOkupansi > 100
+                        ? 'bg-red-500'
+                        : r.rataOkupansi >= 80
+                          ? 'bg-amber-500'
+                          : 'bg-teal-500'
+                  }
                 />
               ))}
-            </div>
-          )}
-        </Card>
-
-        <Card icon={PieChart} title="Keterlibatan Jemaat" subtitle="Seberapa banyak jemaat aktif yang terhubung ke pelayanan & homecell.">
-          <div className="space-y-2.5">
-            <PctBar label="Terlibat pelayanan" count={x.keterlibatan.pelayanan} pct={x.keterlibatan.pelayananPct} color="bg-pink-500" icon={HeartHandshake} />
-            <PctBar label="Terlibat homecell" count={x.keterlibatan.homecell} pct={x.keterlibatan.homecellPct} color="bg-purple-500" icon={HomeIcon} />
-            <PctBar label="Pelayanan & homecell" count={x.keterlibatan.keduanya} pct={x.keterlibatan.keduanyaPct} color="bg-brand-500" icon={Users} />
-            <PctBar label="Belum terhubung" count={x.keterlibatan.belumTerhubung} pct={x.keterlibatan.belumTerhubungPct} color="bg-neutral-400" icon={Link2Off} />
-          </div>
-          <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-neutral-100 text-center">
-            <MiniStat label="Rata-rata hadir / ibadah" value={n(x.ibadah.rataRataPerPertemuan)} />
-            <MiniStat label="Pertemuan ibadah" value={n(x.ibadah.pertemuan)} />
-            <MiniStat label="Pernah login app" value={`${x.app.pernahLoginPct}%`} />
-          </div>
-        </Card>
-      </div>
-
-      <Card icon={Briefcase} title="Demografi Jemaat Aktif" subtitle="Jenis kelamin & kelompok usia.">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div>
-            <div className="flex h-3 rounded-full overflow-hidden bg-neutral-100">
-              {x.jemaat.aktif > 0 ? (
-                <>
-                  <div className="bg-sky-500" style={{ width: `${(x.jemaat.pria / x.jemaat.aktif) * 100}%` }} />
-                  <div className="bg-pink-400" style={{ width: `${(x.jemaat.wanita / x.jemaat.aktif) * 100}%` }} />
-                </>
+              {x.okupansi.perIbadah.length === 0 ? (
+                <p className="text-sm text-neutral-400 italic text-center py-4">Belum ada kehadiran ibadah.</p>
               ) : null}
             </div>
-            <div className="flex justify-between text-xs mt-2">
-              <span className="text-sky-700 font-semibold">Laki-laki {n(x.jemaat.pria)}</span>
-              <span className="text-pink-700 font-semibold">Perempuan {n(x.jemaat.wanita)}</span>
-            </div>
-            {x.jemaat.tanpaGender > 0 ? (
-              <p className="text-[11px] text-neutral-400 mt-1">{n(x.jemaat.tanpaGender)} belum mengisi jenis kelamin</p>
+            {x.okupansi.ibadahTanpaSeat ? (
+              <p className="text-[11px] text-neutral-400 mt-3">{x.okupansi.ibadahTanpaSeat} ibadah belum mengisi jumlah seat (menu Ibadah).</p>
             ) : null}
-            <p className="text-[11px] text-neutral-500 mt-3">
-              Tamu tercatat: <strong>{n(x.jemaat.tamu)}</strong> · Ibadah aktif: <strong>{n(kpi.ibadahAktif)}</strong>
-            </p>
-          </div>
-          <div className="md:col-span-2 space-y-1.5">
-            {x.ageGroups.map((g) => (
-              <div key={g.label} className="flex items-center gap-3 text-xs">
-                <span className="w-28 text-neutral-600 shrink-0">{g.label}</span>
-                <div className="flex-1 h-2.5 bg-neutral-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-amber-500 rounded-full" style={{ width: `${(g.count / ageMax) * 100}%` }} />
-                </div>
-                <span className="w-12 text-right tabular-nums font-semibold text-neutral-800">{n(g.count)}</span>
+          </Card>
+        </>
+      ) : null}
+
+      {part === 'visit' ? (
+        <>
+          {/* Visit */}
+          <Card icon={WalkIcon} title="Aktivitas Visit" subtitle="Kunjungan oleh / kepada jemaat cabang ini.">
+            <div className="grid grid-cols-3 gap-2 text-center mb-4">
+              <MiniStat label="Total visit" value={n(x.visit.total)} />
+              <MiniStat label="Pelaku" value={n(x.visit.pelakuUnik)} />
+              <MiniStat label="Dikunjungi" value={n(x.visit.dikunjungiUnik)} />
+            </div>
+            {x.visit.perMinggu.length ? (
+              <div className="flex items-end gap-1 h-20 mb-3">
+                {x.visit.perMinggu.map((w) => {
+                  const max = Math.max(1, ...x.visit.perMinggu.map((z) => z.count));
+                  return (
+                    <div key={w.week} className="flex-1 flex flex-col items-center justify-end h-full" title={`Minggu ${formatDateID(w.week)}: ${w.count}`}>
+                      <span className="text-[9px] text-neutral-600">{w.count}</span>
+                      <div className="w-full bg-rose-400 rounded-t" style={{ height: `${(w.count / max) * 100}%` }} />
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-            {x.jemaat.tanpaTanggalLahir > 0 ? (
-              <p className="text-[11px] text-neutral-400">{n(x.jemaat.tanpaTanggalLahir)} belum mengisi tanggal lahir</p>
             ) : null}
-          </div>
-        </div>
-      </Card>
+            <div className="space-y-1.5">
+              {x.visit.topPelaku.map((p) => (
+                <div key={p.nama} className="flex justify-between text-xs">
+                  <span className="text-neutral-700 truncate">{p.nama}</span>
+                  <span className="font-semibold text-rose-600">{p.count}×</span>
+                </div>
+              ))}
+              {x.visit.total === 0 ? <p className="text-sm text-neutral-400 italic text-center py-2">Belum ada visit di periode ini.</p> : null}
+            </div>
+            <Link href="/dashboard/visit" className="text-xs text-brand-600 hover:underline mt-3 inline-block">
+              Buka menu Visit →
+            </Link>
+          </Card>
+        </>
+      ) : null}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Okupansi ibadah */}
-        <Card icon={Armchair} title="Okupansi Ibadah" subtitle="Rata-rata hadir ÷ jumlah seat (pendataan).">
-          <div className="flex items-baseline gap-2 mb-3">
-            <span
-              className={`text-3xl font-bold tabular-nums ${
-                (x.okupansi.rataOkupansi ?? 0) > 100 ? 'text-red-600' : 'text-teal-700'
-              }`}
-            >
-              {x.okupansi.rataOkupansi == null ? '—' : `${x.okupansi.rataOkupansi.toLocaleString('id-ID')}%`}
-            </span>
-            <span className="text-xs text-neutral-500">
-              rata-rata
-              {x.okupansi.melebihi ? (
-                <span className="text-red-600 font-semibold"> · {x.okupansi.melebihi}× melebihi seat</span>
-              ) : null}
-            </span>
-          </div>
-          <div className="space-y-2.5">
-            {x.okupansi.perIbadah.slice(0, 6).map((r) => (
+      {part === 'ckids' ? (
+        <>
+          {/* CKids */}
+          <Card icon={Baby} title="CKids" subtitle="Anak ≤13 tahun, ibadah anak, poin & hadiah.">
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              <MiniStat label="Anak terdaftar" value={n(x.ckids.anakTerdaftar)} />
+              <MiniStat label={`Anak hadir · ${x.ckids.anakHadirPct}%`} value={n(x.ckids.anakHadirUnik)} />
+              <MiniStat label="Rata² / pertemuan" value={n(x.ckids.rataRataPerPertemuan)} />
+              <MiniStat label="Penukaran hadiah" value={n(x.ckids.penukaranHadiah)} />
+            </div>
+            <div className="space-y-2.5">
+              <PctBar label="Poin diberikan" count={x.ckids.poinDiberikan} pct={100} pctLabel="" color="bg-green-500" />
               <PctBar
-                key={r.ibadahId}
-                label={`${r.nama} ${r.jamMulai}`}
-                count={r.rataHadir}
-                pct={r.rataOkupansi ?? 0}
-                pctLabel={r.rataOkupansi == null ? 'seat belum diisi' : `${r.rataOkupansi.toLocaleString('id-ID')}%`}
-                color={
-                  r.rataOkupansi == null
-                    ? 'bg-neutral-200'
-                    : r.rataOkupansi > 100
-                      ? 'bg-red-500'
-                      : r.rataOkupansi >= 80
-                        ? 'bg-amber-500'
-                        : 'bg-teal-500'
-                }
+                label="Poin ditukar"
+                count={x.ckids.poinDitukar}
+                pct={x.ckids.poinDiberikan ? (x.ckids.poinDitukar / x.ckids.poinDiberikan) * 100 : 0}
+                pctLabel=""
+                color="bg-amber-500"
               />
-            ))}
-            {x.okupansi.perIbadah.length === 0 ? (
-              <p className="text-sm text-neutral-400 italic text-center py-4">Belum ada kehadiran ibadah.</p>
-            ) : null}
-          </div>
-          {x.okupansi.ibadahTanpaSeat ? (
-            <p className="text-[11px] text-neutral-400 mt-3">{x.okupansi.ibadahTanpaSeat} ibadah belum mengisi jumlah seat (menu Ibadah).</p>
-          ) : null}
-        </Card>
-
-        {/* Visit */}
-        <Card icon={WalkIcon} title="Aktivitas Visit" subtitle="Kunjungan oleh / kepada jemaat cabang ini.">
-          <div className="grid grid-cols-3 gap-2 text-center mb-4">
-            <MiniStat label="Total visit" value={n(x.visit.total)} />
-            <MiniStat label="Pelaku" value={n(x.visit.pelakuUnik)} />
-            <MiniStat label="Dikunjungi" value={n(x.visit.dikunjungiUnik)} />
-          </div>
-          {x.visit.perMinggu.length ? (
-            <div className="flex items-end gap-1 h-20 mb-3">
-              {x.visit.perMinggu.map((w) => {
-                const max = Math.max(1, ...x.visit.perMinggu.map((z) => z.count));
-                return (
-                  <div key={w.week} className="flex-1 flex flex-col items-center justify-end h-full" title={`Minggu ${formatDateID(w.week)}: ${w.count}`}>
-                    <span className="text-[9px] text-neutral-600">{w.count}</span>
-                    <div className="w-full bg-rose-400 rounded-t" style={{ height: `${(w.count / max) * 100}%` }} />
-                  </div>
-                );
-              })}
             </div>
-          ) : null}
-          <div className="space-y-1.5">
-            {x.visit.topPelaku.map((p) => (
-              <div key={p.nama} className="flex justify-between text-xs">
-                <span className="text-neutral-700 truncate">{p.nama}</span>
-                <span className="font-semibold text-rose-600">{p.count}×</span>
+            <div className="mt-3 pt-3 border-t border-neutral-100">
+              <div className="text-[11px] font-semibold text-neutral-500 uppercase mb-1.5 flex items-center gap-1">
+                <Gift className="w-3 h-3" /> Hadiah favorit
               </div>
-            ))}
-            {x.visit.total === 0 ? <p className="text-sm text-neutral-400 italic text-center py-2">Belum ada visit di periode ini.</p> : null}
-          </div>
-          <Link href="/dashboard/visit" className="text-xs text-brand-600 hover:underline mt-3 inline-block">
-            Buka menu Visit →
-          </Link>
-        </Card>
-
-        {/* CKids */}
-        <Card icon={Baby} title="CKids" subtitle="Anak ≤13 tahun, ibadah anak, poin & hadiah.">
-          <div className="grid grid-cols-2 gap-2 mb-4">
-            <MiniStat label="Anak terdaftar" value={n(x.ckids.anakTerdaftar)} />
-            <MiniStat label={`Anak hadir · ${x.ckids.anakHadirPct}%`} value={n(x.ckids.anakHadirUnik)} />
-            <MiniStat label="Rata² / pertemuan" value={n(x.ckids.rataRataPerPertemuan)} />
-            <MiniStat label="Penukaran hadiah" value={n(x.ckids.penukaranHadiah)} />
-          </div>
-          <div className="space-y-2.5">
-            <PctBar label="Poin diberikan" count={x.ckids.poinDiberikan} pct={100} pctLabel="" color="bg-green-500" />
-            <PctBar
-              label="Poin ditukar"
-              count={x.ckids.poinDitukar}
-              pct={x.ckids.poinDiberikan ? (x.ckids.poinDitukar / x.ckids.poinDiberikan) * 100 : 0}
-              pctLabel=""
-              color="bg-amber-500"
-            />
-          </div>
-          <div className="mt-3 pt-3 border-t border-neutral-100">
-            <div className="text-[11px] font-semibold text-neutral-500 uppercase mb-1.5 flex items-center gap-1">
-              <Gift className="w-3 h-3" /> Hadiah favorit
+              {x.ckids.topHadiah.length ? (
+                x.ckids.topHadiah.map((h) => (
+                  <div key={h.nama} className="flex justify-between text-xs py-0.5">
+                    <span className="text-neutral-700 truncate">{h.nama}</span>
+                    <span className="font-semibold text-violet-600">{h.count}×</span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-neutral-400 italic">Belum ada penukaran.</p>
+              )}
+              <p className="text-[11px] text-neutral-400 mt-2">
+                {n(x.ckids.hadiahAktif)} hadiah aktif · stok {n(x.ckids.stokHadiah)}
+                {x.ckids.hadiahStokHabis ? <span className="text-red-600 font-semibold"> · {x.ckids.hadiahStokHabis} habis</span> : null}
+              </p>
             </div>
-            {x.ckids.topHadiah.length ? (
-              x.ckids.topHadiah.map((h) => (
-                <div key={h.nama} className="flex justify-between text-xs py-0.5">
-                  <span className="text-neutral-700 truncate">{h.nama}</span>
-                  <span className="font-semibold text-violet-600">{h.count}×</span>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-neutral-400 italic">Belum ada penukaran.</p>
-            )}
-            <p className="text-[11px] text-neutral-400 mt-2">
-              {n(x.ckids.hadiahAktif)} hadiah aktif · stok {n(x.ckids.stokHadiah)}
-              {x.ckids.hadiahStokHabis ? <span className="text-red-600 font-semibold"> · {x.ckids.hadiahStokHabis} habis</span> : null}
-            </p>
-          </div>
-        </Card>
-      </div>
+          </Card>
+        </>
+      ) : null}
     </div>
   );
 }

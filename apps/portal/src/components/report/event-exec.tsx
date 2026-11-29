@@ -88,83 +88,100 @@ export function EventCompare({ x, s }: { x: EventExec; s: { event: number; terda
   );
 }
 
-export function EventExecCards({ x, persenHadir }: { x: EventExec; persenHadir: number | null }) {
+export function EventMoneyCard({ x }: { x: EventExec }) {
   const k = x.keuangan;
   const uang = k ? k.diterima + k.donasiTambahan : 0;
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl p-4">
+      <h2 className="font-semibold text-neutral-900 flex items-center gap-2 mb-2">
+        <Wallet className="w-4 h-4 text-sky-600" /> Keuangan
+      </h2>
+      {k ? (
+        <>
+          <div className="text-2xl font-bold text-sky-700 tabular-nums mb-3">{rupiah(uang)}</div>
+          <div className="space-y-2">
+            <Bar label="Pembayaran peserta" value={rupiah(k.diterima)} pct={uang ? (k.diterima / uang) * 100 : 0} color="bg-sky-500" />
+            <Bar label="Donasi tambahan" value={rupiah(k.donasiTambahan)} pct={uang ? (k.donasiTambahan / uang) * 100 : 0} color="bg-sky-300" />
+            <Bar
+              label="Menunggu verifikasi"
+              value={`${rupiah(k.menunggu)} · ${nf(k.menungguOrang)}`}
+              pct={uang ? (k.menunggu / uang) * 100 : k.menunggu ? 100 : 0}
+              color="bg-amber-400"
+            />
+          </div>
+          <p className="text-[11px] text-neutral-400 mt-2">{nf(k.pembayar)} pembayaran terverifikasi.</p>
+        </>
+      ) : (
+        <p className="text-sm text-neutral-400">—</p>
+      )}
+    </div>
+  );
+}
+
+export function EventAttendanceCard({ x, persenHadir }: { x: EventExec; persenHadir: number | null }) {
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl p-4">
+      <h2 className="font-semibold text-neutral-900 flex items-center gap-2 mb-2">
+        <Gauge className="w-4 h-4 text-emerald-600" /> Kehadiran &amp; kuota
+      </h2>
+      <div className="space-y-2">
+        <Bar label="Hadir dari terdaftar" value={pf(persenHadir)} pct={persenHadir ?? 0} color="bg-emerald-500" />
+        <Bar label="Tidak datang (event selesai)" value={`${nf(x.noShow.jumlah)} orang · ${pf(x.noShow.persen)}`} pct={x.noShow.persen ?? 0} color="bg-red-400" />
+        {x.kuota.kuota ? (
+          <Bar label={`Kuota terisi (${nf(x.kuota.event)} event berkuota)`} value={`${nf(x.kuota.terisi)}/${nf(x.kuota.kuota)} · ${pf(x.kuota.persen)}`} pct={x.kuota.persen ?? 0} color="bg-brand-500" />
+        ) : null}
+      </div>
+      {x.pelayan ? (
+        <p className="text-xs text-neutral-600 mt-3">
+          Pelayan: <b>{nf(x.pelayan.total)}</b> orang di {nf(x.pelayan.event)} event
+        </p>
+      ) : null}
+      <p className="text-[11px] text-neutral-400 mt-2">
+        Tidak datang = masih terdaftar tapi tidak hadir + dibatalkan otomatis (hanya event yang mencatat kehadiran &amp; sudah selesai).
+      </p>
+    </div>
+  );
+}
+
+export function EventGuestJourneyCard({ x }: { x: EventExec }) {
   const tp = x.tamuPerjalanan;
   return (
+    <div className="bg-white border border-neutral-200 rounded-xl p-4">
+      <h2 className="font-semibold text-neutral-900 flex items-center gap-2 mb-2">
+        <HeartHandshake className="w-4 h-4 text-violet-600" /> Perjalanan tamu event
+      </h2>
+      {tp && tp.tamu ? (
+        <>
+          <div className="flex items-baseline gap-2 mb-3">
+            <span className="text-2xl font-bold text-violet-700 tabular-nums">{pf(tp.persenJadiJemaat)}</span>
+            <span className="text-xs text-neutral-500">sudah jadi jemaat</span>
+          </div>
+          <div className="space-y-2">
+            {[
+              ['Tamu hadir di event', tp.tamu],
+              ['Pernah hadir ibadah', tp.hadirIbadah],
+              ['Dihubungi / masuk homecell', tp.dihubungi],
+              ['Jadi jemaat', tp.jadiJemaat],
+              ['Aktif di Els App', tp.aktifApp],
+            ].map(([l, v]) => (
+              <Bar key={String(l)} label={String(l)} value={nf(Number(v))} pct={(Number(v) / tp.tamu) * 100} color="bg-violet-500" />
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-neutral-400">Tidak ada tamu hadir.</p>
+      )}
+    </div>
+
+  );
+}
+
+export function EventExecCards({ x, persenHadir }: { x: EventExec; persenHadir: number | null }) {
+  return (
     <div className="grid lg:grid-cols-3 gap-4">
-      <div className="bg-white border border-neutral-200 rounded-xl p-4">
-        <h2 className="font-semibold text-neutral-900 flex items-center gap-2 mb-2">
-          <Wallet className="w-4 h-4 text-sky-600" /> Keuangan
-        </h2>
-        {k ? (
-          <>
-            <div className="text-2xl font-bold text-sky-700 tabular-nums mb-3">{rupiah(uang)}</div>
-            <div className="space-y-2">
-              <Bar label="Pembayaran peserta" value={rupiah(k.diterima)} pct={uang ? (k.diterima / uang) * 100 : 0} color="bg-sky-500" />
-              <Bar label="Donasi tambahan" value={rupiah(k.donasiTambahan)} pct={uang ? (k.donasiTambahan / uang) * 100 : 0} color="bg-sky-300" />
-              <Bar
-                label="Menunggu verifikasi"
-                value={`${rupiah(k.menunggu)} · ${nf(k.menungguOrang)}`}
-                pct={uang ? (k.menunggu / uang) * 100 : k.menunggu ? 100 : 0}
-                color="bg-amber-400"
-              />
-            </div>
-            <p className="text-[11px] text-neutral-400 mt-2">{nf(k.pembayar)} pembayaran terverifikasi.</p>
-          </>
-        ) : (
-          <p className="text-sm text-neutral-400">—</p>
-        )}
-      </div>
-
-      <div className="bg-white border border-neutral-200 rounded-xl p-4">
-        <h2 className="font-semibold text-neutral-900 flex items-center gap-2 mb-2">
-          <Gauge className="w-4 h-4 text-emerald-600" /> Kehadiran &amp; kuota
-        </h2>
-        <div className="space-y-2">
-          <Bar label="Hadir dari terdaftar" value={pf(persenHadir)} pct={persenHadir ?? 0} color="bg-emerald-500" />
-          <Bar label="Tidak datang (event selesai)" value={`${nf(x.noShow.jumlah)} orang · ${pf(x.noShow.persen)}`} pct={x.noShow.persen ?? 0} color="bg-red-400" />
-          {x.kuota.kuota ? (
-            <Bar label={`Kuota terisi (${nf(x.kuota.event)} event berkuota)`} value={`${nf(x.kuota.terisi)}/${nf(x.kuota.kuota)} · ${pf(x.kuota.persen)}`} pct={x.kuota.persen ?? 0} color="bg-brand-500" />
-          ) : null}
-        </div>
-        {x.pelayan ? (
-          <p className="text-xs text-neutral-600 mt-3">
-            Pelayan: <b>{nf(x.pelayan.total)}</b> orang di {nf(x.pelayan.event)} event
-          </p>
-        ) : null}
-        <p className="text-[11px] text-neutral-400 mt-2">
-          Tidak datang = masih terdaftar tapi tidak hadir + dibatalkan otomatis (hanya event yang mencatat kehadiran &amp; sudah selesai).
-        </p>
-      </div>
-
-      <div className="bg-white border border-neutral-200 rounded-xl p-4">
-        <h2 className="font-semibold text-neutral-900 flex items-center gap-2 mb-2">
-          <HeartHandshake className="w-4 h-4 text-violet-600" /> Perjalanan tamu event
-        </h2>
-        {tp && tp.tamu ? (
-          <>
-            <div className="flex items-baseline gap-2 mb-3">
-              <span className="text-2xl font-bold text-violet-700 tabular-nums">{pf(tp.persenJadiJemaat)}</span>
-              <span className="text-xs text-neutral-500">sudah jadi jemaat</span>
-            </div>
-            <div className="space-y-2">
-              {[
-                ['Tamu hadir di event', tp.tamu],
-                ['Pernah hadir ibadah', tp.hadirIbadah],
-                ['Dihubungi / masuk homecell', tp.dihubungi],
-                ['Jadi jemaat', tp.jadiJemaat],
-                ['Aktif di Els App', tp.aktifApp],
-              ].map(([l, v]) => (
-                <Bar key={String(l)} label={String(l)} value={nf(Number(v))} pct={(Number(v) / tp.tamu) * 100} color="bg-violet-500" />
-              ))}
-            </div>
-          </>
-        ) : (
-          <p className="text-sm text-neutral-400">Tidak ada tamu hadir.</p>
-        )}
-      </div>
+      <EventMoneyCard x={x} />
+      <EventAttendanceCard x={x} persenHadir={persenHadir} />
+      <EventGuestJourneyCard x={x} />
     </div>
   );
 }

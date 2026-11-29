@@ -14,6 +14,16 @@ import { useQuery } from '@tanstack/react-query';
 import { Armchair, Baby, BarChart3, Loader2, Star, Target, TrendingDown, TrendingUp, UserPlus, Church, UsersRound } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import {
+  CabangCompare,
+  JarangList,
+  RetentionCard,
+  TamuJourneyCard,
+  type CabangRow,
+  type Retensi,
+  type TahunLalu,
+  type TamuPerjalanan,
+} from '@/components/report/ibadah-exec';
+import {
   ExportButtons,
   Field,
   FilterCard,
@@ -269,6 +279,21 @@ function TeamSection({ t, totalHadir, labels }: { t: TeamData; totalHadir: numbe
   );
 }
 
+function ExecExtras({ d }: { d: IbadahReport }) {
+  return (
+    <>
+      {d.perCabang?.length ? <CabangCompare rows={d.perCabang} /> : null}
+      {d.retensi || d.tamuPerjalanan ? (
+        <div className="grid lg:grid-cols-2 gap-4">
+          {d.retensi ? <RetentionCard r={d.retensi} /> : null}
+          {d.tamuPerjalanan ? <TamuJourneyCard t={d.tamuPerjalanan} /> : null}
+        </div>
+      ) : null}
+      {d.retensi?.daftar.length ? <JarangList r={d.retensi} /> : null}
+    </>
+  );
+}
+
 function KidsSection({ k }: { k: KidsData }) {
   const usiaMax = Math.max(1, ...k.usia.map((u) => u.count));
   const pct = (a: number, b: number) => (b ? Math.round((a * 1000) / b) / 10 : 0);
@@ -382,8 +407,8 @@ interface IbadahInsights {
 }
 
 /** Badge perubahan vs periode sebelumnya. */
-function Growth({ g }: { g: number | null }) {
-  if (g == null) return <span className="text-[11px] text-neutral-400">— vs periode lalu</span>;
+function Growth({ g, label = 'vs periode lalu' }: { g: number | null; label?: string }) {
+  if (g == null) return <span className="text-[11px] text-neutral-400">— {label}</span>;
   const up = g >= 0;
   return (
     <span
@@ -392,7 +417,7 @@ function Growth({ g }: { g: number | null }) {
       }`}
     >
       {up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-      {fmtPct(Math.abs(g))} vs periode lalu
+      {fmtPct(Math.abs(g))} {label}
     </span>
   );
 }
@@ -443,6 +468,11 @@ interface IbadahReport {
   reviews?: ReviewReport;
   /** Tim pelayanan (penugasan ibadah). Opsional: server lama tidak mengirim. */
   tim?: TeamData | null;
+  /** Informasi eksekutif (server baru; opsional). */
+  retensi?: Retensi | null;
+  tamuPerjalanan?: TamuPerjalanan | null;
+  tahunLalu?: TahunLalu | null;
+  perCabang?: CabangRow[];
   guests: {
     id: string;
     namaLengkap: string;
@@ -579,10 +609,10 @@ export default function LaporanIbadahPage() {
           {/* ===== Ringkasan eksekutif: perubahan vs periode lalu ===== */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { label: 'Total kehadiran', value: d.summary.totalHadir, prev: d.insights.prev.totalHadir, g: d.insights.growth.totalHadir },
-              { label: 'Jemaat hadir (unik)', value: d.summary.uniqueJemaat, prev: d.insights.prev.uniqueJemaat, g: d.insights.growth.uniqueJemaat },
-              { label: 'Rata-rata / pertemuan', value: d.summary.rataRata, prev: d.insights.prev.rataRata, g: d.insights.growth.rataRata },
-              { label: 'Tamu (unik)', value: d.summary.uniqueTamu, prev: d.insights.prev.uniqueTamu, g: d.insights.growth.uniqueTamu },
+              { label: 'Total kehadiran', value: d.summary.totalHadir, prev: d.insights.prev.totalHadir, g: d.insights.growth.totalHadir, ly: d.tahunLalu?.totalHadir, lyg: d.tahunLalu?.growth.totalHadir },
+              { label: 'Jemaat hadir (unik)', value: d.summary.uniqueJemaat, prev: d.insights.prev.uniqueJemaat, g: d.insights.growth.uniqueJemaat, ly: d.tahunLalu?.uniqueJemaat, lyg: d.tahunLalu?.growth.uniqueJemaat },
+              { label: 'Rata-rata / pertemuan', value: d.summary.rataRata, prev: d.insights.prev.rataRata, g: d.insights.growth.rataRata, ly: d.tahunLalu?.rataRata, lyg: d.tahunLalu?.growth.rataRata },
+              { label: 'Tamu (unik)', value: d.summary.uniqueTamu, prev: d.insights.prev.uniqueTamu, g: d.insights.growth.uniqueTamu, ly: d.tahunLalu?.uniqueTamu, lyg: d.tahunLalu?.growth.uniqueTamu },
             ].map((k) => (
               <div key={k.label} className="bg-gradient-to-br from-brand-50 to-white border border-brand-100 rounded-xl p-4">
                 <div className="text-xs font-semibold text-brand-700 uppercase tracking-wide">{k.label}</div>
@@ -591,11 +621,23 @@ export default function LaporanIbadahPage() {
                   <Growth g={k.g} />
                   <span className="text-[11px] text-neutral-400">lalu {k.prev.toLocaleString('id-ID')}</span>
                 </div>
+                {d.tahunLalu?.ada ? (
+                  <div className="flex items-center gap-2 mt-1 flex-wrap">
+                    <Growth g={k.lyg ?? null} label="vs tahun lalu" />
+                    <span className="text-[11px] text-neutral-400">{(k.ly ?? 0).toLocaleString('id-ID')}</span>
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>
           <p className="text-[11px] text-neutral-500 -mt-2">
-            Pembanding: periode sebelumnya dengan panjang sama ({fmtTgl(d.insights.prev.from)} – {fmtTgl(d.insights.prev.to)}).
+            Pembanding: periode sebelumnya dengan panjang sama ({fmtTgl(d.insights.prev.from)} – {fmtTgl(d.insights.prev.to)})
+            {d.tahunLalu
+              ? d.tahunLalu.ada
+                ? ` · tahun lalu (${fmtTgl(d.tahunLalu.from)} – ${fmtTgl(d.tahunLalu.to)})`
+                : ` · tahun lalu (${fmtTgl(d.tahunLalu.from)} – ${fmtTgl(d.tahunLalu.to)}) belum ada data`
+              : ''}
+            .
           </p>
 
           <div className="grid lg:grid-cols-3 gap-4">
@@ -680,6 +722,8 @@ export default function LaporanIbadahPage() {
 
           {/* Ulasan jemaat */}
           <ReviewReportCard data={d.reviews} itemHeader="Ibadah" />
+
+          <ExecExtras d={d} />
 
           {/* Ringkasan per ibadah */}
           <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">

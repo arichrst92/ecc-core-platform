@@ -766,7 +766,7 @@ export const SECTIONS: Section[] = [
           'Jadwal Bulanan: pilih minggu ke-1 sampai ke-4 lalu harinya. Jam jadwal = jam di zona waktu cabang.',
           'Self check-in bawaan dibuka 15 menit sebelum mulai sampai 30 menit setelah ibadah/event selesai (petugas bisa scan sejak 30 menit sebelum mulai); jemaat juga bisa membatalkan self check-in yang salah dari tiket.',
           'Jendela per ibadah (form ibadah): Batas reservasi (menit sebelum mulai; negatif = sesudah mulai), Self check-in dibuka (menit sebelum mulai), Self check-in ditutup (menit setelah ibadah dimulai / selesai). Kosong = aturan bawaan. Hitung mundur & teks di Els App 2.5.1 mengikuti pengaturan; app 2.5.0 tetap menampilkan jam bawaan dan server menolak di luar jendela dengan pesan jelas.',
-          'Laporan Ibadah: kehadiran, tamu per kategori, tim pelayanan (petugas & tercatat hadir per pelayanan), ulasan jemaat — bisa diunduh PDF/Excel. Tren mingguan diberi label tanggal hari Minggu.',
+          'Laporan Ibadah: kehadiran, tamu per kategori, tim pelayanan (petugas & tercatat hadir per pelayanan), pembanding tahun lalu, perbandingan cabang, retensi (jemaat mulai jarang hadir + daftar tindak lanjut), perjalanan tamu jadi jemaat, ulasan jemaat — bisa diunduh PDF/Excel. Tren mingguan diberi label tanggal hari Minggu.',
         ],
       },
       {
@@ -776,7 +776,7 @@ export const SECTIONS: Section[] = [
           'Rating & ulasan bisa dinyalakan/dimatikan per event di form event.',
           'Form event → Batas Pendaftaran Online (menit sebelum mulai; 1440 = sehari sebelumnya) dan Jam self check-in (dibuka N menit sebelum mulai, ditutup N menit setelah event dimulai / selesai). Kosong = bawaan. Peserta yang belum hadir dibatalkan otomatis setelah self check-in ditutup (paling cepat saat event selesai).',
           'Lokasi atau jam yang dikosongkan tampil "-" di app.',
-          'Laporan Event: peserta, kehadiran, tamu, ulasan — PDF/Excel.',
+          'Laporan Event: peserta, kehadiran (% hadir hanya event yang mencatat kehadiran), pembanding periode lalu, keuangan (diterima & menunggu verifikasi), kuota terisi, tidak datang, pelayan per event, perjalanan tamu event jadi jemaat, ulasan — PDF ringkasan eksekutif & Excel.',
           'Detail event → tab Peserta → Aturan event ini (klik untuk membuka): ringkasan aturan event dalam bahasa sederhana — sampai kapan bisa daftar, kuota, biaya, jam self check-in dibuka & ditutup, jam scan petugas, tamu walk-in, batal otomatis, dan batal sendiri. Tombol Tamu Walk-in (tamu/orang baru yang datang langsung), Check-in (tandai hadir: scan QR / ketik kode), dan Daftarkan Jemaat (jemaat yang sudah punya data) diberi keterangan singkat.',
           'Detail event → tab Visualisasi Daftar & Absen: grafik pendaftaran harian H-30 (daftar/batal per Jemaat, New Comer, Visitor + pendaftar aktif kumulatif), absensi per 15 menit dari 12 jam sebelum mulai sampai 1 jam setelah selesai (per cara absen atau jemaat/tamu), proporsi Self check-in / Scan petugas / Absen Portal, ketepatan waktu, corong peserta, petugas scan teraktif, alasan batal, dan hadir per cabang. Arahkan kursor ke batang untuk rincian.',
           'Detail event → tab Peserta: kotak Tamu menampilkan jumlah New Comers & Visitor (tamu yang kategorinya belum ditentukan dihitung Visitor). Klik Tamu, New Comers, atau Visitor (atau pilih di filter di atas daftar) untuk menyaring; tiap tamu berlabel New Comer / Visitor. Kategori diubah di menu Tamu.',

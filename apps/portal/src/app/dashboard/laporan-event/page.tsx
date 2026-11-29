@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, Loader2, UserPlus } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { EventCompare, EventExecCards, rupiah, type EventExec, type EventMoney } from '@/components/report/event-exec';
 import {
   ExportButtons,
   Field,
@@ -62,7 +63,15 @@ interface EventReport {
     ratingAvg?: number | null;
     ratingCount?: number;
     methods: MethodCount;
+    /** Server baru (opsional). */
+    kuotaPersen?: number | null;
+    tidakDatang?: number | null;
+    batalOtomatis?: number;
+    pelayan?: number;
+    pelayanHadir?: number;
+    uang?: EventMoney | null;
   }[];
+  exec?: EventExec;
   reviews?: ReviewReport;
   guests: {
     eventId: string;
@@ -179,6 +188,7 @@ export default function LaporanEventPage() {
         </div>
       ) : (
         <>
+          {d.exec ? <EventCompare x={d.exec} s={d.summary} /> : null}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             <StatCard label="Event" value={d.summary.event} />
             <StatCard label="Peserta terdaftar" value={d.summary.terdaftar} hint={d.summary.batal ? `${d.summary.batal} batal` : undefined} />
@@ -197,6 +207,8 @@ export default function LaporanEventPage() {
             />
           </div>
 
+          {d.exec ? <EventExecCards x={d.exec} persenHadir={d.summary.persenHadir} /> : null}
+
           <div className="bg-white border border-neutral-200 rounded-xl p-4">
             <h2 className="font-semibold text-neutral-900 mb-3">Cara check-in</h2>
             <MethodBar methods={d.summary.methods} />
@@ -207,7 +219,7 @@ export default function LaporanEventPage() {
               <h2 className="font-semibold text-neutral-900">Per event ({d.events.length})</h2>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
+              <table className="w-full min-w-[880px] text-sm">
                 <thead className="bg-neutral-50 text-xs text-neutral-500 uppercase">
                   <tr>
                     <th className="text-left px-4 py-2 font-medium">Tanggal</th>
@@ -216,6 +228,14 @@ export default function LaporanEventPage() {
                     <th className="text-right px-4 py-2 font-medium">%</th>
                     <th className="text-right px-4 py-2 font-medium">Tamu</th>
                     <th className="text-right px-4 py-2 font-medium">Batal</th>
+                    {d.exec ? (
+                      <>
+                        <th className="text-right px-4 py-2 font-medium">Tidak datang</th>
+                        <th className="text-right px-4 py-2 font-medium">Kuota</th>
+                        <th className="text-right px-4 py-2 font-medium">Pelayan</th>
+                        <th className="text-right px-4 py-2 font-medium">Diterima</th>
+                      </>
+                    ) : null}
                     <th className="text-right px-4 py-2 font-medium">Rating</th>
                     <th className="text-left px-4 py-2 font-medium">Cara check-in</th>
                   </tr>
@@ -250,6 +270,21 @@ export default function LaporanEventPage() {
                         {e.tamuHadir}/{e.tamuTerdaftar}
                       </td>
                       <td className="px-4 py-2 text-right text-neutral-500">{e.batal || ''}</td>
+                      {d.exec ? (
+                        <>
+                          <td className="px-4 py-2 text-right text-red-600" title={e.batalOtomatis ? `${e.batalOtomatis} dibatalkan otomatis karena tidak check-in` : undefined}>
+                            {e.tidakDatang ? e.tidakDatang : ''}
+                          </td>
+                          <td className="px-4 py-2 text-right">{e.kuotaPersen != null ? `${e.kuotaPersen.toLocaleString('id-ID')}%` : ''}</td>
+                          <td className="px-4 py-2 text-right text-teal-700" title={e.pelayan ? `${e.pelayanHadir ?? 0} pelayan tercatat hadir` : undefined}>
+                            {e.pelayan || ''}
+                          </td>
+                          <td className="px-4 py-2 text-right whitespace-nowrap">
+                            {e.uang && e.uang.diterima + e.uang.donasiTambahan ? rupiah(e.uang.diterima + e.uang.donasiTambahan) : ''}
+                            {e.uang?.menunggu ? <div className="text-[10px] text-amber-700">+{rupiah(e.uang.menunggu)} menunggu</div> : null}
+                          </td>
+                        </>
+                      ) : null}
                       <td className="px-4 py-2 text-right whitespace-nowrap">
                         {e.ratingAvg != null ? (
                           <span className="font-semibold text-amber-600">{e.ratingAvg}★ <span className="text-[11px] text-neutral-400 font-normal">({e.ratingCount})</span></span>
@@ -264,7 +299,7 @@ export default function LaporanEventPage() {
                   ))}
                   {d.events.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="text-center text-neutral-400 py-8">
+                      <td colSpan={d.exec ? 12 : 8} className="text-center text-neutral-400 py-8">
                         Tidak ada event di periode ini.
                       </td>
                     </tr>

@@ -3,6 +3,7 @@
  * berwarna. `reportIcon('👥')` atau `reportIcon('users')` → <svg> satu warna.
  */
 const P: Record<string, string> = {
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
   armchair: '<path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/><path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M5 18v2"/><path d="M19 18v2"/>',
@@ -33,6 +34,7 @@ const P: Record<string, string> = {
 };
 
 const EMOJI: Record<string, string> = {
+  '💰': 'wallet',
   '👥': 'users', '✅': 'check', '🪑': 'armchair', '🤝': 'handshake', '🏠': 'house', '📱': 'phone', '📲': 'scan',
   '🙋': 'userPlus', '🎉': 'party', '🚶': 'footprints', '👣': 'footprints', '🧩': 'puzzle', '📈': 'trend',
   '🎟️': 'ticket', '🎟': 'ticket', '⛪': 'church', '🧑‍🤝‍🧑': 'users', '🧒': 'baby', '📅': 'calendar', '📊': 'chart',

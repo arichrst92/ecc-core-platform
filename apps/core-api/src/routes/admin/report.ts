@@ -10,6 +10,8 @@
  * Akses: fulltimer, atau menu "laporan-ibadah" / "laporan-event" (baca).
  */
 import { ibadahTeamReport, type TeamReport } from '../../lib/ibadah-team-report.js';
+import { ibadahRetention, lastYearCompare, perCabangCompare, tamuJourney } from '../../lib/ibadah-exec.js';
+import { eventGuestJourney, eventMoney, eventServants } from '../../lib/event-exec.js';
 import { sendEventExport } from '../../lib/event-export.js';
 import { Router, type Request, type Response } from 'express';
 import { prisma, type Prisma } from '@ecc/database';
@@ -22,6 +24,7 @@ import { esc, fmtTgl, sendCsv, sendPrintHtml, summaryCards } from '../../lib/pri
 import { buildReviewReport, eventReviews, ibadahReviews } from '../../lib/service-review.js';
 import { reviewSectionHtml } from '../../lib/service-review-html.js';
 import { renderIbadahReportHtml } from '../../lib/ibadah-report-html.js';
+import { renderEventReportHtml } from '../../lib/event-report-html.js';
 import { buildIbadahVisual } from '../../lib/ibadah-visual.js';
 import { ibadahVisualHtml } from '../../lib/visual-html.js';
 import {
@@ -194,6 +197,37 @@ async function ibadahReportData(req: Request) {
     ibadahLabel,
   });
 
+  // Informasi eksekutif (retensi, perjalanan tamu, per cabang, tahun lalu). Gagal → laporan tetap jadi.
+  const safe = async <T,>(f: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await f();
+    } catch {
+      return null;
+    }
+  };
+  const nameOfIbadah = (id: string) => {
+    const l = ibadahLabel(id);
+    return `${l.nama}${l.jamMulai ? ` ${l.jamMulai}` : ''}`;
+  };
+  const [retensi, tamuPerjalanan, tahunLalu, perCabang] = await Promise.all([
+    safe(() => ibadahRetention(ids, period, nameOfIbadah)),
+    safe(() => tamuJourney([...new Set(report.guests.map((g) => g.id))], period.to)),
+    safe(() => lastYearCompare(ids, period, rows)),
+    scopeCabangId
+      ? Promise.resolve([])
+      : safe(() =>
+          perCabangCompare({
+            ibadahs,
+            rows,
+            prev: { from: new Date(`${insights.prev.from}T00:00:00.000Z`), to: new Date(`${insights.prev.to}T00:00:00.000Z`) },
+            ids,
+            occupancy: occ.perIbadah,
+            kidsOnly,
+            kidsBirthLimit: kidsBirthLimit(),
+          }),
+        ),
+  ]);
+
   // Tim pelayanan (penugasan ibadah) per pertemuan. Gagal → laporan tetap jadi.
   let tim: TeamReport | null = null;
   try {
@@ -222,6 +256,10 @@ async function ibadahReportData(req: Request) {
     insights,
     kids,
     tim,
+    retensi,
+    tamuPerjalanan,
+    tahunLalu,
+    perCabang: perCabang ?? [],
     trend: report.trend,
     occurrences: report.occurrences.map((o) => ({
       ...o,
@@ -511,6 +549,46 @@ reportRouter.get('/ibadah/export', async (req, res) => {
       ['Tamu Visitor', d.summary.tamuKategori.VISITOR, '', ''],
       ['Okupansi rata-rata (%)', d.summary.okupansi.rataOkupansi ?? '', '', ''],
       [],
+      ...(d.tahunLalu
+        ? [
+            ['PEMBANDING TAHUN LALU', 'Periode ini', `Tahun lalu (${d.tahunLalu.from} s.d. ${d.tahunLalu.to})`, 'Perubahan (%)'],
+            ['Total kehadiran', d.summary.totalHadir, d.tahunLalu.totalHadir, g(d.tahunLalu.growth.totalHadir)],
+            ['Jemaat hadir (unik)', d.summary.uniqueJemaat, d.tahunLalu.uniqueJemaat, g(d.tahunLalu.growth.uniqueJemaat)],
+            ['Tamu (unik)', d.summary.uniqueTamu, d.tahunLalu.uniqueTamu, g(d.tahunLalu.growth.uniqueTamu)],
+            ['Rata-rata hadir / pertemuan', d.summary.rataRata, d.tahunLalu.rataRata, g(d.tahunLalu.growth.rataRata)],
+            [],
+          ]
+        : []),
+      ...(d.perCabang.length
+        ? [
+            ['PERBANDINGAN CABANG'],
+            ['Cabang', 'Total hadir', 'vs periode lalu (%)', 'Jemaat hadir (unik)', 'Jemaat aktif', 'Jangkauan (%)', 'Tamu (unik)', 'Pertemuan', 'Rata-rata / pertemuan', 'Okupansi (%)'],
+            ...d.perCabang.map((c) => [c.nama, c.totalHadir, g(c.growth), c.uniqueJemaat, c.jemaatAktif, c.jangkauan ?? '', c.uniqueTamu, c.pertemuan, c.rataRata, c.okupansi ?? '']),
+            [],
+          ]
+        : []),
+      ...(d.retensi
+        ? [
+            ['RETENSI JEMAAT', 'Jumlah', 'Catatan'],
+            ['Jemaat rutin', d.retensi.rutin, `hadir ≥ ${d.retensi.minHadir}× pada ${d.retensi.jendelaDasar.from} s.d. ${d.retensi.jendelaDasar.to}`],
+            ['Masih hadir 4 minggu terakhir', d.retensi.tetapHadir, `${d.retensi.jendelaBaru.from} s.d. ${d.retensi.jendelaBaru.to}`],
+            ['Mulai jarang hadir', d.retensi.mulaiJarang, d.retensi.persenMulaiJarang == null ? '' : `${d.retensi.persenMulaiJarang}% dari jemaat rutin`],
+            ['Pertama kali hadir di periode ini', d.retensi.pertamaKali, 'jemaat (bukan tamu)'],
+            [],
+          ]
+        : []),
+      ...(d.tamuPerjalanan && d.tamuPerjalanan.tamu
+        ? [
+            ['PERJALANAN TAMU (status sekarang)', 'Jumlah'],
+            ['Tamu hadir di periode', d.tamuPerjalanan.tamu],
+            ['Datang lagi (≥ 2 kali)', d.tamuPerjalanan.datangLagi],
+            ['Sudah dihubungi / masuk homecell', d.tamuPerjalanan.dihubungi],
+            ['Sudah jadi jemaat', d.tamuPerjalanan.jadiJemaat],
+            ['Jadi jemaat & aktif di Els App', d.tamuPerjalanan.aktifApp],
+            ...d.tamuPerjalanan.perKategori.map((k) => [`${k.kategori}: tamu / jadi jemaat`, `${k.tamu} / ${k.jadiJemaat}`]),
+            [],
+          ]
+        : []),
       ['JANGKAUAN JEMAAT', 'Jemaat'],
       ['Jemaat aktif', ins.jangkauan.jemaatAktif],
       ['Hadir minimal sekali', ins.jangkauan.hadirUnik],
@@ -644,6 +722,14 @@ reportRouter.get('/ibadah/export', async (req, res) => {
       ['Komentar', 'Tanggal', 'Rating', 'Ibadah', 'Nama'],
       ...d.reviews.comments.map((c) => [c.komentar ?? '', c.tanggal ?? '', c.rating, c.label, c.nama]),
       [],
+      ...(d.retensi && d.retensi.daftar.length
+        ? [
+            ['JEMAAT MULAI JARANG HADIR (untuk tindak lanjut)'],
+            ['Nama', 'No HP', 'Cabang', `Hadir ${d.retensi.jendelaDasar.from} s.d. ${d.retensi.jendelaDasar.to}`, 'Terakhir hadir', 'Ibadah terakhir'],
+            ...d.retensi.daftar.map((x) => [x.nama, x.noHp ?? '', x.cabang ?? '', x.kaliHadir, x.terakhir, x.ibadahTerakhir ?? '']),
+            [],
+          ]
+        : []),
       ['DAFTAR TAMU'],
       ['Nama', 'No HP', 'Kategori', 'Status', 'Kunjungan (periode)', 'Kunjungan pertama', 'Kunjungan terakhir', 'Ibadah', 'Dibawa oleh', 'Walk-in'],
       ...d.guests.map((g) => [
@@ -714,6 +800,7 @@ async function eventReportData(req: Request) {
     },
   });
   const ids = events.map((e) => e.id);
+  const todayStart = todayWib();
   const rows = ids.length
     ? await prisma.eventParticipation.findMany({
         where: { eventId: { in: ids } },
@@ -723,6 +810,7 @@ async function eventReportData(req: Request) {
           checkinMethod: true,
           guestSource: true,
           invitedByJemaatId: true,
+          cancelReason: true,
           jemaat: { select: { id: true, namaLengkap: true, noHp: true, noHpKontak: true, isTamu: true, tamuKategori: true } },
         },
       })
@@ -735,7 +823,106 @@ async function eventReportData(req: Request) {
   const rvByEvent = new Map(rvRaw.perKey.map((p) => [p.key, p]));
   const inviterNames = await namesOf([...new Set(report.guests.map((g) => g.inviterId).filter((x): x is string => !!x))]);
   const evById = new Map(events.map((e) => [e.id, e]));
+
+  // ---- Informasi eksekutif (2026-11). Gagal → laporan tetap jadi.
+  const safe = async <T,>(f: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await f();
+    } catch {
+      return null;
+    }
+  };
+  const [money, servants, tamuPerjalanan] = await Promise.all([
+    safe(() => eventMoney(ids)),
+    safe(() => eventServants(ids)),
+    safe(() => eventGuestJourney([...new Set(report.guests.filter((g) => g.status === 'HADIR').map((g) => g.id))])),
+  ]);
+  // Tidak datang: event yang mencatat kehadiran & sudah selesai → masih terdaftar (belum hadir) + dibatalkan otomatis (NO_SHOW).
+  const finished = (e: (typeof events)[number]) => (e.tanggalSelesai ?? e.tanggalMulai).getTime() < todayStart.getTime();
+  const noShowBy = new Map<string, { belumHadir: number; batalOtomatis: number }>();
+  for (const r of rows) {
+    const e = evById.get(r.eventId);
+    if (!e || !tracked.has(e.id) || !finished(e)) continue;
+    const x = noShowBy.get(e.id) ?? { belumHadir: 0, batalOtomatis: 0 };
+    if (r.status === 'BATAL') {
+      if (r.cancelReason === 'NO_SHOW') x.batalOtomatis++;
+    } else if (r.status !== 'HADIR') x.belumHadir++;
+    noShowBy.set(e.id, x);
+  }
+  const moneyTotal = { diterima: 0, donasiTambahan: 0, menunggu: 0, pembayar: 0, menungguOrang: 0 };
+  for (const m of money?.values() ?? []) {
+    moneyTotal.diterima += m.diterima;
+    moneyTotal.donasiTambahan += m.donasiTambahan;
+    moneyTotal.menunggu += m.menunggu;
+    moneyTotal.pembayar += m.pembayar;
+    moneyTotal.menungguOrang += m.menungguOrang;
+  }
+  let noShowTotal = 0;
+  let noShowBase = 0;
+  for (const [id, x] of noShowBy) {
+    noShowTotal += x.belumHadir + x.batalOtomatis;
+    const r = report.events.find((e) => e.eventId === id);
+    noShowBase += (r?.terdaftar ?? 0) + x.batalOtomatis;
+  }
+  const quotaEvents = report.events.filter((r) => evById.get(r.eventId)?.quotaPeserta);
+  const quotaSum = quotaEvents.reduce((a, r) => a + (evById.get(r.eventId)!.quotaPeserta ?? 0), 0);
+  const quotaFilled = quotaEvents.reduce((a, r) => a + r.terdaftar, 0);
+  const pelayanTotal = [...(servants?.values() ?? [])].reduce((a, x) => a + x.pelayan, 0);
+  const exec = {
+    keuangan: money ? moneyTotal : null,
+    noShow: { jumlah: noShowTotal, persen: noShowBase ? Math.round((noShowTotal * 1000) / noShowBase) / 10 : null, eventSelesai: noShowBy.size },
+    kuota: { event: quotaEvents.length, kuota: quotaSum, terisi: quotaFilled, persen: quotaSum ? Math.round((quotaFilled * 1000) / quotaSum) / 10 : null },
+    pelayan: servants ? { total: pelayanTotal, event: servants.size } : null,
+    tamuPerjalanan,
+  };
+
+  // Periode sebelumnya (panjang sama) — hanya bila laporan berdasarkan periode.
+  const prev = period
+    ? await safe(async () => {
+        const len = Math.round((period.to.getTime() - period.from.getTime()) / 86_400_000) + 1;
+        const pTo = new Date(period.from.getTime() - 86_400_000);
+        const pFrom = new Date(period.from.getTime() - len * 86_400_000);
+        const pToEnd = new Date(pTo.getTime() + 86_400_000 - 1);
+        const pWhere: Prisma.EventWhereInput = {
+          ...(cabangId && UUID_RE.test(cabangId) ? { cabangId } : {}),
+          AND: [{ tanggalMulai: { lte: pToEnd } }, { OR: [{ tanggalSelesai: { gte: pFrom } }, { tanggalSelesai: null, tanggalMulai: { gte: pFrom } }] }],
+        };
+        const pEvents = await prisma.event.findMany({ where: pWhere, take: 500, select: { id: true, butuhKehadiran: true, tanggalMulai: true } });
+        const pIds = pEvents.map((e) => e.id);
+        const pRows = pIds.length
+          ? await prisma.eventParticipation.findMany({
+              where: { eventId: { in: pIds } },
+              select: {
+                eventId: true,
+                status: true,
+                checkinMethod: true,
+                guestSource: true,
+                invitedByJemaatId: true,
+                jemaat: { select: { id: true, namaLengkap: true, noHp: true, isTamu: true, tamuKategori: true } },
+              },
+            })
+          : [];
+        const pTracked = new Set(pEvents.filter((e) => e.butuhKehadiran && e.tanggalMulai.getTime() <= Date.now()).map((e) => e.id));
+        const pr = buildEventReport(pIds, pRows, pTracked).summary;
+        const pMoney = await eventMoney(pIds);
+        let pDiterima = 0;
+        for (const m of pMoney.values()) pDiterima += m.diterima + m.donasiTambahan;
+        return { from: ymd(pFrom), to: ymd(pTo), event: pr.event, terdaftar: pr.terdaftar, hadir: pr.hadir, persenHadir: pr.persenHadir, tamuHadir: pr.tamuHadir, diterima: pDiterima };
+      })
+    : null;
+  const totalUang = moneyTotal.diterima + moneyTotal.donasiTambahan;
+  const growth = prev
+    ? {
+        event: growthPct(report.summary.event, prev.event),
+        terdaftar: growthPct(report.summary.terdaftar, prev.terdaftar),
+        hadir: growthPct(report.summary.hadir, prev.hadir),
+        tamuHadir: growthPct(report.summary.tamuHadir, prev.tamuHadir),
+        diterima: growthPct(totalUang, prev.diterima),
+      }
+    : null;
+
   return {
+    exec: { ...exec, prev, growth },
     period: period
       ? { from: ymd(period.from), to: ymd(period.to), preset: period.preset, label: PERIOD_LABEL[period.preset] ?? '' }
       : null,
@@ -760,6 +947,14 @@ async function eventReportData(req: Request) {
         butuhKehadiran: e.butuhKehadiran,
         allowSelfCheckin: e.allowSelfCheckin,
         quotaPeserta: e.quotaPeserta,
+        tipeBayar: e.tipeBayar,
+        kuotaPersen: e.quotaPeserta ? Math.round((r.terdaftar * 1000) / e.quotaPeserta) / 10 : null,
+        tidakDatang: noShowBy.has(r.eventId) ? noShowBy.get(r.eventId)!.belumHadir + noShowBy.get(r.eventId)!.batalOtomatis : null,
+        batalOtomatis: noShowBy.get(r.eventId)?.batalOtomatis ?? 0,
+        pelayan: servants?.get(r.eventId)?.pelayan ?? 0,
+        pelayanHadir: servants?.get(r.eventId)?.hadir ?? 0,
+        uang: money?.get(r.eventId) ?? null,
+        selesai: finished(e),
       };
     }),
     guests: report.guests.map((g) => ({
@@ -793,8 +988,37 @@ reportRouter.get('/event/export', async (req, res) => {
   const d = await eventReportData(req);
   const format = (q(req, 'format') ?? 'pdf').toLowerCase();
   if (format === 'csv') {
+    const x = d.exec;
+    const g = (v: number | null | undefined) => (v == null ? '' : v);
     const lines = [
-      ['Tanggal', 'Event', 'Cabang', 'Terdaftar', 'Hadir', '% Hadir', 'Batal', 'Tamu terdaftar', 'Tamu hadir', 'Rating (1–5)', 'Ulasan', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m])],
+      ['LAPORAN EVENT', d.filters.cabang ?? 'Semua cabang', d.filters.event ?? 'Semua event'],
+      ...(d.period ? [['Periode', `${d.period.from} s.d. ${d.period.to}`, x.prev ? `Pembanding: ${x.prev.from} s.d. ${x.prev.to}` : '']] : []),
+      [],
+      ['RINGKASAN', 'Periode ini', 'Periode lalu', 'Perubahan (%)'],
+      ['Event', d.summary.event, x.prev?.event ?? '', g(x.growth?.event)],
+      ['Peserta terdaftar', d.summary.terdaftar, x.prev?.terdaftar ?? '', g(x.growth?.terdaftar)],
+      ['Hadir', d.summary.hadir, x.prev?.hadir ?? '', g(x.growth?.hadir)],
+      ['% hadir', d.summary.persenHadir ?? '', x.prev?.persenHadir ?? '', ''],
+      ['Tamu hadir', d.summary.tamuHadir, x.prev?.tamuHadir ?? '', g(x.growth?.tamuHadir)],
+      ['Pemasukan diterima (Rp, termasuk donasi tambahan)', x.keuangan ? x.keuangan.diterima + x.keuangan.donasiTambahan : '', x.prev?.diterima ?? '', g(x.growth?.diterima)],
+      ['Menunggu verifikasi (Rp)', x.keuangan?.menunggu ?? '', '', x.keuangan ? `${x.keuangan.menungguOrang} pembayaran` : ''],
+      ['Tidak datang (event selesai)', x.noShow.jumlah, '', x.noShow.persen == null ? '' : `${x.noShow.persen}% dari terdaftar`],
+      ['Kuota terisi', x.kuota.kuota ? `${x.kuota.terisi}/${x.kuota.kuota}` : '', '', x.kuota.persen == null ? '' : `${x.kuota.persen}% (${x.kuota.event} event berkuota)`],
+      ['Pelayan (orang, dijumlah per event)', x.pelayan?.total ?? '', '', x.pelayan ? `${x.pelayan.event} event ada tim` : ''],
+      [],
+      ...(x.tamuPerjalanan && x.tamuPerjalanan.tamu
+        ? [
+            ['PERJALANAN TAMU EVENT (status sekarang)', 'Jumlah'],
+            ['Tamu hadir di event', x.tamuPerjalanan.tamu],
+            ['Pernah hadir ibadah', x.tamuPerjalanan.hadirIbadah],
+            ['Dihubungi / masuk homecell', x.tamuPerjalanan.dihubungi],
+            ['Sudah jadi jemaat', x.tamuPerjalanan.jadiJemaat],
+            ['Jadi jemaat & aktif di Els App', x.tamuPerjalanan.aktifApp],
+            [],
+          ]
+        : []),
+      ['PER EVENT'],
+      ['Tanggal', 'Event', 'Cabang', 'Terdaftar', 'Hadir', '% Hadir', 'Batal', 'Tamu terdaftar', 'Tamu hadir', 'Rating (1–5)', 'Ulasan', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m]), 'Kuota', 'Kuota terisi (%)', 'Tidak datang', 'Batal otomatis (tidak datang)', 'Pelayan', 'Pelayan hadir', 'Diterima (Rp)', 'Donasi tambahan (Rp)', 'Menunggu verifikasi (Rp)', 'Pembayar'],
       ...d.events.map((e) => [
         ymd(e.tanggalMulai),
         e.judul,
@@ -808,6 +1032,16 @@ reportRouter.get('/event/export', async (req, res) => {
         e.ratingAvg ?? '',
         e.ratingCount,
         ...CHECKIN_METHODS.map((m) => e.methods[m]),
+        e.quotaPeserta ?? '',
+        e.kuotaPersen ?? '',
+        e.tidakDatang ?? '',
+        e.batalOtomatis || '',
+        e.pelayan || '',
+        e.pelayan ? e.pelayanHadir : '',
+        e.uang?.diterima ?? '',
+        e.uang?.donasiTambahan || '',
+        e.uang?.menunggu || '',
+        e.uang?.pembayar || '',
       ]),
       [],
       ['ULASAN JEMAAT', 'Jumlah', 'Rata-rata (1–5)', 'Komentar'],
@@ -820,6 +1054,12 @@ reportRouter.get('/event/export', async (req, res) => {
       ...d.guests.map((g) => [g.eventJudul, g.namaLengkap, g.noHp ?? '', KATEGORI_LABEL[g.kategori], STATUS_LABEL[g.status] ?? g.status, g.walkIn ? 'Walk-in' : (g.inviter ?? '')]),
     ];
     return sendCsv(res, `laporan-event-${d.period?.from ?? 'event'}.csv`, lines);
+  }
+  if (format !== 'legacy') {
+    const isMobileUa = /mobi|android|iphone|ipad|ipod/.test((req.get('user-agent') ?? '').toLowerCase());
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderEventReportHtml(d, { isMobileUa }));
+    return;
   }
   const s = d.summary;
   const body = `

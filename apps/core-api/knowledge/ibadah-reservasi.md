@@ -52,6 +52,8 @@ summary: Cara ibadah dijadwalkan (mingguan/dua mingguan/bulanan, zona waktu caba
 
 ## Laporan
 - **Laporan Ibadah**: kehadiran, tamu per kategori (New Comer/Visitor), ulasan — unduh PDF/Excel.
+  - **Tren mingguan** (2026-11): pekan Senin–Minggu, diberi label tanggal **hari Minggu** (ibadah Sabtu & Minggu satu akhir pekan tergabung). Sebelumnya label = Senin awal pekan.
+  - **Tim Pelayanan** (2026-11): tim pelayanan terlibat, petugas (orang berbeda), jumlah tugas (1 orang × 1 pertemuan) & rata-rata per pertemuan, % tercatat hadir (petugas yang check-in di ibadah hari itu — lupa check-in belum tentu tidak datang), "1 petugas melayani ±N jemaat & tamu", total hadir "termasuk N kehadiran petugas"; tabel per pelayanan (petugas, tugas, per pertemuan, tercatat hadir, pertemuan tanpa petugas) dan kolom **Petugas** (rata-rata per pertemuan) di Ringkasan per Ibadah. Sumber: penugasan tim ibadah (bawaan mingguan, atau petugas khusus tanggal bila ada); pelayanan nonaktif tidak dihitung; tanggal lampau memakai penugasan bawaan saat ini bila tidak ada petugas khusus tanggal. Excel menambah daftar petugas (nama, peran, jumlah tugas, tercatat hadir); PDF tanpa nama.
 
 ## Kasus umum
 - **Jam ibadah di app tidak sesuai** → cek zona waktu cabang di Portal → Cabang Gereja.

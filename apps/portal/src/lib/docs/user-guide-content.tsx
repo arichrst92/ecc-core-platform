@@ -766,7 +766,7 @@ export const SECTIONS: Section[] = [
           'Jadwal Bulanan: pilih minggu ke-1 sampai ke-4 lalu harinya. Jam jadwal = jam di zona waktu cabang.',
           'Self check-in bawaan dibuka 15 menit sebelum mulai sampai 30 menit setelah ibadah/event selesai (petugas bisa scan sejak 30 menit sebelum mulai); jemaat juga bisa membatalkan self check-in yang salah dari tiket.',
           'Jendela per ibadah (form ibadah): Batas reservasi (menit sebelum mulai; negatif = sesudah mulai), Self check-in dibuka (menit sebelum mulai), Self check-in ditutup (menit setelah ibadah dimulai / selesai). Kosong = aturan bawaan. Hitung mundur & teks di Els App 2.5.1 mengikuti pengaturan; app 2.5.0 tetap menampilkan jam bawaan dan server menolak di luar jendela dengan pesan jelas.',
-          'Laporan Ibadah: kehadiran, tamu per kategori, ulasan jemaat — bisa diunduh PDF/Excel.',
+          'Laporan Ibadah: kehadiran, tamu per kategori, tim pelayanan (petugas & tercatat hadir per pelayanan), ulasan jemaat — bisa diunduh PDF/Excel. Tren mingguan diberi label tanggal hari Minggu.',
         ],
       },
       {

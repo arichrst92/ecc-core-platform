@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildEventReport, buildIbadahReport, buildOccupancy, occupancyPct, weekStart } from './attendance-report.js';
+import { buildEventReport, buildIbadahReport, buildOccupancy, occupancyPct, weekStart, weekSunday } from './attendance-report.js';
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const j = (id: string, isTamu = false) => ({ id, namaLengkap: id.toUpperCase(), noHp: null, isTamu });
@@ -7,6 +7,12 @@ const j = (id: string, isTamu = false) => ({ id, namaLengkap: id.toUpperCase(), 
 describe('weekStart', () => {
   it('Rabu → Senin', () => expect(weekStart(d('2026-10-14'))).toBe('2026-10-12'));
   it('Minggu → Senin sebelumnya', () => expect(weekStart(d('2026-10-18'))).toBe('2026-10-12'));
+});
+
+describe('weekSunday', () => {
+  it('Minggu → dirinya sendiri', () => expect(weekSunday(d('2026-10-18'))).toBe('2026-10-18'));
+  it('Sabtu → Minggu besoknya', () => expect(weekSunday(d('2026-10-17'))).toBe('2026-10-18'));
+  it('Senin → Minggu pekan itu', () => expect(weekSunday(d('2026-10-12'))).toBe('2026-10-18'));
 });
 
 describe('buildIbadahReport', () => {
@@ -47,8 +53,8 @@ describe('buildIbadahReport', () => {
   });
   it('tren mingguan', () =>
     expect(r.trend).toEqual([
-      { week: '2026-09-28', jemaat: 2, tamu: 1 },
-      { week: '2026-10-05', jemaat: 1, tamu: 1 },
+      { week: '2026-10-04', jemaat: 2, tamu: 1 },
+      { week: '2026-10-11', jemaat: 1, tamu: 1 },
     ]));
   it('daftar tamu: baru dulu, pengundang & walk-in', () => {
     expect(r.guests[0]!.id).toBe('t1');

@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { usePersistentState } from '@/lib/use-persistent-state';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Armchair, Baby, BarChart3, Loader2, Star, Target, TrendingDown, TrendingUp, UserPlus, Church } from 'lucide-react';
+import { Armchair, Baby, BarChart3, Loader2, Star, Target, TrendingDown, TrendingUp, UserPlus, Church, UsersRound } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import {
   ExportButtons,
@@ -86,6 +86,109 @@ interface KidsData {
 }
 
 /** Bagian khusus ibadah anak (CKids). */
+interface TeamData {
+  tim: number;
+  petugas: number;
+  tugas: number;
+  pertemuan: number;
+  perPertemuan: number | null;
+  hadir: number;
+  persenHadir: number | null;
+  kehadiranPetugas: number;
+  jemaatPerPetugas: number | null;
+  perPelayanan: {
+    pelayananId: string;
+    nama: string;
+    petugas: number;
+    tugas: number;
+    pertemuan: number;
+    perPertemuan: number | null;
+    hadir: number;
+    persenHadir: number | null;
+    kosong: number;
+  }[];
+  perIbadah: Record<string, { tugas: number; pertemuan: number; perPertemuan: number | null }>;
+}
+
+function TeamSection({ t, totalHadir }: { t: TeamData; totalHadir: number }) {
+  const maxT = Math.max(1, ...t.perPelayanan.map((p) => p.tugas));
+  const nf = (v: number | null) => (v == null ? '—' : v.toLocaleString('id-ID'));
+  const kpis: [string, string][] = [
+    [nf(t.tim), 'tim pelayanan terlibat'],
+    [nf(t.petugas), 'petugas (orang berbeda)'],
+    [nf(t.tugas), `tugas · ${nf(t.perPertemuan)} per pertemuan`],
+    [t.persenHadir == null ? '—' : `${t.persenHadir}%`, 'tercatat hadir'],
+  ];
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+      <div className="px-3 sm:px-5 py-3 border-b border-neutral-100">
+        <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
+          <UsersRound className="w-4 h-4 text-teal-600" /> Tim pelayanan
+        </h2>
+        <p className="text-xs text-neutral-500 mt-0.5">
+          Petugas dari penugasan ibadah (pelayanan aktif) · tugas = 1 orang bertugas di 1 pertemuan · tercatat hadir = petugas yang check-in di ibadah hari itu
+          (lupa check-in belum tentu tidak datang).
+        </p>
+      </div>
+      <div className="p-3 sm:p-5 space-y-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {kpis.map(([v, l]) => (
+            <div key={l} className="rounded-xl bg-teal-50 px-3 py-2">
+              <div className="text-xl font-bold text-teal-800 tabular-nums">{v}</div>
+              <div className="text-[11px] text-neutral-600">{l}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-neutral-500">
+          {t.jemaatPerPetugas != null ? `1 petugas melayani ±${nf(t.jemaatPerPetugas)} jemaat & tamu · ` : ''}total hadir {nf(totalHadir)} termasuk{' '}
+          {nf(t.kehadiranPetugas)} kehadiran petugas.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead className="bg-neutral-50 text-xs text-neutral-500 uppercase">
+              <tr>
+                <th className="text-left px-3 py-2 font-medium">Pelayanan</th>
+                <th className="text-right px-3 py-2 font-medium">Petugas</th>
+                <th className="text-right px-3 py-2 font-medium">Tugas</th>
+                <th className="px-3 py-2 w-[22%]" />
+                <th className="text-right px-3 py-2 font-medium">Per pertemuan</th>
+                <th className="text-right px-3 py-2 font-medium">Tercatat hadir</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-100">
+              {t.perPelayanan.map((p) => (
+                <tr key={p.pelayananId}>
+                  <td className="px-3 py-2">
+                    <Link href={`/dashboard/pelayanan/${p.pelayananId}`} className="font-medium hover:text-brand-600 hover:underline">
+                      {p.nama}
+                    </Link>
+                    {p.kosong ? <span className="ml-1.5 text-[11px] text-red-600">· {p.kosong} pertemuan tanpa petugas</span> : null}
+                  </td>
+                  <td className="px-3 py-2 text-right">{nf(p.petugas)}</td>
+                  <td className="px-3 py-2 text-right font-semibold">{nf(p.tugas)}</td>
+                  <td className="px-3 py-2">
+                    <div className="h-1.5 rounded-full bg-neutral-100 overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-teal-400 to-teal-600" style={{ width: `${(p.tugas / maxT) * 100}%` }} />
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 text-right">{nf(p.perPertemuan)}</td>
+                  <td
+                    className={`px-3 py-2 text-right font-semibold ${
+                      p.persenHadir == null ? 'text-neutral-400' : p.persenHadir < 75 ? 'text-amber-700' : 'text-teal-700'
+                    }`}
+                  >
+                    {p.persenHadir == null ? '—' : `${p.persenHadir}%`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function KidsSection({ k }: { k: KidsData }) {
   const usiaMax = Math.max(1, ...k.usia.map((u) => u.count));
   const pct = (a: number, b: number) => (b ? Math.round((a * 1000) / b) / 10 : 0);
@@ -258,6 +361,8 @@ interface IbadahReport {
     ibadah: IbadahLabel;
   }[];
   reviews?: ReviewReport;
+  /** Tim pelayanan (penugasan ibadah). Opsional: server lama tidak mengirim. */
+  tim?: TeamData | null;
   guests: {
     id: string;
     namaLengkap: string;
@@ -319,6 +424,7 @@ export default function LaporanIbadahPage() {
   const d = q.data;
   const occ = (d?.occurrences ?? []).filter((o) => !hideEmpty || o.total > 0);
   const maxWeek = Math.max(1, ...(d?.trend ?? []).map((t) => t.jemaat + t.tamu));
+  const hasTim = !!d?.tim && d.tim.tugas > 0;
 
   return (
     <div className="space-y-4">
@@ -513,6 +619,7 @@ export default function LaporanIbadahPage() {
                     <th className="text-right px-4 py-2 font-medium">Rata²</th>
                     <th className="text-right px-4 py-2 font-medium">Puncak</th>
                     <th className="text-right px-4 py-2 font-medium">Tamu</th>
+                    {hasTim ? <th className="text-right px-4 py-2 font-medium">Petugas</th> : null}
                     <th className="text-right px-4 py-2 font-medium">Okupansi</th>
                     <th className="text-right px-4 py-2 font-medium">vs lalu</th>
                   </tr>
@@ -537,6 +644,11 @@ export default function LaporanIbadahPage() {
                       <td className="px-4 py-2 text-right">{p.rataRata.toLocaleString('id-ID')}</td>
                       <td className="px-4 py-2 text-right">{p.puncak}</td>
                       <td className="px-4 py-2 text-right text-violet-700">{p.tamu}</td>
+                      {hasTim ? (
+                        <td className="px-4 py-2 text-right text-teal-700" title="Rata-rata petugas per pertemuan">
+                          {d.tim!.perIbadah[p.ibadah.id]?.perPertemuan?.toLocaleString('id-ID') ?? '—'}
+                        </td>
+                      ) : null}
                       <td
                         className={`px-4 py-2 text-right font-semibold ${
                           p.okupansi == null ? 'text-neutral-400' : p.okupansi > 100 ? 'text-red-600' : p.okupansi >= 80 ? 'text-amber-700' : 'text-teal-700'
@@ -557,7 +669,7 @@ export default function LaporanIbadahPage() {
                   ))}
                   {d.insights.perIbadah.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="text-center text-neutral-400 py-8">
+                      <td colSpan={hasTim ? 9 : 8} className="text-center text-neutral-400 py-8">
                         Belum ada kehadiran di periode ini.
                       </td>
                     </tr>
@@ -566,6 +678,8 @@ export default function LaporanIbadahPage() {
               </table>
             </div>
           </div>
+
+          {hasTim ? <TeamSection t={d.tim!} totalHadir={d.summary.totalHadir} /> : null}
 
           {d.kids ? <KidsSection k={d.kids} /> : null}
 
@@ -662,7 +776,9 @@ export default function LaporanIbadahPage() {
           <div className="grid lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2 bg-white border border-neutral-200 rounded-xl p-4">
               <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
-                <h2 className="font-semibold text-neutral-900">Tren mingguan</h2>
+                <h2 className="font-semibold text-neutral-900">
+                  Tren mingguan <span className="text-xs font-normal text-neutral-400">· tanggal hari Minggu</span>
+                </h2>
                 <div className="flex gap-3 text-xs text-neutral-500">
                   <span className="flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-sm bg-brand-500" /> Jemaat

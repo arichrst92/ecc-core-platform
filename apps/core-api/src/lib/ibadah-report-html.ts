@@ -118,11 +118,19 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
   );
 
   const perMax = Math.max(1, ...ins.perIbadah.map((p: { total: number }) => p.total));
+  // Tim pelayanan (penugasan ibadah) — kolom "Petugas" di Ringkasan per Ibadah + bagian sendiri.
+  const tim = d.tim as import('./ibadah-team-report.js').TeamReport | null | undefined;
+  const hasTim = !!tim && tim.tugas > 0;
+  const petugasCell = (ibadahId: string) => {
+    if (!hasTim) return '';
+    const x = tim!.perIbadah[ibadahId];
+    return `<td class="r" style="color:#0f766e">${x?.perPertemuan == null ? '—' : n(x.perPertemuan)}</td>`;
+  };
   const perIbadahTable = ins.perIbadah.length
-    ? `<table><thead><tr><th>Ibadah</th><th class="r">Pertemuan</th><th class="r">Total</th><th style="width:22%"></th><th class="r">Rata²</th><th class="r">Tamu</th><th class="r">Okupansi</th><th class="r">vs lalu</th></tr></thead><tbody>${ins.perIbadah
+    ? `<table><thead><tr><th>Ibadah</th><th class="r">Pertemuan</th><th class="r">Total</th><th style="width:22%"></th><th class="r">Rata²</th><th class="r">Tamu</th>${hasTim ? '<th class="r">Petugas</th>' : ''}<th class="r">Okupansi</th><th class="r">vs lalu</th></tr></thead><tbody>${ins.perIbadah
         .map(
           (p: {
-            ibadah: { nama: string; jamMulai: string; cabang: string | null; isKidsIbadah: boolean };
+            ibadah: { id: string; nama: string; jamMulai: string; cabang: string | null; isKidsIbadah: boolean };
             pertemuan: number;
             terjadwal: number;
             total: number;
@@ -135,7 +143,7 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
               d.filters.cabang ? '' : p.ibadah.cabang ? ` · ${esc(p.ibadah.cabang)}` : ''
             }</span></td><td class="r">${p.pertemuan}/${p.terjadwal}</td><td class="r b">${n(p.total)}</td><td><div class="br-t"><div class="br-f" style="width:${
               (p.total / perMax) * 100
-            }%;background:#f97316"></div></div></td><td class="r">${n(p.rataRata)}</td><td class="r" style="color:#7c3aed">${n(p.tamu)}</td><td class="r b" style="color:${
+            }%;background:#f97316"></div></div></td><td class="r">${n(p.rataRata)}</td><td class="r" style="color:#7c3aed">${n(p.tamu)}</td>${petugasCell(p.ibadah.id)}<td class="r b" style="color:${
               p.okupansi == null ? '#94a3b8' : p.okupansi > 100 ? '#dc2626' : p.okupansi >= 80 ? '#b45309' : '#0f766e'
             }">${pctTxt(p.okupansi)}</td><td class="r" style="white-space:nowrap;color:${p.growth == null ? '#94a3b8' : p.growth >= 0 ? '#15803d' : '#dc2626'}">${
               p.growth == null ? '—' : `${p.growth >= 0 ? '▲' : '▼'} ${pctTxt(Math.abs(p.growth))}`
@@ -143,6 +151,36 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
         )
         .join('')}</tbody></table>`
     : '<p class="muted">Belum ada kehadiran di periode ini.</p>';
+
+  const timSection = hasTim
+    ? (() => {
+        const t = tim!;
+        const maxT = Math.max(1, ...t.perPelayanan.map((p) => p.tugas));
+        const cells = [
+          [n(t.tim), 'tim pelayanan terlibat'],
+          [n(t.petugas), 'petugas (orang berbeda)'],
+          [n(t.tugas), `tugas · ${t.perPertemuan == null ? '—' : n(t.perPertemuan)} per pertemuan`],
+          [pctTxt(t.persenHadir), 'tercatat hadir (check-in)'],
+        ]
+          .map(([v, l]) => `<div class="tm-k"><div class="tm-v">${v}</div><div class="tm-l">${esc(l!)}</div></div>`)
+          .join('');
+        const rows = t.perPelayanan
+          .map(
+            (p) =>
+              `<tr><td><b>${esc(p.nama)}</b>${p.kosong ? ` <span style="color:#dc2626;font-size:8.5px">· ${n(p.kosong)} pertemuan tanpa petugas</span>` : ''}</td><td class="r">${n(p.petugas)}</td><td class="r b">${n(p.tugas)}</td><td><div class="br-t"><div class="br-f" style="width:${
+                (p.tugas / maxT) * 100
+              }%;background:#14b8a6"></div></div></td><td class="r">${p.perPertemuan == null ? '—' : n(p.perPertemuan)}</td><td class="r b" style="color:${
+                p.persenHadir == null ? '#94a3b8' : p.persenHadir < 75 ? '#b45309' : '#0f766e'
+              }">${pctTxt(p.persenHadir)}</td></tr>`,
+          )
+          .join('');
+        return `<div class="tm-g">${cells}</div>
+          <p class="muted small" style="margin:6px 0 8px">${
+            t.jemaatPerPetugas == null ? '' : `1 petugas melayani ±${n(t.jemaatPerPetugas)} jemaat &amp; tamu · `
+          }total hadir ${n(s.totalHadir)} termasuk ${n(t.kehadiranPetugas)} kehadiran petugas</p>
+          <table><thead><tr><th>Pelayanan</th><th class="r">Petugas</th><th class="r">Tugas</th><th style="width:20%"></th><th class="r">Per pertemuan</th><th class="r">Tercatat hadir</th></tr></thead><tbody>${rows}</tbody></table>`;
+      })()
+    : '';
 
   const occList = (list: { ibadah: string; jam: string; tanggal: string; total: number }[], color: string) =>
     list.length
@@ -174,6 +212,8 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
 <html lang="id"><head><meta charset="utf-8"><title>Laporan Ibadah — ${d.period.from} s.d. ${d.period.to}</title>
 <style>${REPORT_CSS}${VISUAL_CSS}
   .gb { display: inline-block; margin-top: 4px; font-size: 8.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+  .tm-g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tm-k { background: #f0fdfa; border-radius: 10px; padding: 7px 10px; } .tm-v { font-size: 16px; font-weight: 800; color: #0f766e; } .tm-l { font-size: 8.5px; color: #475569; }
   .gb-up { background: #dcfce7; color: #15803d; } .gb-down { background: #fee2e2; color: #b91c1c; } .gb-n { background: #f1f5f9; color: #94a3b8; }
 </style></head><body>
 ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : '<div class="noprint"><strong>Print Preview — Laporan Ibadah</strong> · Tekan <kbd>Ctrl/Cmd + P</kbd> lalu pilih “Save as PDF” (aktifkan “Background graphics”).<button onclick="window.print()">Print / Save as PDF</button></div>'}
@@ -189,7 +229,7 @@ ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : 
   ${kpis}
   <p class="muted small">Pembanding: periode sebelumnya dengan panjang sama (${fmtTgl(ins.prev.from)} – ${fmtTgl(ins.prev.to)}) — total ${n(ins.prev.totalHadir)}, jemaat unik ${n(ins.prev.uniqueJemaat)}, rata-rata ${n(ins.prev.rataRata)}.</p>
 
-  ${section('Tren Mingguan', '📈', '#f97316', trend, 'Total kehadiran (jemaat + tamu) per minggu')}
+  ${section('Tren Mingguan', '📈', '#f97316', trend, 'Total kehadiran (jemaat + tamu) per pekan · tanggal = hari Minggu (Sabtu & Minggu digabung)')}
   ${opts.visualHtml ? section('Visualisasi Daftar & Absen', 'chart', '#f97316', opts.visualHtml, 'Kapan jemaat reservasi, kapan datang, dan bagaimana tercatat hadir') : ''}
 
   <div class="grid2">
@@ -199,6 +239,7 @@ ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : 
 
   ${kidsSection}
   ${section('Ringkasan per Ibadah', '⛪', '#f97316', perIbadahTable, 'Pertemuan ada kehadiran / terjadwal · okupansi = rata-rata hadir ÷ seat · vs lalu = total dibanding periode sebelumnya')}
+  ${hasTim ? section('Tim Pelayanan', '👥', '#14b8a6', timSection, 'Petugas dari penugasan ibadah (pelayanan aktif) · tugas = 1 orang bertugas di 1 pertemuan · tercatat hadir = petugas yang check-in di ibadah hari itu (lupa check-in ≠ tidak datang)') : ''}
   ${section('Sorotan Pertemuan', '⭐', '#f59e0b', highlights)}
   ${section('Ulasan Jemaat', '💬', '#f59e0b', reviewSectionHtml(d.reviews, 'Ibadah'), d.reviews.overall.count ? `Rating 1–5 dari tiket reservasi · ${d.reviews.overall.count} ulasan` : 'Rating 1–5 dari tiket reservasi')}
   ${section(`Tamu (${n(d.guests.length)})`, '🙋', '#8b5cf6', guests, 'Untuk tindak lanjut tim penyambutan')}

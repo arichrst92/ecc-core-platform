@@ -9,6 +9,7 @@
  * Filter: cabangId, ibadahId / eventId, periode (last_7d … custom + from/to).
  * Akses: fulltimer, atau menu "laporan-ibadah" / "laporan-event" (baca).
  */
+import { ibadahTeamReport, type TeamReport } from '../../lib/ibadah-team-report.js';
 import { sendEventExport } from '../../lib/event-export.js';
 import { Router, type Request, type Response } from 'express';
 import { prisma, type Prisma } from '@ecc/database';
@@ -186,6 +187,14 @@ async function ibadahReportData(req: Request) {
     ibadahLabel,
   });
 
+  // Tim pelayanan (penugasan ibadah) per pertemuan. Gagal → laporan tetap jadi.
+  let tim: TeamReport | null = null;
+  try {
+    tim = await ibadahTeamReport(ids, period, report.occurrences, rows, report.summary.totalHadir);
+  } catch {
+    tim = null;
+  }
+
   // Ulasan jemaat (rating 1–5 + komentar) untuk pertemuan di periode.
   const rvRaw = buildReviewReport(await ibadahReviews(ids, period.from, period.to), (r) => r.ibadahId);
   const ibLbl = (id: string | null) => {
@@ -205,6 +214,7 @@ async function ibadahReportData(req: Request) {
     summary: { ...report.summary, okupansi: occ.overall },
     insights,
     kids,
+    tim,
     trend: report.trend,
     occurrences: report.occurrences.map((o) => ({
       ...o,
@@ -545,7 +555,24 @@ reportRouter.get('/ibadah/export', async (req, res) => {
             [],
           ]
         : []),
-      ['TREN MINGGUAN (mulai Senin)', 'Jemaat', 'Tamu', 'Total'],
+      ...(d.tim && d.tim.perPelayanan.length
+        ? [
+            ['TIM PELAYANAN', 'Nilai', 'Catatan'],
+            ['Tim pelayanan terlibat', d.tim.tim, ''],
+            ['Petugas (orang berbeda)', d.tim.petugas, ''],
+            ['Tugas (1 orang × 1 pertemuan)', d.tim.tugas, `${d.tim.perPertemuan ?? ''} per pertemuan (${d.tim.pertemuan} pertemuan ada tim)`],
+            ['Tercatat hadir (check-in)', d.tim.hadir, d.tim.persenHadir == null ? '' : `${d.tim.persenHadir}%`],
+            ['Kehadiran petugas di total hadir', d.tim.kehadiranPetugas, `dari ${d.summary.totalHadir} total hadir`],
+            ['Jemaat + tamu per 1 petugas', d.tim.jemaatPerPetugas ?? '', ''],
+            ['Pelayanan', 'Petugas', 'Tugas', 'Pertemuan', 'Per pertemuan', 'Tercatat hadir', 'Tercatat hadir (%)', 'Pertemuan tanpa petugas'],
+            ...d.tim.perPelayanan.map((p) => [p.nama, p.petugas, p.tugas, p.pertemuan, p.perPertemuan ?? '', p.hadir, p.persenHadir ?? '', p.kosong]),
+            [],
+            ['DAFTAR PETUGAS', 'Nama', 'Peran', 'Tugas', 'Tercatat hadir'],
+            ...d.tim.daftar.map((x) => [x.pelayanan, x.nama, x.peran, x.tugas, x.hadir]),
+            [],
+          ]
+        : []),
+      ['TREN MINGGUAN (tanggal hari Minggu; pekan Senin–Minggu)', 'Jemaat', 'Tamu', 'Total'],
       ...d.trend.map((t) => [t.week, t.jemaat, t.tamu, t.jemaat + t.tamu]),
       [],
       ['OKUPANSI PER IBADAH'],

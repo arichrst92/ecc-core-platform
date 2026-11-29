@@ -44,6 +44,16 @@ export function weekStart(d: Date): string {
   return ymd(new Date(d.getTime() - dow * 86_400_000));
 }
 
+/**
+ * Label pekan untuk tren ibadah = hari MINGGU pekan itu (pekan Senin–Minggu),
+ * supaya ibadah Sabtu & Minggu satu akhir pekan tergabung dan labelnya
+ * tanggal Minggu (hari ibadah utama), bukan Senin.
+ */
+export function weekSunday(d: Date): string {
+  const dow = (d.getUTCDay() + 6) % 7;
+  return ymd(new Date(d.getTime() + (6 - dow) * 86_400_000));
+}
+
 // ============================================================
 // Ibadah
 // ============================================================
@@ -147,7 +157,7 @@ export function buildIbadahReport(
     o.total++;
     o.methods[m]++;
     methods[m]++;
-    const w = weekStart(r.tanggalIbadah);
+    const w = weekSunday(r.tanggalIbadah);
     const t = trend.get(w) ?? { jemaat: 0, tamu: 0 };
     if (guest) {
       o.tamu++;

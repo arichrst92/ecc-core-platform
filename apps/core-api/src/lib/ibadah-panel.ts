@@ -149,7 +149,7 @@ export async function ibadahPanel(ibadahId: string, tanggal: string) {
     judul: 'Reservasi',
     isi: `Jemaat reservasi lewat Els App, paling cepat ${RESERVE_DAYS_AHEAD} hari sebelumnya, sampai ${regCloseRuleText(ib, 'ibadah')} (${at(
       reservasiClosesAt(tanggal, ib.jamMulai, tz, ib),
-    )}).${ib.isKidsIbadah ? ` Ibadah anak: hanya untuk anak sampai usia ${KIDS_MAX_AGE} tahun, didaftarkan orang tua / wali.` : ''} Tanpa reservasi pun jemaat tetap bisa hadir — petugas mencatatnya saat datang.`,
+    )}).${ib.isKidsIbadah ? ` Ibadah anak: hanya untuk anak sampai usia ${KIDS_MAX_AGE} tahun, didaftarkan orang tua / wali — tamu anak boleh direservasikan jemaat yang mengundangnya (Tamu Saya).` : ''} Tanpa reservasi pun jemaat tetap bisa hadir — petugas mencatatnya saat datang.`,
     tone: 'info',
   });
   rules.push({
@@ -173,7 +173,7 @@ export async function ibadahPanel(ibadahId: string, tanggal: string) {
     rules.push({
       key: 'self',
       judul: 'Self check-in (dari HP jemaat)',
-      isi: `${ib.isKidsIbadah ? 'Orang tua / wali bisa check-in anaknya dari tiket di app. ' : ''}Dibuka ${openRuleText(ib, 'ibadah')} (${at(b.opens)}) dan ditutup ${closeRuleText(ib, 'ibadah')} (${at(b.closes)}). ${
+      isi: `${ib.isKidsIbadah ? 'Orang tua / wali (atau jemaat yang mengundang tamu anak) bisa check-in anaknya dari tiket di app. ' : ''}Dibuka ${openRuleText(ib, 'ibadah')} (${at(b.opens)}) dan ditutup ${closeRuleText(ib, 'ibadah')} (${at(b.closes)}). ${
         radius && hasPoint ? `Jemaat harus berada dalam jarak ${formatMeters(radius)} dari lokasi ibadah.` : 'Bisa dilakukan dari mana saja (tidak dicek lokasinya).'
       }`,
       tone: 'ok',
@@ -189,7 +189,7 @@ export async function ibadahPanel(ibadahId: string, tanggal: string) {
     key: 'walkin',
     judul: 'Tamu & yang datang tanpa reservasi',
     isi: ib.isKidsIbadah
-      ? 'Ibadah anak tidak menerima tamu walk-in — anak baru didaftarkan di meja CKids.'
+      ? 'Ibadah anak tidak menerima tamu walk-in lewat form tamu biasa — anak baru didaftarkan di meja CKids, atau direservasikan jemaat yang mengundangnya dari app (Tamu Saya).'
       : 'Jemaat tanpa reservasi cukup di-check-in (scan QR / cari nama). Tamu baru yang belum punya data dicatat lewat "Catat tamu baru" di jendela Check-in.',
     tone: 'info',
   });
@@ -197,7 +197,7 @@ export async function ibadahPanel(ibadahId: string, tanggal: string) {
     rules.push({
       key: 'jemput',
       judul: 'Penjemputan anak',
-      isi: 'Saat check-in, orang tua menerima kode jemput 6 angka. Saat menjemput, petugas mencocokkan kode lewat tombol Pickup Anak (atau Checkout via Kode).',
+      isi: 'Saat check-in, orang tua (untuk tamu anak: jemaat yang mengundang) menerima kode jemput 6 angka. Saat menjemput, petugas mencocokkan kode lewat tombol Pickup Anak (atau Checkout via Kode).',
       tone: 'warn',
     });
   }

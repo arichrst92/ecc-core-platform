@@ -18,6 +18,7 @@ summary: Alur check-in anak di meja CKids, kode jemput 6 digit, batas usia 13 ta
 - **Tidak ada self check-in** untuk ibadah anak; check-in dilakukan di meja CKids.
   - App: setelah ibadah anak dimulai, detail ibadah menulis "Reservasi ditutup karena ibadah sudah dimulai — check-in anak langsung di meja CKids." Di **daftar ibadah** app ≤ 2.5.0 sempat menulis "…gunakan self check-in di app" (salah) — sejak 22 Nov 2026 server tidak lagi mengirim batas reservasi untuk ibadah anak yang sudah mulai, jadi pesan itu tidak muncul; 2.5.1 memakai pesan meja CKids.
 - Ibadah anak **tidak menerima tamu walk-in** lewat form tamu biasa.
+- **Tamu anak dari app (2026-11, semua versi app)**: jemaat bisa mereservasikan tamu yang ia undang (Tamu Saya) di ibadah anak — tamu tanpa tanggal lahir dianggap anak; bila tanggal lahir tercatat dan > 13 tahun → ditolak. Pengundang = **wali sementara**: bisa self check-in tamu anak itu (bila ibadah mengizinkan self check-in anak) dan menerima notifikasi kode jemput (CKIDS_CHECKIN) & penjemputan (CKIDS_PICKUP). Bila tamu tidak punya wali di data, notifikasi dikirim ke jemaat yang mereservasikan/mengundangnya.
 
 ## Alur hari H
 1. Orang tua reservasi ibadah anak seperti biasa (anak dari Keluarga Saya) — opsional.

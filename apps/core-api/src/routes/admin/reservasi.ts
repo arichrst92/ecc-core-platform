@@ -1068,6 +1068,19 @@ reservasiRouter.post('/walk-in', requireAnyScanner, async (req, res) => {
  * Kirim notif in-app ke semua guardian anak saat check-in kids ibadah.
  * Include pickup code di body + metadata untuk mobile display prominently.
  */
+/**
+ * Penerima notifikasi CKids: wali anak; tamu anak (tanpa wali di data) → jemaat
+ * yang mengundang / mereservasikannya (wali sementara, 2026-11).
+ */
+async function kidsNotifyTargets(anakId: string, reservasiId: string): Promise<string[]> {
+  const guardians = await resolveGuardianJemaatIds(anakId);
+  if (guardians.length) return guardians;
+  const r = await prisma.reservasi.findUnique({ where: { id: reservasiId }, select: { invitedByJemaatId: true } });
+  if (r?.invitedByJemaatId) return [r.invitedByJemaatId];
+  const inv = await prisma.jemaatTamu.findMany({ where: { tamuId: anakId }, select: { inviterId: true }, take: 3 });
+  return inv.map((x) => x.inviterId);
+}
+
 export async function notifyKidsCheckin(
   anakId: string,
   anakNama: string,
@@ -1075,7 +1088,7 @@ export async function notifyKidsCheckin(
   pickupCode: string,
   reservasiId: string,
 ): Promise<void> {
-  const guardians = await resolveGuardianJemaatIds(anakId);
+  const guardians = await kidsNotifyTargets(anakId, reservasiId);
   if (guardians.length === 0) return;
   await createNotificationBatch(guardians, {
     type: 'CKIDS_CHECKIN',
@@ -1096,7 +1109,7 @@ async function notifyKidsPickup(
   ibadahNama: string,
   reservasiId: string,
 ): Promise<void> {
-  const guardians = await resolveGuardianJemaatIds(anakId);
+  const guardians = await kidsNotifyTargets(anakId, reservasiId);
   if (guardians.length === 0) return;
   // Jam jemput di zona waktu cabang ibadah (bukan zona server).
   const tzRow = await prisma.reservasi.findUnique({

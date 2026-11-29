@@ -51,18 +51,28 @@ export const meIbadahRouter = Router();
  */
 async function kidsCheckinEligibility(requesterId: string, ids: string[], tz: string): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>();
-  const people = await prisma.jemaat.findMany({
-    where: { id: { in: ids } },
-    select: { id: true, namaLengkap: true, tanggalLahir: true, primaryGuardianId: true },
-  });
+  const [people, myGuests] = await Promise.all([
+    prisma.jemaat.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, namaLengkap: true, tanggalLahir: true, primaryGuardianId: true, isTamu: true },
+    }),
+    prisma.jemaatTamu.findMany({ where: { inviterId: requesterId, tamuId: { in: ids } }, select: { tamuId: true } }),
+  ]);
+  const guestIds = new Set(myGuests.map((g) => g.tamuId));
   for (const p of people) {
     if (p.id === requesterId) {
       out.set(p.id, `Ibadah anak — hanya untuk anak ≤ ${KIDS_MAX_AGE} tahun`);
       continue;
     }
-    const isDependent = p.primaryGuardianId === requesterId;
+    // Tamu anak yang saya undang: saya = wali sementara (tanpa tanggal lahir dianggap anak).
+    const myGuest = p.isTamu && guestIds.has(p.id);
+    const isDependent = p.primaryGuardianId === requesterId || myGuest;
     if (!eligibleForKids({ tanggalLahir: p.tanggalLahir, isDependent }, new Date(), tz)) {
       out.set(p.id, `Usia di atas ${KIDS_MAX_AGE} tahun`);
+      continue;
+    }
+    if (myGuest) {
+      out.set(p.id, null);
       continue;
     }
     const guardians = isDependent ? [requesterId] : await resolveGuardianJemaatIds(p.id);
@@ -376,7 +386,8 @@ async function reservableMembers(
   const resBy = new Map(reservasi.map((r) => [r.jemaatId, r]));
   return people
     .map((p) => {
-      const isDependent = p.primaryGuardianId === jemaatId;
+      // Tamu yang saya undang dianggap tanggungan untuk ibadah anak (tanpa tanggal lahir → boleh).
+      const isDependent = p.primaryGuardianId === jemaatId || (p.isTamu && fam.get(p.id) === 'Tamu');
       const r = resBy.get(p.id);
       return {
         id: p.id,

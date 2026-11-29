@@ -21,7 +21,7 @@ summary: Cara ibadah dijadwalkan (mingguan/dua mingguan/bulanan, zona waktu caba
 - **Rating** (Ya/Tidak) per ibadah — bila Tidak, kartu ulasan di tiket hilang.
 
 ## Reservasi
-1. Detail Ibadah → **Reservasi** → pilih tanggal → pilih siapa yang ikut (saya, keluarga, tamu saya).
+1. Detail Ibadah → **Reservasi** → pilih tanggal → pilih siapa yang ikut (saya, keluarga, tamu saya). Ibadah anak: anak ≤ 13 tahun dari Keluarga, dan **tamu anak** dari Tamu Saya (tanpa tanggal lahir dianggap anak; pengundang jadi wali sementara: bisa self check-in & menerima kode jemput).
 2. Setiap orang mendapat tiketnya sendiri (QR). Okupansi kursi tampil di kartu & detail ibadah (bila kapasitas kursi diisi di Portal):
    - **App 2.5.0 ke bawah**: selalu "N hadir dari X kursi" — N = yang SUDAH check-in saja (reservasi belum dihitung), jadi sebelum ibadah bisa tertulis 0.
    - **Website eccchurch.global** (Beranda & Ibadah): "N/X reservasi" lalu "N/X hadir" dengan aturan yang sama.

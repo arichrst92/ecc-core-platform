@@ -75,8 +75,13 @@ interface CabangStats {
     bayar: number;
     daftar: number;
     totalPartisipasi: number;
+    /** Server baru (opsional). */
+    batal?: number;
+    persenHadir?: number | null;
+    milikCabang?: boolean;
   }>;
   timeSeries: Array<{ tanggal: string; ibadahCheckin: number; eventCheckin: number }>;
+  timeSeriesPerPekan?: boolean;
   homecells: Array<{
     id: string;
     nama: string;
@@ -84,6 +89,7 @@ interface CabangStats {
     memberAktif: number;
     memberBaru: number;
     scheduleCount: number;
+    pertemuanTanpaAbsen?: number;
     totalAttendance: number;
     avgAttendancePercent: number | null;
     isActive: boolean;
@@ -350,7 +356,7 @@ export default function CabangDetailPage() {
           icon={Megaphone}
           label="Kehadiran Event"
           value={stats.kpi.totalEventCheckin}
-          sublabel={`dari ${stats.kpi.eventDiPeriode} event di periode`}
+          sublabel={`dari ${stats.kpi.eventDiPeriode} event yang diikuti jemaat cabang`}
           color="bg-amber-500"
         />
         <KpiCard
@@ -375,7 +381,7 @@ export default function CabangDetailPage() {
           icon={HomeIcon}
           label="Homecell Aktif"
           value={stats.kpi.homecellAktif}
-          sublabel={`di ${stats.kpi.homecellArea} area`}
+          sublabel={`di ${stats.kpi.homecellArea} zona`}
           color="bg-green-500"
         />
         <KpiCard
@@ -391,7 +397,11 @@ export default function CabangDetailPage() {
       <Card
         icon={TrendingUp}
         title="Tren Kehadiran"
-        subtitle="Kehadiran ibadah & event per hari di rentang periode."
+        subtitle={
+          stats.timeSeriesPerPekan
+            ? 'Kehadiran ibadah & event per pekan (tanggal = hari Minggu, pekan Senin–Minggu) — periode panjang diringkas per pekan.'
+            : 'Kehadiran ibadah & event per hari di rentang periode.'
+        }
       >
         <LineChart
           xLabels={stats.timeSeries.map((t) => t.tanggal)}
@@ -441,7 +451,7 @@ export default function CabangDetailPage() {
       <Card
         icon={Megaphone}
         title="Partisipasi Event"
-        subtitle="Event di periode + breakdown peserta dari cabang ini."
+        subtitle="Event cabang ini + event sinode/umum yang diikuti jemaat cabang ini. Angka = peserta dari cabang ini."
       >
         {stats.topEvent.length === 0 ? (
           <p className="text-sm text-neutral-400 italic text-center py-6">
@@ -454,10 +464,10 @@ export default function CabangDetailPage() {
                 <tr>
                   <th className="text-left py-2 px-2 font-medium">Event</th>
                   <th className="text-left py-2 px-2 font-medium w-32">Tanggal</th>
-                  <th className="text-right py-2 px-2 font-medium w-16">Daftar</th>
-                  <th className="text-right py-2 px-2 font-medium w-16">Bayar</th>
+                  <th className="text-right py-2 px-2 font-medium w-20">Terdaftar</th>
                   <th className="text-right py-2 px-2 font-medium w-16">Hadir</th>
-                  <th className="text-right py-2 px-2 font-medium w-20">Total</th>
+                  <th className="text-right py-2 px-2 font-medium w-20">% hadir</th>
+                  <th className="text-right py-2 px-2 font-medium w-16">Batal</th>
                 </tr>
               </thead>
               <tbody>
@@ -480,20 +490,23 @@ export default function CabangDetailPage() {
                           Absensi
                         </span>
                       )}
+                      {e.milikCabang === false && (
+                        <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] bg-neutral-100 text-neutral-600 rounded">Sinode / umum</span>
+                      )}
                     </td>
                     <td className="py-2 px-2 text-neutral-600">
                       {formatDateID(e.tanggalMulai)}
                     </td>
-                    <td className="py-2 px-2 text-right tabular-nums text-neutral-600">
-                      {e.daftar}
-                    </td>
-                    <td className="py-2 px-2 text-right tabular-nums text-blue-700">{e.bayar}</td>
-                    <td className="py-2 px-2 text-right tabular-nums text-green-700 font-semibold">
-                      {e.hadir}
-                    </td>
                     <td className="py-2 px-2 text-right tabular-nums text-neutral-900 font-semibold">
                       {e.totalPartisipasi}
                     </td>
+                    <td className="py-2 px-2 text-right tabular-nums text-green-700 font-semibold">
+                      {e.hadir}
+                    </td>
+                    <td className="py-2 px-2 text-right tabular-nums text-neutral-600">
+                      {e.persenHadir == null ? '—' : `${e.persenHadir}%`}
+                    </td>
+                    <td className="py-2 px-2 text-right tabular-nums text-red-600">{e.batal || ''}</td>
                   </tr>
                 ))}
               </tbody>
@@ -508,7 +521,7 @@ export default function CabangDetailPage() {
       <Card
         icon={HomeIcon}
         title="Aktivitas Homecell"
-        subtitle="Per homecell di cabang ini: anggota aktif, pertemuan, kehadiran, dan rata-rata persentase."
+        subtitle="Per homecell di cabang ini: anggota aktif, pertemuan, kehadiran, dan rata-rata persentase (dari pertemuan yang sudah diabsen)."
       >
         {stats.homecells.length === 0 ? (
           <p className="text-sm text-neutral-400 italic text-center py-6">
@@ -566,6 +579,11 @@ export default function CabangDetailPage() {
                       </td>
                       <td className="py-2 px-2 text-right tabular-nums text-neutral-700">
                         {h.scheduleCount}
+                        {h.pertemuanTanpaAbsen ? (
+                          <div className="text-[10px] text-amber-700" title="Pertemuan yang belum diabsen tidak dihitung di rata-rata">
+                            {h.pertemuanTanpaAbsen} belum diabsen
+                          </div>
+                        ) : null}
                       </td>
                       <td className="py-2 px-2 text-right tabular-nums text-neutral-700">
                         {h.totalAttendance}
@@ -575,7 +593,7 @@ export default function CabangDetailPage() {
                         title={
                           pct === null
                             ? 'Belum ada pertemuan atau member di periode ini'
-                            : `${h.totalAttendance} hadir dari ${h.memberAktif * h.scheduleCount} potensi check-in`
+                            : `${h.totalAttendance} hadir dari ${h.memberAktif * (h.scheduleCount - (h.pertemuanTanpaAbsen ?? 0))} potensi check-in (pertemuan yang sudah diabsen)`
                         }
                       >
                         {pct === null ? '—' : `${pct}%`}
@@ -661,9 +679,9 @@ function ReservasiDonut({
   const total = data.JOIN + data.RESERVE + data.CANCEL;
   const segments = useMemo(
     () => [
-      { label: 'Hadir (JOIN)', value: data.JOIN, color: '#22c55e' },
-      { label: 'Reservasi (RESERVE)', value: data.RESERVE, color: '#3b82f6' },
-      { label: 'Batal (CANCEL)', value: data.CANCEL, color: '#ef4444' },
+      { label: 'Hadir', value: data.JOIN, color: '#22c55e' },
+      { label: 'Reservasi (belum hadir)', value: data.RESERVE, color: '#3b82f6' },
+      { label: 'Batal', value: data.CANCEL, color: '#ef4444' },
     ],
     [data],
   );
@@ -702,7 +720,7 @@ function ExecutiveSummary({ x, kpi, cabangId }: { x: Executive; kpi: CabangStats
         <KpiCard icon={UserPlus} label="Tamu Hadir" value={x.ibadah.tamuHadirUnik} sublabel={`${n(x.jemaat.tamuBaru)} tamu baru tercatat`} color="bg-violet-500" />
         <KpiCard icon={HeartHandshake} label="Terlibat Pelayanan" value={x.keterlibatan.pelayanan} sublabel={`${x.keterlibatan.pelayananPct}% jemaat aktif`} color="bg-pink-500" />
         <KpiCard icon={HomeIcon} label="Terlibat Homecell" value={x.keterlibatan.homecell} sublabel={`${x.keterlibatan.homecellPct}% jemaat aktif`} color="bg-purple-500" />
-        <KpiCard icon={Smartphone} label="Aktif di App" value={x.app.aktif30Hari} sublabel={`${x.app.aktif30HariPct}% · 30 hari terakhir`} color="bg-emerald-500" />
+        <KpiCard icon={Smartphone} label="Aktif di App" value={x.app.aktif30Hari} sublabel={`${x.app.aktif30HariPct}% · membuka Els App ±30 hari terakhir`} color="bg-emerald-500" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

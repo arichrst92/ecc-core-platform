@@ -13,7 +13,8 @@ import { audit } from '../../lib/audit.js';
 import { saveCabangRekeningQris, deleteCabangRekeningQris } from '../../lib/storage.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { jemaatWhereForStage } from '../../lib/spiritual-journey.js';
-import { buildOccupancy } from '../../lib/attendance-report.js';
+import { buildOccupancy, weekSunday } from '../../lib/attendance-report.js';
+import { todayWib } from '../../lib/last-attendance.js';
 import { sendCsv } from '../../lib/print-report.js';
 import { renderCabangReportHtml } from '../../lib/cabang-report-html.js';
 
@@ -193,9 +194,10 @@ cabangRouter.delete('/:id', async (req, res) => {
 //   - reservasiStatusBreakdown: { JOIN, RESERVE, CANCEL } untuk periode
 // ============================================================
 
+/** YYYY-MM-DD → tengah malam UTC (sama dengan kolom @db.Date). Tidak bergantung zona waktu server. */
 function parseDate(s: string | undefined, fallback: Date): Date {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return fallback;
-  const d = new Date(s);
+  const d = new Date(`${s}T00:00:00.000Z`);
   if (isNaN(d.getTime())) return fallback;
   return d;
 }
@@ -209,17 +211,13 @@ async function computeCabangStats(req: Request) {
   });
   if (!cabang) throw NotFound('Cabang tidak ditemukan');
 
-  // Resolve periode (default 30 hari terakhir)
-  const now = new Date();
-  now.setHours(23, 59, 59, 999);
-  const defaultFrom = new Date(now);
-  defaultFrom.setDate(defaultFrom.getDate() - 29);
-  defaultFrom.setHours(0, 0, 0, 0);
-
-  const from = parseDate(req.query.from as string | undefined, defaultFrom);
-  from.setHours(0, 0, 0, 0);
-  const to = parseDate(req.query.to as string | undefined, now);
-  to.setHours(23, 59, 59, 999);
+  // Resolve periode (default 30 hari terakhir, kalender WIB). Semua tanggal
+  // tengah malam UTC → akhir hari 23:59:59.999 UTC (tidak bergantung TZ server).
+  const DAY0 = 86_400_000;
+  const todayW = todayWib();
+  const from = parseDate(req.query.from as string | undefined, new Date(todayW.getTime() - 29 * DAY0));
+  const toDay = parseDate(req.query.to as string | undefined, todayW);
+  const to = new Date(toDay.getTime() + DAY0 - 1);
 
   if (to.getTime() < from.getTime()) {
     throw BadRequest('Tanggal `to` harus setelah `from`');
@@ -319,10 +317,12 @@ async function computeCabangStats(req: Request) {
       tanggalSelesai: true,
       butuhKehadiran: true,
       quotaPeserta: true,
+      cabangId: true,
     },
     orderBy: { tanggalMulai: 'desc' },
   });
   const eventIds = eventsDiPeriode.map((e) => e.id);
+  const ownEventIds = new Set(eventsDiPeriode.filter((e) => e.cabangId === cabang.id).map((e) => e.id));
   const eventPartisipasi = eventIds.length
     ? await prisma.eventParticipation.groupBy({
         by: ['eventId', 'status'],
@@ -336,10 +336,14 @@ async function computeCabangStats(req: Request) {
   const topEvent = eventsDiPeriode
     .map((e) => {
       const rows = eventPartisipasi.filter((p) => p.eventId === e.id);
-      const hadir = rows.filter((r) => r.status === 'HADIR').reduce((a, b) => a + b._count._all, 0);
-      const bayar = rows.filter((r) => r.status === 'BAYAR').reduce((a, b) => a + b._count._all, 0);
-      const daftar = rows.filter((r) => r.status === 'DAFTAR').reduce((a, b) => a + b._count._all, 0);
-      const total = rows.reduce((a, b) => a + b._count._all, 0);
+      const sum = (st: string[]) => rows.filter((r) => st.includes(r.status)).reduce((a, b) => a + b._count._all, 0);
+      const hadir = sum(['HADIR']);
+      // BAYAR / MENUNGGU_VERIFIKASI = status lama (pembayaran kini di EventDonation) → tetap terdaftar.
+      const bayar = sum(['BAYAR', 'MENUNGGU_VERIFIKASI']);
+      const daftar = sum(['DAFTAR']);
+      const batal = sum(['BATAL']);
+      // Total = peserta terdaftar (tanpa yang batal).
+      const total = hadir + bayar + daftar;
       return {
         eventId: e.id,
         judul: e.judul,
@@ -350,11 +354,17 @@ async function computeCabangStats(req: Request) {
         hadir,
         bayar,
         daftar,
+        batal,
         totalPartisipasi: total,
+        persenHadir: e.butuhKehadiran && total ? Math.round((hadir / total) * 100) : null,
+        milikCabang: ownEventIds.has(e.id),
       };
     })
-    .sort((a, b) => b.totalPartisipasi - a.totalPartisipasi)
-    .slice(0, 10);
+    // Event sinode/global hanya ditampilkan bila ada jemaat cabang ini yang ikut.
+    .filter((e) => e.milikCabang || e.totalPartisipasi + e.batal > 0)
+    .sort((a, b) => b.totalPartisipasi - a.totalPartisipasi);
+  const eventRelevan = topEvent.length;
+  topEvent.splice(10);
 
   // ============== Time series — kehadiran per tanggal ==============
   // Aggregate per hari. Pakai SQL groupBy supaya cepat.
@@ -384,7 +394,7 @@ async function computeCabangStats(req: Request) {
   }
   // Bangun list semua tanggal dalam range untuk x-axis chart yang continuous.
   const timeSeries: { tanggal: string; ibadahCheckin: number; eventCheckin: number }[] = [];
-  for (let d = new Date(from); d.getTime() <= to.getTime(); d.setDate(d.getDate() + 1)) {
+  for (let d = new Date(from); d.getTime() <= to.getTime(); d = new Date(d.getTime() + DAY0)) {
     const iso = d.toISOString().slice(0, 10);
     const ibadahForDay = ibadahByDay.find(
       (g) => g.tanggalIbadah.toISOString().slice(0, 10) === iso,
@@ -395,6 +405,22 @@ async function computeCabangStats(req: Request) {
       eventCheckin: eventByDayMap.get(iso) ?? 0,
     });
   }
+
+  // Periode > 62 hari → per pekan (label = hari Minggu, pekan Senin–Minggu) supaya tren terbaca.
+  const perPekan = timeSeries.length > 62;
+  const trend = perPekan
+    ? (() => {
+        const m = new Map<string, { tanggal: string; ibadahCheckin: number; eventCheckin: number }>();
+        for (const t of timeSeries) {
+          const w = weekSunday(new Date(`${t.tanggal}T00:00:00.000Z`));
+          const x = m.get(w) ?? { tanggal: w, ibadahCheckin: 0, eventCheckin: 0 };
+          x.ibadahCheckin += t.ibadahCheckin;
+          x.eventCheckin += t.eventCheckin;
+          m.set(w, x);
+        }
+        return [...m.values()];
+      })()
+    : timeSeries;
 
   // ============== Homecell breakdown ==============
   // Include schedules di periode + attendances-nya untuk hitung total pertemuan
@@ -428,10 +454,10 @@ async function computeCabangStats(req: Request) {
       (sum, s) => sum + s._count.attendances,
       0,
     );
+    // % dihitung dari pertemuan yang absennya sudah diisi (pertemuan tanpa absen tidak menurunkan %).
+    const tercatat = h.schedules.filter((s) => s._count.attendances > 0).length;
     const avgAttendancePercent =
-      memberAktif > 0 && scheduleCount > 0
-        ? Math.round((totalAttendance / (memberAktif * scheduleCount)) * 100)
-        : null;
+      memberAktif > 0 && tercatat > 0 ? Math.min(100, Math.round((totalAttendance / (memberAktif * tercatat)) * 100)) : null;
     totalHomecellPertemuan += scheduleCount;
     totalHomecellKehadiran += totalAttendance;
     return {
@@ -441,6 +467,7 @@ async function computeCabangStats(req: Request) {
       memberAktif,
       memberBaru: h.members.length,
       scheduleCount,
+      pertemuanTanpaAbsen: scheduleCount - tercatat,
       totalAttendance,
       avgAttendancePercent,
       isActive: h.isActive,
@@ -482,7 +509,9 @@ async function computeCabangStats(req: Request) {
         ibadahAktif: ibadahAktifCount,
         homecellAktif: homecellAktifCount,
         homecellArea: homecellAreaCount,
-        eventDiPeriode: eventDiPeriodeCount,
+        // Event cabang ini + event sinode/global yang diikuti jemaat cabang ini.
+        eventDiPeriode: eventRelevan,
+        eventSemua: eventDiPeriodeCount,
         totalIbadahCheckin,
         totalEventCheckin,
         totalHomecellPertemuan,
@@ -490,7 +519,8 @@ async function computeCabangStats(req: Request) {
       },
       topIbadah,
       topEvent,
-      timeSeries,
+      timeSeries: trend,
+      timeSeriesPerPekan: perPekan,
       homecells: homecellSummary,
       reservasiStatusBreakdown: statusMap,
       executive,
@@ -561,7 +591,14 @@ async function computeExecutive(cabangId: string, from: Date, to: Date) {
       },
     }),
     prisma.jemaat.count({ where: { ...base, user: { lastLoginAt: { not: null } } } }),
-    prisma.jemaat.count({ where: { ...base, user: { lastLoginAt: { gte: since30 } } } }),
+    // Aktif di app = tercatat membuka Els App (jemaat_activity_monthly) di bulan yang mencakup 30 hari terakhir;
+    // login terakhir tidak dipakai karena sesi bertahan lama tanpa login ulang.
+    prisma.$queryRaw<{ c: bigint }[]>`
+      SELECT count(DISTINCT a.jemaat_id) AS c FROM jemaat_activity_monthly a JOIN jemaat j ON j.id = a.jemaat_id
+      WHERE j.cabang_id = ${cabangId}::uuid AND j.is_active = true AND j.is_tamu = false
+        AND a.month >= date_trunc('month', ${since30}::timestamp)::date`
+      .then((r) => Number(r[0]?.c ?? 0))
+      .catch(() => prisma.jemaat.count({ where: { ...base, user: { lastLoginAt: { gte: since30 } } } })),
     prisma.jemaat.findMany({ where: { ...base, tanggalLahir: { not: null } }, select: { tanggalLahir: true } }),
     Promise.all(
       steps.length
@@ -803,15 +840,15 @@ cabangRouter.get('/:id/stats/export', async (req, res) => {
       ['Jemaat hadir ibadah (unik)', x.ibadah.jemaatHadirUnik, `${x.ibadah.jemaatHadirPct}% dari jemaat aktif`],
       ['Tamu hadir ibadah (unik)', x.ibadah.tamuHadirUnik, ''],
       ['Total kehadiran ibadah', d.kpi.totalIbadahCheckin, `${x.ibadah.pertemuan} pertemuan, rata-rata ${x.ibadah.rataRataPerPertemuan}`],
-      ['Kehadiran event', d.kpi.totalEventCheckin, `${d.kpi.eventDiPeriode} event`],
+      ['Kehadiran event', d.kpi.totalEventCheckin, `${d.kpi.eventDiPeriode} event diikuti jemaat cabang`],
       ['Kehadiran homecell', d.kpi.totalHomecellKehadiran, `${d.kpi.totalHomecellPertemuan} pertemuan`],
       ['Rata-rata okupansi ibadah (%)', x.okupansi.rataOkupansi ?? '', x.okupansi.melebihi ? `${x.okupansi.melebihi}x melebihi seat` : ''],
       ['Total visit', x.visit.total, `${x.visit.pelakuUnik} pelaku`],
       ['Anak hadir ibadah anak (unik)', x.ckids.anakHadirUnik, `${x.ckids.anakHadirPct}% dari ${x.ckids.anakTerdaftar} anak`],
       ['Ibadah aktif', d.kpi.ibadahAktif, ''],
-      ['Homecell aktif', d.kpi.homecellAktif, `${d.kpi.homecellArea} area`],
+      ['Homecell aktif', d.kpi.homecellAktif, `${d.kpi.homecellArea} zona`],
       ['Pengguna app (pernah login)', x.app.pernahLogin, `${x.app.pernahLoginPct}%`],
-      ['Aktif di app 30 hari terakhir', x.app.aktif30Hari, `${x.app.aktif30HariPct}%`],
+      ['Aktif di app ±30 hari terakhir (membuka Els App)', x.app.aktif30Hari, `${x.app.aktif30HariPct}%`],
       [],
       ['KETERLIBATAN', 'Jemaat', '% jemaat aktif'],
       ['Terlibat pelayanan', x.keterlibatan.pelayanan, x.keterlibatan.pelayananPct],
@@ -872,11 +909,20 @@ cabangRouter.get('/:id/stats/export', async (req, res) => {
       ['IBADAH TERPOPULER', 'Kategori', 'Kehadiran'],
       ...d.topIbadah.map((i) => [i.ibadahNama, i.kategori ?? '', i.kehadiran]),
       [],
-      ['EVENT', 'Tanggal', 'Daftar', 'Bayar', 'Hadir', 'Total'],
-      ...d.topEvent.map((e) => [e.judul, new Date(e.tanggalMulai).toISOString().slice(0, 10), e.daftar, e.bayar, e.hadir, e.totalPartisipasi]),
+      ['EVENT (jemaat cabang ini)', 'Tanggal', 'Event', 'Terdaftar', 'Hadir', '% hadir', 'Batal', 'Belum hadir'],
+      ...d.topEvent.map((e) => [
+        e.judul,
+        new Date(e.tanggalMulai).toISOString().slice(0, 10),
+        e.milikCabang ? 'Cabang ini' : 'Sinode / umum',
+        e.totalPartisipasi,
+        e.hadir,
+        e.persenHadir ?? '',
+        e.batal,
+        e.daftar + e.bayar,
+      ]),
       [],
-      ['HOMECELL', 'Area', 'Anggota', 'Anggota baru', 'Pertemuan', 'Kehadiran', 'Rata-rata hadir (%)'],
-      ...d.homecells.map((h) => [h.nama, h.area, h.memberAktif, h.memberBaru, h.scheduleCount, h.totalAttendance, h.avgAttendancePercent ?? '']),
+      ['HOMECELL', 'Zona', 'Anggota', 'Anggota baru', 'Pertemuan', 'Pertemuan belum diabsen', 'Kehadiran', 'Rata-rata hadir (%)'],
+      ...d.homecells.map((h) => [h.nama, h.area, h.memberAktif, h.memberBaru, h.scheduleCount, h.pertemuanTanpaAbsen, h.totalAttendance, h.avgAttendancePercent ?? '']),
     ];
     return sendCsv(res, `${fname}.csv`, lines);
   }

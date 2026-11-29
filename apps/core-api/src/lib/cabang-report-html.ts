@@ -1,7 +1,7 @@
 /**
  * Laporan cabang (PDF via print browser) — tampilan visual seperti halaman
  * detail cabang di portal: kartu KPI berwarna, bar, grafik garis & donut
- * (SVG inline, ikut tercetak), dan tabel ringkas. A4 portrait.
+ * (SVG inline, ikut tercetak), dan tabel ringkas. Ukuran slide 16:9 (SLIDE_CSS).
  */
 import { ideaLogoSvg } from './idea-logo.js';
 import { reportIcon } from './report-icons.js';
@@ -44,12 +44,16 @@ export function lineChart(labels: string[], series: { name: string; color: strin
     })
     .join('');
   const step = Math.max(1, Math.ceil(labels.length / 8));
+  // Label sumbu-x: tiap `step` + label terakhir; label yang terlalu dekat dengan label terakhir dilewati,
+  // label pertama rata kiri & terakhir rata kanan supaya tidak terpotong di tepi.
+  const last = labels.length - 1;
   const xl = labels
-    .map((l, i) =>
-      i % step === 0
-        ? `<text x="${x(i)}" y="${h - 6}" font-size="8" text-anchor="middle" fill="#94a3b8">${esc(fmtTgl(l).replace(/ \d{4}$/, ''))}</text>`
-        : '',
-    )
+    .map((l, i) => {
+      const show = i === last || (i % step === 0 && last - i >= step);
+      if (!show) return '';
+      const anchor = i === 0 ? 'start' : i === last ? 'end' : 'middle';
+      return `<text x="${x(i)}" y="${h - 6}" font-size="8" text-anchor="${anchor}" fill="#94a3b8">${esc(fmtTgl(l).replace(/ \d{4}$/, ''))}</text>`;
+    })
     .join('');
   const paths = series
     .map((s) => {
@@ -244,6 +248,8 @@ export function renderCabangReportHtml(d: CabangStats, opts: { isMobileUa: boole
     <div class="two"><div><div class="sub-t">Visit per minggu</div>${columnChart(
       v.perMinggu.map((w) => ({ label: fmtTgl(w.week).replace(/ \d{4}$/, ''), value: w.count })),
       '#f43f5e',
+      560,
+      110,
     )}</div><div><div class="sub-t">Paling aktif</div>${
       v.topPelaku.length
         ? v.topPelaku.map((p) => barRow(p.nama, `${p.count}×`, (p.count / Math.max(1, v.topPelaku[0]!.count)) * 100, '#fb7185')).join('')
@@ -270,20 +276,22 @@ export function renderCabangReportHtml(d: CabangStats, opts: { isMobileUa: boole
     }</div></div>`;
 
   const eventTable = d.topEvent.length
-    ? `<table><thead><tr><th>Event</th><th>Tanggal</th><th class="r">Daftar</th><th class="r">Bayar</th><th class="r">Hadir</th><th class="r">Total</th></tr></thead><tbody>${d.topEvent
+    ? `<table><thead><tr><th>Event</th><th>Tanggal</th><th class="r">Terdaftar</th><th class="r">Hadir</th><th class="r">% hadir</th><th class="r">Batal</th></tr></thead><tbody>${d.topEvent
         .map(
           (e) =>
-            `<tr><td>${esc(e.judul)}</td><td>${fmtTgl(new Date(e.tanggalMulai).toISOString().slice(0, 10))}</td><td class="r">${e.daftar}</td><td class="r">${e.bayar}</td><td class="r b ok">${e.hadir}</td><td class="r b">${e.totalPartisipasi}</td></tr>`,
+            `<tr><td>${esc(e.judul)}${e.milikCabang ? '' : ' <span class="muted">(sinode/umum)</span>'}</td><td>${fmtTgl(new Date(e.tanggalMulai).toISOString().slice(0, 10))}</td><td class="r b">${e.totalPartisipasi}</td><td class="r b ok">${e.hadir}</td><td class="r">${
+              e.persenHadir == null ? '—' : `${e.persenHadir}%`
+            }</td><td class="r">${e.batal || ''}</td></tr>`,
         )
         .join('')}</tbody></table>`
     : '<p class="muted">Tidak ada event di periode ini.</p>';
 
   const hcTable = d.homecells.length
-    ? `<table><thead><tr><th>Homecell</th><th>Area</th><th class="r">Anggota</th><th class="r">Baru</th><th class="r">Pertemuan</th><th class="r">Hadir</th><th class="r">Rata² hadir</th></tr></thead><tbody>${d.homecells
+    ? `<table><thead><tr><th>Homecell</th><th>Zona</th><th class="r">Anggota</th><th class="r">Baru</th><th class="r">Pertemuan</th><th class="r">Hadir</th><th class="r">Rata² hadir</th></tr></thead><tbody>${d.homecells
         .map((h) => {
           const p = h.avgAttendancePercent;
           const c = p == null ? '#94a3b8' : p >= 75 ? '#15803d' : p >= 50 ? '#b45309' : '#dc2626';
-          return `<tr${h.isActive ? '' : ' style="opacity:.5"'}><td>${esc(h.nama)}</td><td>${esc(h.area)}</td><td class="r">${h.memberAktif}</td><td class="r ok">${h.memberBaru ? `+${h.memberBaru}` : ''}</td><td class="r">${h.scheduleCount}</td><td class="r">${h.totalAttendance}</td><td class="r b" style="color:${c}">${p == null ? '—' : `${p}%`}</td></tr>`;
+          return `<tr${h.isActive ? '' : ' style="opacity:.5"'}><td>${esc(h.nama)}</td><td>${esc(h.area)}</td><td class="r">${h.memberAktif}</td><td class="r ok">${h.memberBaru ? `+${h.memberBaru}` : ''}</td><td class="r">${h.scheduleCount}${h.pertemuanTanpaAbsen ? ` <span class="muted" title="belum diabsen">(${h.pertemuanTanpaAbsen} tanpa absen)</span>` : ''}</td><td class="r">${h.totalAttendance}</td><td class="r b" style="color:${c}">${p == null ? '—' : `${p}%`}</td></tr>`;
         })
         .join('')}</tbody></table>`
     : '<p class="muted">Belum ada homecell.</p>';
@@ -294,7 +302,9 @@ export function renderCabangReportHtml(d: CabangStats, opts: { isMobileUa: boole
   return `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><title>Laporan Cabang ${esc(d.cabang.nama)} — ${d.periode.from} s.d. ${d.periode.to}</title>
 <style>
-${REPORT_CSS}</style></head><body>
+${REPORT_CSS}${SLIDE_CSS}
+  .kpis { grid-template-columns: repeat(5, 1fr); }
+</style></head><body>
 ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : '<div class="noprint"><strong>Print Preview — Laporan Cabang</strong> · Tekan <kbd>Ctrl/Cmd + P</kbd> lalu pilih “Save as PDF” (aktifkan “Background graphics”).<button onclick="window.print()">Print / Save as PDF</button></div>'}
 <div class="page">
   <div class="hero">
@@ -311,10 +321,11 @@ ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : 
     ${kpi('🪑', 'Okupansi ibadah', pctTxt(o.rataOkupansi), `rata-rata ${n(x.ibadah.rataRataPerPertemuan)} hadir / pertemuan`, '#14b8a6')}
     ${kpi('🤝', 'Terlibat pelayanan', pctTxt(ket.pelayananPct), `${n(ket.pelayanan)} jemaat`, '#ec4899')}
     ${kpi('🏠', 'Terlibat homecell', pctTxt(ket.homecellPct), `${n(ket.homecell)} jemaat · ${n(d.kpi.homecellAktif)} homecell`, '#8b5cf6')}
-    ${kpi('📱', 'Aktif di app', pctTxt(x.app.aktif30HariPct), `${n(x.app.aktif30Hari)} jemaat · 30 hari terakhir`, '#10b981')}
+    ${kpi('📱', 'Aktif di app', pctTxt(x.app.aktif30HariPct), `${n(x.app.aktif30Hari)} jemaat membuka Els App ±30 hari terakhir`, '#10b981')}
     ${kpi('🙋', 'Tamu hadir (unik)', n(x.ibadah.tamuHadirUnik), `${n(x.jemaat.tamuBaru)} tamu baru tercatat`, '#7c3aed')}
-    ${kpi('🎉', 'Kehadiran event', n(d.kpi.totalEventCheckin), `${n(d.kpi.eventDiPeriode)} event di periode`, '#f59e0b')}
+    ${kpi('🎉', 'Kehadiran event', n(d.kpi.totalEventCheckin), `${n(d.kpi.eventDiPeriode)} event diikuti jemaat cabang`, '#f59e0b')}
     ${kpi('🚶', 'Visit', n(v.total), `${n(v.pelakuUnik)} pelaku · ${n(v.dikunjungiUnik)} dikunjungi`, '#f43f5e')}
+    ${kpi('🏠', 'Kehadiran homecell', n(d.kpi.totalHomecellKehadiran), `${n(d.kpi.totalHomecellPertemuan)} pertemuan di periode`, '#6366f1')}
   </div>
 
   <div class="grid2">
@@ -332,8 +343,10 @@ ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : 
         { name: 'Ibadah', color: '#3b82f6', data: d.timeSeries.map((t) => t.ibadahCheckin), fill: true },
         { name: 'Event', color: '#f59e0b', data: d.timeSeries.map((t) => t.eventCheckin) },
       ],
+      1200,
+      170,
     ),
-    'Kehadiran ibadah & event per hari',
+    d.timeSeriesPerPekan ? 'Kehadiran ibadah & event per pekan (tanggal = hari Minggu)' : 'Kehadiran ibadah & event per hari',
   )}
 
   <div class="grid2">
@@ -362,7 +375,7 @@ ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : 
   ${section('Aktivitas Visit', '🚶', '#f43f5e', visitBody, 'Kunjungan oleh / kepada jemaat cabang ini')}
   ${section('CKids', '🧒', '#a855f7', ckidsBody, 'Anak ≤13 tahun, ibadah anak, poin & hadiah')}
   ${section('Partisipasi Event', '🎉', '#f59e0b', eventTable)}
-  ${section('Aktivitas Homecell', '🏠', '#8b5cf6', hcTable, `${n(d.kpi.homecellAktif)} homecell · ${n(d.kpi.homecellArea)} area · ${n(d.kpi.totalHomecellPertemuan)} pertemuan`)}
+  ${section('Aktivitas Homecell', '🏠', '#8b5cf6', hcTable, `${n(d.kpi.homecellAktif)} homecell · ${n(d.kpi.homecellArea)} zona · ${n(d.kpi.totalHomecellPertemuan)} pertemuan · rata² hadir dari pertemuan yang sudah diabsen`)}
 
   <div class="foot">
     <div>Dibuat ${esc(generated)} WIB · Persentase dari jemaat aktif (anggota) cabang saat ini.</div>

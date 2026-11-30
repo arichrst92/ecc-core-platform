@@ -27,6 +27,10 @@ describe('isActiveRow — pindah ke riwayat setelah ibadah selesai', () => {
     expect(isActiveRow({ tanggalIbadah: tgl, joinedAt: at('10:05'), status: 'JOIN' }, 'Asia/Jakarta', at('12:01'), ib)).toBe(false);
     expect(isActiveRow({ tanggalIbadah: tgl, joinedAt: null, status: 'CANCEL' }, 'Asia/Jakarta', at('12:01'), ib)).toBe(false);
   });
+  it('dibatalkan → riwayat walau tanggal mendatang', () => {
+    expect(isActiveRow({ tanggalIbadah: new Date('2026-10-25T00:00:00Z'), joinedAt: null, status: 'CANCEL' }, 'Asia/Jakarta', at('09:00'), ib)).toBe(false);
+    expect(isActiveRow({ tanggalIbadah: new Date('2026-10-25T00:00:00Z'), joinedAt: null, status: 'RESERVE' }, 'Asia/Jakarta', at('09:00'), ib)).toBe(true);
+  });
   it('belum check-in: aktif sampai self check-in tutup (+30 menit)', () => {
     expect(isActiveRow({ tanggalIbadah: tgl, joinedAt: null, status: 'RESERVE' }, 'Asia/Jakarta', at('12:20'), ib)).toBe(true);
     expect(isActiveRow({ tanggalIbadah: tgl, joinedAt: null, status: 'RESERVE' }, 'Asia/Jakarta', at('12:31'), ib)).toBe(false);

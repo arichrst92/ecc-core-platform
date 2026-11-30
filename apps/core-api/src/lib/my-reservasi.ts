@@ -36,6 +36,7 @@ export function activeWindow(now: Date = new Date()) {
  *   - pertemuan lampau (sudah berganti hari, zona cabang) → riwayat, termasuk tiket anak
  *     yang belum dijemput / belum checkout (2026-11 — tidak lagi tertahan di Aktif).
  *   - sudah checkout / dijemput → langsung riwayat (2026-11), di hari yang sama pun.
+ *   - dibatalkan (CANCEL) → langsung riwayat (2026-11), walau tanggalnya mendatang.
  * Tanpa info ibadah (pemanggil lama) → aturan lama: tanggal >= hari ini / check-in < 24 jam.
  */
 export function isActiveRow(
@@ -54,6 +55,8 @@ export function isActiveRow(
   const w = activeWindow(now);
   const today = todayInTz(tz, now).getTime();
   const day = r.tanggalIbadah.getTime();
+  // Dibatalkan → riwayat (tab Aktif hanya tiket yang masih berlaku).
+  if (r.status === 'CANCEL') return false;
   if (!ib) return day >= today || (!!r.joinedAt && r.joinedAt >= w.joinedSince);
   // Sudah checkout / dijemput = selesai → riwayat.
   if (r.status === 'JOIN' && (r.checkedOutAt || r.pickedUpAt)) return false;

@@ -33,7 +33,8 @@ export function activeWindow(now: Date = new Date()) {
  *     ke Riwayat. Pengecualian setelah selesai:
  *       · ibadah anak yang sudah check-in tapi belum dijemput (kode jemput masih dipakai);
  *       · masih RESERVE dan jendela self check-in belum tutup (bawaan +30 menit, bisa diatur per ibadah).
- *   - pertemuan lampau → riwayat, kecuali anak yang belum dijemput (check-in < 24 jam).
+ *   - pertemuan lampau (sudah berganti hari, zona cabang) → riwayat, termasuk tiket anak
+ *     yang belum dijemput / belum checkout (2026-11 — tidak lagi tertahan di Aktif).
  * Tanpa info ibadah (pemanggil lama) → aturan lama: tanggal >= hari ini / check-in < 24 jam.
  */
 export function isActiveRow(
@@ -56,7 +57,7 @@ export function isActiveRow(
   const kidsPendingPickup =
     !!ib.isKidsIbadah && r.status === 'JOIN' && !!r.pickupCode && !r.pickedUpAt && !!r.joinedAt && r.joinedAt >= w.joinedSince;
   if (day > today) return true;
-  if (day < today) return kidsPendingPickup;
+  if (day < today) return false;
 
   // Hari ini: aktif sampai ibadah selesai (jam dinding cabang).
   const startMin = hhmmToMin(ib.jamMulai) ?? 0;
@@ -68,6 +69,19 @@ export function isActiveRow(
   if (t <= end) return true;
   if (kidsPendingPickup) return true;
   return r.status === 'RESERVE' && t <= Math.max(end, selfCheckinClosesAt(r.tanggalIbadah, ib.jamMulai, ib.jamSelesai, tz, ib).getTime());
+}
+
+/**
+ * Tiket anak dari hari yang sudah lewat & belum dijemput: kode jemput tidak dikirim
+ * ke daftar Reservasi Saya, supaya app (semua versi) tidak menampilkannya di bagian
+ * "Anak belum dijemput" / kartu kode jemput. Kode tetap tersimpan (meja CKids).
+ */
+export function hidePickupCode(
+  r: { tanggalIbadah: Date; pickupCode?: string | null; pickedUpAt?: Date | null },
+  tz: string = DEFAULT_TZ,
+  now: Date = new Date(),
+): boolean {
+  return !!r.pickupCode && !r.pickedUpAt && r.tanggalIbadah.getTime() < todayInTz(tz, now).getTime();
 }
 
 export function relationFor(

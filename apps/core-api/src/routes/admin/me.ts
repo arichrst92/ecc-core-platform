@@ -94,7 +94,7 @@ import { meCommPrefsRouter } from './me-comm-prefs.js';
 import { meReviewRouter } from './me-review.js';
 import { meSpiritualJourneyRouter } from './me-spiritual-journey.js';
 import { notDiscoverableByPhone, privacyGate } from '../../lib/privacy.js';
-import { activeWindow, isActiveRow, relationFor } from '../../lib/my-reservasi.js';
+import { activeWindow, hidePickupCode, isActiveRow, relationFor } from '../../lib/my-reservasi.js';
 import { resolveIbadahDuties } from '../../lib/ibadah-duty.js';
 import { cabangKota, tzOr } from '../../lib/tz.js';
 import { getLastMeetingMap } from '../../lib/homecell-last-attendance.js';
@@ -2131,6 +2131,8 @@ meRouter.get('/reservasi', async (req, res) => {
       const directionsUrl = mapsUrl ?? (latitude == null ? cabangMapsUrl : null) ?? null;
       return {
         ...r,
+        // Sudah berganti hari & belum dijemput → tiket di Riwayat tanpa kode jemput.
+        ...(hidePickupCode(r, tz, now) ? { pickupCode: null } : {}),
         // point: titik venue (ibadah, atau cabang) — untuk tombol Petunjuk arah di tiket.
         ibadah: { ...ibadahRest, cabang: cabangRest, timezone: tz, mapsUrl: directionsUrl, point: venuePoint({ latitude, longitude }, r.ibadah.cabang) },
         relation: relationFor(r, jemaatId, people),

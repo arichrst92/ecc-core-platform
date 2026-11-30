@@ -35,6 +35,9 @@ describe('isActiveRow — pindah ke riwayat setelah ibadah selesai', () => {
     const kid = { ...ib, isKidsIbadah: true };
     expect(isActiveRow({ tanggalIbadah: tgl, joinedAt: at('10:05'), status: 'JOIN', pickupCode: '123456', pickedUpAt: null }, 'Asia/Jakarta', at('13:00'), kid)).toBe(true);
     expect(isActiveRow({ tanggalIbadah: tgl, joinedAt: at('10:05'), status: 'JOIN', pickupCode: '123456', pickedUpAt: at('12:10') }, 'Asia/Jakarta', at('13:00'), kid)).toBe(false);
+    // Sudah berganti hari → riwayat walau belum dijemput / checkout.
+    const besok = new Date('2026-10-19T01:00:00.000Z');
+    expect(isActiveRow({ tanggalIbadah: tgl, joinedAt: at('10:05'), status: 'JOIN', pickupCode: '123456', pickedUpAt: null }, 'Asia/Jakarta', besok, kid)).toBe(false);
   });
 });
 

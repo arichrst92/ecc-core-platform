@@ -21,7 +21,7 @@ summary: Alur check-in anak di meja CKids, kode jemput 6 digit, batas usia 13 ta
 - **Tamu anak dari app (2026-11, semua versi app)**: jemaat bisa mereservasikan tamu yang ia undang (Tamu Saya) di ibadah anak — tamu tanpa tanggal lahir dianggap anak; bila tanggal lahir tercatat dan > 13 tahun → ditolak. Pengundang = **wali sementara**: bisa self check-in tamu anak itu (bila ibadah mengizinkan self check-in anak) dan menerima notifikasi kode jemput (CKIDS_CHECKIN) & penjemputan (CKIDS_PICKUP). Bila tamu tidak punya wali di data, notifikasi dikirim ke jemaat yang mereservasikan/mengundangnya.
 
 ## Tiket anak di Reservasi Saya
-- Setelah check-in, tiket anak (dengan kode jemput) tetap di tab **Aktif** sampai dijemput — **hanya di hari yang sama**. Setelah berganti hari (zona waktu cabang), tiket pindah ke **Riwayat** walau belum dijemput / checkout, dan kode jemputnya tidak ditampilkan lagi di daftar (2026-11).
+- Setelah check-in, tiket anak (dengan kode jemput) tetap di tab **Aktif** sampai dijemput — **hanya di hari yang sama**. Setelah berganti hari (zona waktu cabang), tiket pindah ke **Riwayat** walau belum dijemput / checkout, dan kode jemputnya tidak ditampilkan lagi di daftar (2026-11). Tiket yang **sudah checkout / dijemput** langsung pindah ke Riwayat, di hari yang sama pun.
 
 ## Alur hari H
 1. Orang tua reservasi ibadah anak seperti biasa (anak dari Keluarga Saya) — opsional.

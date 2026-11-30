@@ -35,6 +35,7 @@ export function activeWindow(now: Date = new Date()) {
  *       · masih RESERVE dan jendela self check-in belum tutup (bawaan +30 menit, bisa diatur per ibadah).
  *   - pertemuan lampau (sudah berganti hari, zona cabang) → riwayat, termasuk tiket anak
  *     yang belum dijemput / belum checkout (2026-11 — tidak lagi tertahan di Aktif).
+ *   - sudah checkout / dijemput → langsung riwayat (2026-11), di hari yang sama pun.
  * Tanpa info ibadah (pemanggil lama) → aturan lama: tanggal >= hari ini / check-in < 24 jam.
  */
 export function isActiveRow(
@@ -44,6 +45,7 @@ export function isActiveRow(
     status?: string;
     pickupCode?: string | null;
     pickedUpAt?: Date | null;
+    checkedOutAt?: Date | null;
   },
   tz: string = DEFAULT_TZ,
   now: Date = new Date(),
@@ -53,9 +55,11 @@ export function isActiveRow(
   const today = todayInTz(tz, now).getTime();
   const day = r.tanggalIbadah.getTime();
   if (!ib) return day >= today || (!!r.joinedAt && r.joinedAt >= w.joinedSince);
+  // Sudah checkout / dijemput = selesai → riwayat.
+  if (r.status === 'JOIN' && (r.checkedOutAt || r.pickedUpAt)) return false;
 
   const kidsPendingPickup =
-    !!ib.isKidsIbadah && r.status === 'JOIN' && !!r.pickupCode && !r.pickedUpAt && !!r.joinedAt && r.joinedAt >= w.joinedSince;
+    !!ib.isKidsIbadah && r.status === 'JOIN' && !!r.pickupCode && !r.pickedUpAt && !r.checkedOutAt && !!r.joinedAt && r.joinedAt >= w.joinedSince;
   if (day > today) return true;
   if (day < today) return false;
 
@@ -72,16 +76,18 @@ export function isActiveRow(
 }
 
 /**
- * Tiket anak dari hari yang sudah lewat & belum dijemput: kode jemput tidak dikirim
+ * Tiket anak yang sudah checkout, atau dari hari yang sudah lewat & belum dijemput: kode jemput tidak dikirim
  * ke daftar Reservasi Saya, supaya app (semua versi) tidak menampilkannya di bagian
  * "Anak belum dijemput" / kartu kode jemput. Kode tetap tersimpan (meja CKids).
  */
 export function hidePickupCode(
-  r: { tanggalIbadah: Date; pickupCode?: string | null; pickedUpAt?: Date | null },
+  r: { tanggalIbadah: Date; pickupCode?: string | null; pickedUpAt?: Date | null; checkedOutAt?: Date | null },
   tz: string = DEFAULT_TZ,
   now: Date = new Date(),
 ): boolean {
-  return !!r.pickupCode && !r.pickedUpAt && r.tanggalIbadah.getTime() < todayInTz(tz, now).getTime();
+  if (!r.pickupCode || r.pickedUpAt) return false;
+  // Sudah checkout (tanpa jemput lewat kode) atau sudah berganti hari.
+  return !!r.checkedOutAt || r.tanggalIbadah.getTime() < todayInTz(tz, now).getTime();
 }
 
 export function relationFor(

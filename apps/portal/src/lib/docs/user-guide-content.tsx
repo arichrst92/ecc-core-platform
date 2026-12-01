@@ -561,7 +561,7 @@ export const SECTIONS: Section[] = [
           'Tambah peserta di Portal pada hari pelaksanaan (event yang mencatat kehadiran) → peserta langsung tercatat HADIR (metode Manual); event berbayar: pilih pembayaran yang diterima. Kehadiran → Tambah Kehadiran untuk ibadah hari ini juga langsung HADIR; tanggal mendatang tetap reservasi. Tambah tamu: bawaan "Hadir sekarang".',
           'Hanya event aktif & sudah dipublikasikan yang bisa didaftari jemaat. Jemaat hanya bisa mendaftarkan diri, keluarga, dan tamunya.',
           'Berbayar wajib lunas sebelum check-in. Sukarela wajib lunas hanya bila ada nominal minimum; tanpa minimum, peserta boleh hadir walau belum memberi.',
-          'Tab Peserta menampilkan usia peserta dan Zone pastor (dari homecell/zona peserta). Tanda merah "Belum ada pastor" = zona belum punya pastor atau peserta belum masuk homecell.',
+          'Tab Peserta menampilkan usia peserta dan Zone pastor (dari homecell/zona peserta). Tanda merah "Belum ada pastor" = zona belum punya pastor atau peserta belum masuk homecell. Saring per pastor lewat pilihan "Semua zone pastor" di baris filter (termasuk "Belum ada pastor").',
           'Event sukarela: jemaat daftar & memberi online HANYA selama event berlangsung — tombol "Beri" di Els App dibuka saat event mulai dan ditutup saat event selesai. Admin di Portal tetap bisa menambahkan pemberian kapan saja.',
           'Tidak hadir: tiket yang belum dibayar dibatalkan otomatis 30 menit setelah event selesai. Peserta yang sudah membayar / menunggu verifikasi TIDAK dibatalkan.',
           'Syarat ikut event & info pembayaran (rekening, QRIS) tampil di detail event app.',

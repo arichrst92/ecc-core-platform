@@ -177,6 +177,8 @@ export default function EventDetailPage() {
   const [tab, setTab] = useState<'peserta' | 'pembayaran' | 'pelayanan' | 'formulir' | 'ulasan' | 'visual'>('peserta');
   // Saring tamu (kotak "Tamu" di ringkasan): semua tamu / New Comer / Visitor.
   const [tamuFilter, setTamuFilter] = useState<'none' | 'all' | 'NEW_COMER' | 'VISITOR'>('none');
+  // Saring zone pastor: '' = semua, NO_PASTOR = belum ada pastor, selain itu nama pastor (2026-12).
+  const [pastorFilter, setPastorFilter] = useState('');
   // Pelayanan & volunteer (cache sama dengan EventMinistrySection) — untuk badge biru di tab.
   const pelayananQ = useQuery({
     queryKey: ['event', eventId, 'pelayanan'],
@@ -364,8 +366,24 @@ export default function EventDetailPage() {
   // Urutan: Hadir (check-in terbaru paling atas) → Lunas → Menunggu verifikasi → Daftar → Batal.
   const ORDER: Record<ParticipationStatus, number> = { HADIR: 0, BAYAR: 1, MENUNGGU_VERIFIKASI: 2, DAFTAR: 3, BATAL: 4 };
   const ts = (v: string | null) => (v ? Date.parse(v) : 0);
+  // Pilihan filter pastor dari data peserta (tidak termasuk yang batal) + jumlahnya.
+  const NO_PASTOR = '__none__';
+  const pastorCounts = new Map<string, number>();
+  let noPastorCount = 0;
+  for (const p of pesertaAll) {
+    if (p.status === 'BATAL' || p.jemaat.zonePastors === undefined) continue;
+    if (p.jemaat.zonePastors.length === 0) noPastorCount += 1;
+    for (const n of new Set(p.jemaat.zonePastors)) pastorCounts.set(n, (pastorCounts.get(n) ?? 0) + 1);
+  }
+  const pastorOptions = [...pastorCounts.entries()].sort((a, b) => a[0].localeCompare(b[0], 'id'));
+  const matchPastor = (p: Peserta) =>
+    !pastorFilter ||
+    (pastorFilter === NO_PASTOR
+      ? (p.jemaat.zonePastors ?? []).length === 0
+      : (p.jemaat.zonePastors ?? []).includes(pastorFilter));
   const peserta = pesertaAll
     .filter((p) => filterStatus === 'all' || p.status === filterStatus)
+    .filter(matchPastor)
     .filter((p) => tamuFilter === 'none' || (!!p.jemaat.isTamu && (tamuFilter === 'all' || kategoriTamu(p) === tamuFilter)))
     .filter(
       (p) =>
@@ -770,6 +788,21 @@ export default function EventDetailPage() {
             <option value="NEW_COMER">New Comers ({newComerCount})</option>
             <option value="VISITOR">Visitor ({visitorCount})</option>
           </select>
+          <select
+            value={pastorFilter}
+            onChange={(ev) => setPastorFilter(ev.target.value)}
+            className="px-2 py-1 border border-neutral-300 rounded bg-white max-w-[14rem]"
+            aria-label="Filter zone pastor"
+            title="Saring peserta berdasarkan zone pastor (jumlah tanpa peserta batal)"
+          >
+            <option value="">Semua zone pastor</option>
+            <option value={NO_PASTOR}>Belum ada pastor ({noPastorCount})</option>
+            {pastorOptions.map(([nama, n]) => (
+              <option key={nama} value={nama}>
+                {nama} ({n})
+              </option>
+            ))}
+          </select>
           <div className="relative sm:ml-auto w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
@@ -779,7 +812,7 @@ export default function EventDetailPage() {
               className="w-full pl-8 pr-2 py-1 border border-neutral-300 rounded bg-white text-xs outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
-          {pesertaNeedle ? <span className="text-neutral-500">{peserta.length} ditemukan</span> : null}
+          {pesertaNeedle || pastorFilter ? <span className="text-neutral-500">{peserta.length} ditemukan</span> : null}
         </div>
 
         <div className="p-3 sm:p-6">

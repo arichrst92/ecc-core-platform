@@ -84,6 +84,7 @@ jemaatPublicRouter.get('/search', async (req, res) => {
       jenisKelamin: true,
       cabangId: true,
       isTamu: true,
+      tamuKategori: true, // null = Visitor (2026-12)
       cabang: { select: { id: true, nama: true } },
     },
     take: 60,

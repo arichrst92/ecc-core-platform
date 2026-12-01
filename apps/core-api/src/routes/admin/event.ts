@@ -33,7 +33,7 @@ import {
   paginationQuerySchema,
 } from '@ecc/shared-types';
 import { ApiError, BadRequest, Conflict, Forbidden, NotFound, Unauthorized } from '../../lib/errors.js';
-import { resolveTamu, tamuInputSchema, scanTamuInfo } from '../../lib/tamu.js';
+import { kategoriKey, resolveTamu, tamuInputSchema, scanTamuInfo } from '../../lib/tamu.js';
 import { MAPS_URL_ERROR, mapsUrlToFields, radiusPointError } from '../../lib/geo.js';
 import { z } from 'zod';
 import { audit } from '../../lib/audit.js';
@@ -1781,12 +1781,15 @@ eventRouter.get('/:id/checkin/stats', async (req, res) => {
     byStatus.DAFTAR + byStatus.MENUNGGU_VERIFIKASI + byStatus.BAYAR + byStatus.HADIR;
   // Info petugas (2026-11, app setelah 2.5.0): cara hadir, jendela scan, info event.
   const me = req.user?.sub ?? null;
-  const [byMethod, cab, byMe] = await Promise.all([
+  const [byMethod, cab, byMe, tamuHadir, newComerHadir] = await Promise.all([
     prisma.eventParticipation.groupBy({ by: ['checkinMethod'], where: { eventId: event.id, status: 'HADIR' }, _count: { _all: true } }),
     event.cabangId
       ? prisma.cabangGereja.findUnique({ where: { id: event.cabangId }, select: { nama: true, kota: true, timezone: true } })
       : Promise.resolve(null),
     me ? prisma.eventParticipation.count({ where: { eventId: event.id, status: 'HADIR', checkedInBy: me } }) : Promise.resolve(0),
+    // Tamu hadir per kategori (2026-12) — untuk usher. Tanpa kategori = Visitor.
+    prisma.eventParticipation.count({ where: { eventId: event.id, status: 'HADIR', jemaat: { isTamu: true } } }),
+    prisma.eventParticipation.count({ where: { eventId: event.id, status: 'HADIR', jemaat: { isTamu: true, tamuKategori: 'NEW_COMER' } } }),
   ]);
   const m = (k: string) => byMethod.find((g) => g.checkinMethod === k)?._count._all ?? 0;
   res.json({
@@ -1802,6 +1805,7 @@ eventRouter.get('/:id/checkin/stats', async (req, res) => {
       late: m('LATE'),
       self: m('SELF'),
       byMe,
+      tamuHadir: { visitor: tamuHadir - newComerHadir, newComer: newComerHadir },
       event: {
         judul: event.judul,
         jamMulai: event.jamMulai,
@@ -1847,7 +1851,7 @@ eventRouter.get('/:id/checkin/list', async (req, res) => {
       checkedInBy: true,
       guestSource: true,
       invitedByJemaatId: true,
-      jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true } },
+      jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, tamuKategori: true } },
     },
     orderBy: belum ? [{ jemaat: { namaLengkap: 'asc' } }] : [{ attendedAt: 'desc' }, { updatedAt: 'desc' }],
     take: 500,
@@ -1866,7 +1870,9 @@ eventRouter.get('/:id/checkin/list', async (req, res) => {
     success: true,
     data: rows.map((r) => ({
       id: r.id,
-      jemaat: r.jemaat,
+      jemaat: { id: r.jemaat.id, namaLengkap: r.jemaat.namaLengkap, kode: r.jemaat.kode, fotoUrl: r.jemaat.fotoUrl },
+      // Kategori tamu (2026-12) — usher memisahkan Visitor & New Comer. null = bukan tamu.
+      tamuKategori: r.jemaat.isTamu ? kategoriKey(r.jemaat.tamuKategori) : null,
       at: belum ? r.registeredAt : r.attendedAt,
       status: belum ? 'BELUM' : 'HADIR',
       // Event berbayar: status pembayaran peserta yang belum hadir.
@@ -2079,7 +2085,7 @@ eventRouter.get('/:idOrSlug/peserta/mine-and-family', async (req, res) => {
       paidAt: true,
       attendedAt: true,
       cancelledAt: true,
-      jemaat: { select: { id: true, namaLengkap: true, fotoUrl: true } },
+      jemaat: { select: { id: true, namaLengkap: true, fotoUrl: true, tamuKategori: true } },
     },
   });
 
@@ -2170,7 +2176,7 @@ eventRouter.get('/:idOrSlug/peserta/mine-and-family', async (req, res) => {
       r.jemaatId === selfId
         ? 'Diri sendiri'
         : tamuSet.has(r.jemaatId)
-          ? 'Tamu'
+          ? `Tamu · ${r.jemaat.tamuKategori === 'NEW_COMER' ? 'New Comer' : 'Visitor'}`
           : relationLabelById.get(r.jemaatId) ?? 'Keluarga',
   }));
 

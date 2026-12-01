@@ -39,6 +39,7 @@ const jemaatLite = {
   fotoUrl: true,
   noHp: true,
   isTamu: true,
+  tamuKategori: true, // null = Visitor (2026-12)
   cabang: { select: { id: true, nama: true } },
 } as const;
 

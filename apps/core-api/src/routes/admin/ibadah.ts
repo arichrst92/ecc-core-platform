@@ -23,6 +23,7 @@ import { assertWalkInOpen, ibadahScanWindow, ibadahScanWindowCached } from '../.
 import { inviterNames, scanWindowInfo } from '../../lib/scanner-info.js';
 import { assertCanScanIbadah, scanAccess } from '../../lib/scan-access.js';
 import { ageYears, KIDS_MAX_AGE } from '../../lib/reservasi-window.js';
+import { kategoriKey } from '../../lib/tamu.js';
 import { parseTugas, refreshTugasNames, tugasVisiblePelayanan, type TugasEntry } from '../../lib/pelayanan-tugas.js';
 
 export const ibadahRouter = Router();
@@ -903,13 +904,16 @@ ibadahRouter.get('/:id/checkin/stats', async (req, res) => {
   const where = { ibadahId: ibadah.id, tanggalIbadah: tanggalDate };
   const me = req.user?.sub ?? null;
 
-  const [grouped, byMethod, byMe, checkedOut, pickedUp, win] = await Promise.all([
+  const [grouped, byMethod, byMe, checkedOut, pickedUp, win, tamuHadir, newComerHadir] = await Promise.all([
     prisma.reservasi.groupBy({ by: ['status'], where, _count: { _all: true } }),
     prisma.reservasi.groupBy({ by: ['checkinMethod'], where: { ...where, status: 'JOIN' }, _count: { _all: true } }),
     me ? prisma.reservasi.count({ where: { ...where, status: 'JOIN', checkedInBy: me } }) : Promise.resolve(0),
     ibadah.requiresCheckout ? prisma.reservasi.count({ where: { ...where, status: 'JOIN', checkedOutAt: { not: null } } }) : Promise.resolve(0),
     ibadah.isKidsIbadah ? prisma.reservasi.count({ where: { ...where, status: 'JOIN', pickedUpAt: { not: null } } }) : Promise.resolve(0),
     ibadahScanWindowCached(ibadah.id),
+    // Tamu hadir per kategori (2026-12) — untuk usher. Tanpa kategori = Visitor.
+    prisma.reservasi.count({ where: { ...where, status: 'JOIN', jemaat: { isTamu: true } } }),
+    prisma.reservasi.count({ where: { ...where, status: 'JOIN', jemaat: { isTamu: true, tamuKategori: 'NEW_COMER' } } }),
   ]);
   const byStatus = { RESERVE: 0, JOIN: 0, CANCEL: 0 };
   for (const g of grouped) byStatus[g.status] = g._count._all;
@@ -936,6 +940,7 @@ ibadahRouter.get('/:id/checkin/stats', async (req, res) => {
       byMe,
       checkedOut,
       pickedUp,
+      tamuHadir: { visitor: tamuHadir - newComerHadir, newComer: newComerHadir },
       ibadah: {
         nama: ibadah.nama,
         jamMulai: ibadah.jamMulai,
@@ -993,7 +998,7 @@ ibadahRouter.get('/:id/checkin/list', async (req, res) => {
       checkedInBy: true,
       checkedOutAt: true,
       pickedUpAt: true,
-      jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, tanggalLahir: true } },
+      jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, tanggalLahir: true, isTamu: true, tamuKategori: true } },
     },
     orderBy: belum ? [{ jemaat: { namaLengkap: 'asc' } }] : [{ joinedAt: 'desc' }, { createdAt: 'desc' }],
     take: 500,
@@ -1020,6 +1025,8 @@ ibadahRouter.get('/:id/checkin/list', async (req, res) => {
       method: r.checkinMethod,
       guest: !!r.guestSource,
       guestSource: r.guestSource,
+      // Kategori tamu (2026-12) — usher memisahkan Visitor & New Comer. null = bukan tamu.
+      tamuKategori: r.jemaat.isTamu ? kategoriKey(r.jemaat.tamuKategori) : null,
       invitedBy: r.invitedByJemaatId ? (inviters.get(r.invitedByJemaatId) ?? null) : null,
       byMe: !!me && r.checkedInBy === me,
       scannedBy: r.checkedInBy ? (nameByUser.get(r.checkedInBy) ?? null) : null,

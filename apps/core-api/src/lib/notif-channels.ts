@@ -104,6 +104,8 @@ export const NOTIF_CATALOG: NotifCatalogItem[] = [
   I('KONSELING_ASSIGNED', 'Konseling ditugaskan (konselor)', 'rohani'),
   I('KONSELING_SCHEDULED', 'Jadwal konseling ditetapkan', 'rohani'),
   I('KONSELING_UPDATED', 'Kabar permintaan konseling', 'rohani'),
+  // Tamu (2026-12)
+  I('TAMU_FOLLOWUP_ASSIGNED', 'Tamu ditugaskan untuk di-follow-up', 'other'),
 ];
 
 const byKey = new Map(NOTIF_CATALOG.map((c) => [c.key, c]));

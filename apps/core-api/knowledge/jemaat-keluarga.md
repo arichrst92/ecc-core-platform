@@ -38,6 +38,7 @@ summary: Data jemaat & validasi isian, kartu QR, keluarga & relasi otomatis, tam
 - **Kategori**: **New Comer** (berpotensi berjemaat) atau **Visitor** (berkunjung; bawaan). Diubah admin di Portal → **Tamu**.
 - Tamu Saya (app): status Diundang → Hadir → Bergabung + petugas follow-up. Tamu bisa dipilih saat reservasi/event seperti keluarga.
 - Portal → Tamu: atur status & **petugas follow-up** (badge = tamu tanpa petugas). Laporan memecah tamu per kategori.
+- **Petugas follow-up di app (Els App 2.5.1)**: saat ditugaskan di Portal, petugas menerima notifikasi "Tamu untuk di-follow-up". Di **Profil → Tamu Saya → tab "Untuk di-follow-up"** tampil semua tamu yang ditugaskan kepadanya: no HP + tombol **Chat WhatsApp** & telepon, **"Diajak oleh"** (siapa mengajak ke ibadah/event mana, dicatat di homecell mana, atau datang sendiri), jumlah kehadiran, serta tombol **Perbarui** untuk mengubah **status** dan **catatan follow-up** (catatan hanya terlihat tim ECC & petugas, tidak oleh pengundang). Tamu yang sudah terdaftar tetap tampil. Tab hanya muncul bila ada tugas. App versi lama tidak punya tab ini — notifikasinya tampil tanpa membuka halaman; update ke versi terbaru.
 
 ## Privasi
 - App: Pengaturan → **Privasi**: tiap data (no HP, ulang tahun, alamat, daftar keluarga, pekerjaan, status pernikahan) dicentang siapa yang boleh melihat — Keluarga, Homecell, Group, Pelayanan, Satu cabang, Semua. Tanpa centang = **hanya saya**. Akun baru bawaan "hanya saya".

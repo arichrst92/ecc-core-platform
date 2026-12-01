@@ -8,13 +8,19 @@
  *   GET    /       → daftar tamu saya + status tindak lanjut & kehadiran
  *   POST   /       → { nama, noHp } tambah (no HP anggota ditolak 409 PHONE_IS_MEMBER)
  *   DELETE /:id    → hapus dari daftar saya (data tamu & riwayat tetap)
+ *
+ * Follow-up (2026-12, Els App 2.5.1 tab "Untuk di-follow-up"):
+ *   GET    /followup      → tamu yang ditugaskan (Portal → Tamu) kepada saya
+ *                            + jejak undangan (siapa mengajak ke ibadah/event/homecell)
+ *   PATCH  /followup/:id  → { status?, catatan? } — hanya petugas follow-up tamu itu
  */
 import { Router, type Request } from 'express';
+import { z } from 'zod';
 import { prisma } from '@ecc/database';
-import { NotFound, Unauthorized } from '../../lib/errors.js';
+import { Forbidden, NotFound, Unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { kategoriKey, memberPhoneError, resolveTamu, sameNama, tamuInputSchema } from '../../lib/tamu.js';
-import { TAMU_STATUS_LABEL, effectiveTamuStatus, tamuAttendance, tamuHasAttended } from '../../lib/tamu-status.js';
+import { TAMU_STATUSES, TAMU_STATUS_LABEL, effectiveTamuStatus, tamuAttendance, tamuHasAttended } from '../../lib/tamu-status.js';
 
 export const meTamuRouter = Router();
 
@@ -99,6 +105,210 @@ meTamuRouter.post('/', async (req, res) => {
     success: true,
     data: { id: tamu.id, namaLengkap: tamu.namaLengkap, noHp: tamu.noHp, kode: tamu.kode, isReturning: !created },
   });
+});
+
+// ============================================================
+//  Follow-up — tamu yang ditugaskan kepada saya
+// ============================================================
+
+type JejakItem = {
+  jenis: 'IBADAH' | 'EVENT' | 'HOMECELL' | 'TAMU_SAYA';
+  nama: string | null;
+  tanggal: Date;
+  /** Yang mengajak / mencatat; null = datang sendiri (walk-in) / tidak diketahui. */
+  oleh: string | null;
+  walkIn: boolean;
+  cabang: string | null;
+};
+
+/** Jejak undangan tamu: diajak siapa ke ibadah / event / homecell mana. */
+async function tamuJejak(ids: string[]): Promise<Map<string, JejakItem[]>> {
+  const out = new Map<string, JejakItem[]>();
+  if (!ids.length) return out;
+  const [resv, parts, hcs, links] = await Promise.all([
+    prisma.reservasi.findMany({
+      where: { jemaatId: { in: ids }, status: { not: 'CANCEL' } },
+      orderBy: { tanggalIbadah: 'desc' },
+      take: 200,
+      select: {
+        jemaatId: true,
+        tanggalIbadah: true,
+        invitedByJemaatId: true,
+        guestSource: true,
+        ibadah: { select: { nama: true, cabang: { select: { nama: true } } } },
+      },
+    }),
+    prisma.eventParticipation.findMany({
+      where: { jemaatId: { in: ids }, status: { not: 'BATAL' } },
+      orderBy: { registeredAt: 'desc' },
+      take: 200,
+      select: {
+        jemaatId: true,
+        registeredAt: true,
+        invitedByJemaatId: true,
+        guestSource: true,
+        event: { select: { judul: true, tanggalMulai: true, cabang: { select: { nama: true } } } },
+      },
+    }),
+    prisma.homecellTamu.findMany({
+      where: { tamuId: { in: ids } },
+      select: {
+        tamuId: true,
+        createdAt: true,
+        addedBy: { select: { namaLengkap: true } },
+        homecell: { select: { nama: true, area: { select: { cabang: { select: { nama: true } } } } } },
+      },
+    }),
+    prisma.jemaatTamu.findMany({
+      where: { tamuId: { in: ids } },
+      select: { tamuId: true, createdAt: true, inviter: { select: { namaLengkap: true } } },
+    }),
+  ]);
+  const inviterIds = [
+    ...new Set([...resv, ...parts].map((r) => r.invitedByJemaatId).filter((x): x is string => !!x)),
+  ];
+  const inviters = inviterIds.length
+    ? await prisma.jemaat.findMany({ where: { id: { in: inviterIds } }, select: { id: true, namaLengkap: true } })
+    : [];
+  const nameOf = new Map(inviters.map((j) => [j.id, j.namaLengkap]));
+  const push = (id: string, item: JejakItem) => {
+    const arr = out.get(id) ?? [];
+    arr.push(item);
+    out.set(id, arr);
+  };
+  for (const r of resv) {
+    push(r.jemaatId, {
+      jenis: 'IBADAH',
+      nama: r.ibadah.nama,
+      tanggal: r.tanggalIbadah,
+      oleh: r.invitedByJemaatId ? (nameOf.get(r.invitedByJemaatId) ?? null) : null,
+      walkIn: r.guestSource === 'WALK_IN',
+      cabang: r.ibadah.cabang?.nama ?? null,
+    });
+  }
+  for (const p of parts) {
+    push(p.jemaatId, {
+      jenis: 'EVENT',
+      nama: p.event.judul,
+      tanggal: p.event.tanggalMulai ?? p.registeredAt,
+      oleh: p.invitedByJemaatId ? (nameOf.get(p.invitedByJemaatId) ?? null) : null,
+      walkIn: p.guestSource === 'WALK_IN',
+      cabang: p.event.cabang?.nama ?? null,
+    });
+  }
+  for (const h of hcs) {
+    push(h.tamuId, {
+      jenis: 'HOMECELL',
+      nama: h.homecell.nama,
+      tanggal: h.createdAt,
+      oleh: h.addedBy?.namaLengkap ?? null,
+      walkIn: false,
+      cabang: h.homecell.area?.cabang?.nama ?? null,
+    });
+  }
+  for (const l of links) {
+    push(l.tamuId, { jenis: 'TAMU_SAYA', nama: null, tanggal: l.createdAt, oleh: l.inviter.namaLengkap, walkIn: false, cabang: null });
+  }
+  for (const [id, arr] of out) {
+    arr.sort((a, b) => b.tanggal.getTime() - a.tanggal.getTime());
+    out.set(id, arr.slice(0, 12));
+  }
+  return out;
+}
+
+const followupSelect = {
+  id: true,
+  namaLengkap: true,
+  noHp: true,
+  noHpKontak: true,
+  kode: true,
+  isTamu: true,
+  tamuStatus: true,
+  tamuKategori: true,
+  tamuCatatan: true,
+  tamuFollowupAt: true,
+  cabang: { select: { id: true, nama: true } },
+} as const;
+
+meTamuRouter.get('/followup', async (req, res) => {
+  const u = me(req);
+  const rows = await prisma.jemaat.findMany({
+    where: { tamuFollowupById: u.jemaatId },
+    orderBy: [{ tamuFollowupAt: { sort: 'desc', nulls: 'last' } }, { namaLengkap: 'asc' }],
+    take: 300,
+    select: followupSelect,
+  });
+  const ids = rows.map((r) => r.id);
+  const [att, jejak] = await Promise.all([tamuAttendance(ids), tamuJejak(ids)]);
+  res.json({
+    success: true,
+    data: rows.map((r) => {
+      const a = att.get(r.id);
+      const status = effectiveTamuStatus({ stored: r.tamuStatus, isTamu: r.isTamu, hasAttended: tamuHasAttended(a) });
+      return {
+        id: r.id,
+        namaLengkap: r.namaLengkap,
+        noHp: r.noHp ?? r.noHpKontak,
+        kode: r.kode,
+        isTamu: r.isTamu,
+        cabang: r.cabang,
+        tamuKategori: kategoriKey(r.tamuKategori),
+        status,
+        statusLabel: TAMU_STATUS_LABEL[status],
+        catatan: r.tamuCatatan,
+        followupSejak: r.tamuFollowupAt,
+        kehadiran: a?.kehadiran ?? 0,
+        kehadiranHomecell: a?.kehadiranHomecell ?? 0,
+        terakhirHadir: a?.terakhirHadir ?? null,
+        terakhirAcara: a?.terakhirAcara ?? null,
+        jejak: jejak.get(r.id) ?? [],
+      };
+    }),
+    meta: { statusOptions: TAMU_STATUSES.map((v) => ({ value: v, label: TAMU_STATUS_LABEL[v] })) },
+  });
+});
+
+const followupPatchSchema = z.object({
+  status: z.enum(TAMU_STATUSES).optional(),
+  catatan: z.string().trim().max(2000).nullish(),
+});
+
+meTamuRouter.patch('/followup/:id', async (req, res) => {
+  const u = me(req);
+  const id = String(req.params.id ?? '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw NotFound('Tamu tidak ditemukan');
+  const input = followupPatchSchema.parse(req.body ?? {});
+  const before = await prisma.jemaat.findUnique({
+    where: { id },
+    select: { id: true, namaLengkap: true, tamuStatus: true, tamuCatatan: true, tamuFollowupById: true },
+  });
+  if (!before) throw NotFound('Tamu tidak ditemukan');
+  if (before.tamuFollowupById !== u.jemaatId) {
+    throw Forbidden('Tamu ini tidak ditugaskan kepada Anda untuk di-follow-up.');
+  }
+  const data: { tamuStatus?: string; tamuStatusUpdatedAt?: Date; tamuStatusUpdatedById?: string; tamuCatatan?: string | null } = {};
+  if (input.status) {
+    data.tamuStatus = input.status;
+    data.tamuStatusUpdatedAt = new Date();
+    data.tamuStatusUpdatedById = u.jemaatId;
+  }
+  if (input.catatan !== undefined) data.tamuCatatan = input.catatan || null;
+  const updated = await prisma.jemaat.update({
+    where: { id },
+    data,
+    select: { id: true, tamuStatus: true, tamuCatatan: true, tamuStatusUpdatedAt: true },
+  });
+  audit(req, {
+    action: 'UPDATE',
+    resource: 'tamu_status',
+    resourceId: id,
+    resourceLabel: `Tamu ${before.namaLengkap} (dari app, petugas follow-up): ${before.tamuStatus ?? 'DIUNDANG'} → ${updated.tamuStatus ?? 'DIUNDANG'}${
+      input.catatan !== undefined ? ' · catatan diubah' : ''
+    }`,
+    before,
+    after: updated,
+  });
+  res.json({ success: true, data: { ...updated, catatan: updated.tamuCatatan } });
 });
 
 meTamuRouter.delete('/:id', async (req, res) => {

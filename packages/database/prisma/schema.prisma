@@ -2366,6 +2366,8 @@ enum InAppNotifType {
   KONSELING_ASSIGNED
   KONSELING_SCHEDULED
   KONSELING_UPDATED
+  // Tamu ditugaskan ke jemaat untuk di-follow-up (2026-12)
+  TAMU_FOLLOWUP_ASSIGNED
 
   @@map("in_app_notif_type")
 }

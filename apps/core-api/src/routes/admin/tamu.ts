@@ -19,6 +19,7 @@ import { ApiError, BadRequest, Forbidden, NotFound, Unauthorized } from '../../l
 import { syncEventRoleForStatus } from '../../lib/event-role.js';
 import { esc, sendCsv, sendPrintHtml, summaryCards } from '../../lib/print-report.js';
 import { audit } from '../../lib/audit.js';
+import { createNotification } from '../../lib/notification.js';
 import { resolveJemaatAccess } from '../../lib/menu-access.js';
 import { noHpSchema } from '@ecc/shared-types';
 import { generateUniqueKode } from '../../lib/kode-reservasi.js';
@@ -542,6 +543,17 @@ tamuRouter.patch('/:id', async (req, res) => {
       tamuFollowupBy: { select: { id: true, namaLengkap: true } },
     },
   });
+  // Petugas follow-up baru → notifikasi (Els App 2.5.1 membuka Tamu Saya → Untuk di-follow-up).
+  if (input.followupById && input.followupById !== before.tamuFollowupById) {
+    void createNotification({
+      jemaatId: input.followupById,
+      type: 'TAMU_FOLLOWUP_ASSIGNED',
+      title: 'Tamu untuk di-follow-up',
+      body: `Kamu ditugaskan mem-follow-up ${before.namaLengkap}. Buka Tamu Saya → Untuk di-follow-up untuk menghubunginya.`,
+      actionUrl: '/profile/my-guests?tab=followup',
+      metadata: { tamuId: before.id },
+    });
+  }
   audit(req, {
     action: 'UPDATE',
     resource: 'tamu_status',

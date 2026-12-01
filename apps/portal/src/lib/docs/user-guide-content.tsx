@@ -801,6 +801,7 @@ export const SECTIONS: Section[] = [
           'Tamu = orang yang belum menjadi jemaat (dicatat lewat app: Tamu saya, usher walk-in, homecell, visit dengan tamu, atau mode tamu → minta bergabung homecell).',
           'Kategori tamu: New Comer (berpotensi berjemaat) atau Visitor (hanya berkunjung; bawaan bila tidak dipilih) — bisa diubah admin di Portal → Tamu.',
           'Status follow-up & petugas follow-up diatur di halaman Tamu. Laporan ibadah/event/cabang/area memecah tamu per kategori.',
+          'Petugas follow-up mendapat notifikasi dan melihat tamunya di Els App 2.5.1 (Tamu Saya → tab "Untuk di-follow-up"): kontak WhatsApp/telepon, diajak oleh siapa ke ibadah/event/homecell mana, serta bisa mengubah status & catatan follow-up dari app.',
         ],
       },
       {

@@ -73,7 +73,8 @@ export type InAppNotifType =
   | 'FORM_REJECTED'
   | 'KONSELING_ASSIGNED'
   | 'KONSELING_SCHEDULED'
-  | 'KONSELING_UPDATED';
+  | 'KONSELING_UPDATED'
+  | 'TAMU_FOLLOWUP_ASSIGNED';
 
 interface CreateNotifArgs {
   jemaatId: string;

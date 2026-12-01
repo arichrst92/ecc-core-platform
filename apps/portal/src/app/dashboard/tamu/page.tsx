@@ -259,6 +259,23 @@ export default function TamuPage() {
           />
         </div>
         <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as Status | '');
+            setPage(1);
+          }}
+          aria-label="Filter status tindak lanjut"
+          className={`${selectCls} sm:!w-60`}
+        >
+          <option value="">Semua status</option>
+          {STATUS_ORDER.map((st) => (
+            <option key={st} value={st}>
+              {STATUS_LABEL[st]}
+              {meta?.counts ? ` (${meta.counts[st]})` : ''}
+            </option>
+          ))}
+        </select>
+        <select
           value={cabangId}
           onChange={(e) => {
             setCabangId(e.target.value);

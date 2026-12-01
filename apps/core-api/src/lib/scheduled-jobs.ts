@@ -35,6 +35,7 @@ import { flushApiMetrics } from './api-metrics.js';
 import { samplePresence } from './telemetry.js';
 import { autoCancelNoShowEvent, autoCancelNoShowReservasi } from './auto-cancel.js';
 import { dispatchHomecellMaterialNotifications } from './homecell-material.js';
+import { publishDueKonten } from './konten-publish.js';
 
 // ===== Intervals =====
 const REFRESH_TOKEN_INTERVAL_MS = 6 * 60 * 60 * 1000;       // 6 jam
@@ -563,7 +564,12 @@ export function startScheduledJobs() {
   const y0 = setTimeout(() => void ytJob(), STARTUP_DELAY_MS + 5 * 60_000);
   y0.unref?.();
   const h17 = setInterval(() => void ytJob(), 6 * 60 * 60_000);
-  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17]) {
+  // News & Renungan terbit otomatis sesuai tanggal (00:00 zona cabang). Cek tiap 5 menit.
+  const kontenJob = wrap('konten-auto-publish', () => withJobLock('konten-auto-publish', publishDueKonten));
+  const k0 = setTimeout(() => void kontenJob(), STARTUP_DELAY_MS + 15_000);
+  k0.unref?.();
+  const h18 = setInterval(() => void kontenJob(), 5 * 60_000);
+  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18]) {
     h.unref?.();
     intervalHandles.push(h);
   }

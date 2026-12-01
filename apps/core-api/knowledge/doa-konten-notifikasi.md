@@ -22,7 +22,7 @@ summary: Alur prayer request & petugas doa, kritik & saran, konten broadcast (be
 - Portal → **People → Kritik & Saran**: balas → jemaat menerima notifikasi & balasan di percakapan yang sama.
 
 ## Konten broadcast
-- Portal → **Broadcast → News / Renungan**: judul, ringkasan, isi (editor dengan toolbar Tebal · Miring · Judul · Daftar · Kutipan + tab Pratinjau; coret, daftar bernomor & link belum tersedia karena Els App 2.5.0 belum bisa menampilkannya), audiens (global/sinode/cabang), tanggal & ayat (renungan). **Simpan dulu, baru unggah hero image** (3:2). Centang Published.
+- Portal → **Broadcast → News / Renungan**: judul, ringkasan, isi (editor dengan toolbar Tebal · Miring · Judul · Daftar · Kutipan + tab Pratinjau; coret, daftar bernomor & link belum tersedia karena Els App 2.5.0 belum bisa menampilkannya), audiens (global/sinode/cabang), tanggal & ayat (renungan). **Simpan dulu, baru unggah hero image** (3:2). **Status terbit** (2026-12): Draft / Terbitkan sekarang / **Terbitkan otomatis sesuai tanggal** (News mengisi Tanggal terbit, Renungan memakai Tanggal Renungan) — label "Terjadwal · tanggal", terbit sendiri pukul 00:00 waktu cabang tujuan (global/sinode = WIB, dicek tiap 5 menit); tanggal hari ini/lewat → langsung terbit saat disimpan.
 - App: bookmark, bagikan sebagai kartu gambar + link pratinjau.
 - **ECC Worship**: album & single (vokal/karaoke, lirik, unduh offline) dikelola di Portal → Worship.
 - **Alkitab & Bible 365**, **Catatan saya**, **Resolusi** = data pribadi jemaat; tidak terlihat di Portal.
@@ -46,6 +46,7 @@ summary: Alur prayer request & petugas doa, kritik & saran, konten broadcast (be
 - **"Notifikasi WA tidak terkirim"** → cek jenis notif aktif di Message Provider, saluran notifikasi, gateway (Server Health), dan apakah jemaat mematikan pesan WA.
 - **"Petugas doa tidak melihat tab tugas"** → ia belum cocok dengan Konfigurasi Petugas (role/ministry).
 - **"Gambar berita tidak bisa diunggah"** → simpan konten dulu.
+- **"News/Renungan terjadwal belum muncul"** → cek label di Portal masih "Terjadwal" & tanggalnya; terbit pukul 00:00 waktu cabang tujuan (paling lambat ±5 menit). Bila sudah diturunkan manual setelah terbit, terbitkan lagi dengan tombol mata.
 - **"Renungan tidak muncul di Beranda"** → di 2.5.1 hanya renungan bertanggal hari ini yang tampil; pastikan tanggal renungan = hari ini & Published.
 - **"Tombol bagikan doa tidak ada"** → hanya untuk doa yang sudah ditandai terjawab, di app 2.5.1.
 

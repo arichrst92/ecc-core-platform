@@ -49,6 +49,8 @@ interface KontenItem {
   tags: string[];
   isPublished: boolean;
   publishedAt: string | null;
+  /** Terbit otomatis saat `tanggal` tiba (2026-12). */
+  autoPublish?: boolean;
   viewCount: number;
   createdAt: string;
   sinode: { id: string; nama: string } | null;
@@ -285,10 +287,19 @@ function KontenCard({
           <h3 className="font-semibold text-neutral-900 flex-1 min-w-0 line-clamp-2">{item.judul}</h3>
           <span
             className={`shrink-0 inline-block px-2 py-0.5 text-[10px] rounded-full font-medium ${
-              item.isPublished ? 'bg-green-100 text-green-700' : 'bg-neutral-100 text-neutral-600'
+              item.isPublished
+                ? 'bg-green-100 text-green-700'
+                : item.autoPublish
+                  ? 'bg-sky-100 text-sky-700'
+                  : 'bg-neutral-100 text-neutral-600'
             }`}
+            title={item.autoPublish && item.tanggal ? `Terbit otomatis ${dateLocal(item.tanggal)} pukul 00:00` : undefined}
           >
-            {item.isPublished ? 'Published' : 'Draft'}
+            {item.isPublished
+              ? 'Published'
+              : item.autoPublish && item.tanggal
+                ? `Terjadwal · ${dateLocal(item.tanggal)}`
+                : 'Draft'}
           </span>
         </div>
         {item.ringkasan && (
@@ -382,7 +393,15 @@ function KontenFormModal({
   );
   const [ayatAlkitab, setAyatAlkitab] = useState(existing?.ayatAlkitab ?? '');
   const [tagsInput, setTagsInput] = useState(existing?.tags.join(', ') ?? '');
-  const [isPublished, setIsPublished] = useState(existing?.isPublished ?? false);
+  // Status terbit: draft, terbit sekarang, atau terbit otomatis sesuai tanggal (2026-12).
+  const [publishMode, setPublishMode] = useState<'draft' | 'now' | 'auto'>(
+    existing?.isPublished ? 'now' : existing?.autoPublish ? 'auto' : 'draft',
+  );
+  const todayYmd = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const autoNeedsDate = publishMode === 'auto' && !tanggal;
   const [heroPreview, setHeroPreview] = useState<string | null>(existing?.heroImageUrl ?? null);
 
   const sinodeQ = useQuery({
@@ -425,12 +444,16 @@ function KontenFormModal({
           .split(',')
           .map((t) => t.trim())
           .filter(Boolean),
-        isPublished,
+        isPublished: publishMode === 'now',
+        autoPublish: publishMode === 'auto',
       };
       const saved =
         isEdit && existing
           ? (await apiClient.patch<{ data: KontenItem }>(`${endpoint}/${existing.id}`, payload)).data.data
           : (await apiClient.post<{ data: KontenItem }>(endpoint, payload)).data.data;
+      if (publishMode === 'auto' && saved?.isPublished) {
+        toast('Tanggalnya sudah tiba — langsung diterbitkan.');
+      }
       if (tipe === 'news' && saved?.id && (embedCtl.dirty || (!isEdit && embedCtl.value.length))) {
         try {
           await embedCtl.save(saved.id);
@@ -680,18 +703,59 @@ function KontenFormModal({
 
             {tipe === 'news' ? <FormEmbedSection sourceType="NEWS" ctl={embedCtl} /> : null}
 
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={isPublished}
-                onChange={(e) => setIsPublished(e.target.checked)}
-                className="w-4 h-4 accent-brand-500"
-              />
-              <span>
-                Publish sekarang{' '}
-                <span className="text-xs text-neutral-500">(uncheck untuk simpan sebagai draft)</span>
-              </span>
-            </label>
+            <fieldset className="rounded-xl border border-neutral-200 p-3">
+              <legend className="px-1 text-sm font-medium text-neutral-700">Status terbit</legend>
+              <div className="flex flex-col gap-2">
+                {(
+                  [
+                    ['draft', 'Simpan sebagai draft', 'Belum tampil di Els App & website. Terbitkan sendiri nanti.'],
+                    ['now', 'Terbitkan sekarang', 'Langsung tampil di Els App & website.'],
+                    [
+                      'auto',
+                      'Terbitkan otomatis sesuai tanggal',
+                      `Tetap draft, lalu tampil sendiri pada tanggal ${tipe === 'renungan' ? 'renungan' : 'terbit'} pukul 00:00 (waktu cabang tujuan; global = WIB).`,
+                    ],
+                  ] as const
+                ).map(([v, label, hint]) => (
+                  <label key={v} className="flex items-start gap-2 text-sm cursor-pointer">
+                    <input
+                      type="radio"
+                      name="publishMode"
+                      value={v}
+                      checked={publishMode === v}
+                      onChange={() => setPublishMode(v)}
+                      className="mt-0.5 w-4 h-4 accent-brand-500"
+                    />
+                    <span>
+                      <span className="font-medium text-neutral-800">{label}</span>
+                      <span className="block text-xs text-neutral-500">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {publishMode === 'auto' && tipe === 'news' && (
+                <label className="block mt-3">
+                  <span className="text-sm font-medium text-neutral-700">Tanggal terbit</span>
+                  <input
+                    type="date"
+                    value={tanggal}
+                    min={todayYmd}
+                    onChange={(e) => setTanggal(e.target.value)}
+                    className="mt-1 w-full max-w-xs px-3 py-2 border border-neutral-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </label>
+              )}
+              {autoNeedsDate && (
+                <p className="text-xs text-red-600 mt-2">
+                  {tipe === 'renungan'
+                    ? 'Isi "Tanggal Renungan" di atas — renungan terbit otomatis pada tanggal itu.'
+                    : 'Isi tanggal terbit.'}
+                </p>
+              )}
+              {publishMode === 'auto' && tanggal && tanggal <= todayYmd && (
+                <p className="text-xs text-amber-700 mt-2">Tanggalnya hari ini / sudah lewat — akan langsung terbit saat disimpan.</p>
+              )}
+            </fieldset>
           </div>
 
           <div className="flex justify-end gap-2 px-4 sm:px-6 py-4 border-t border-neutral-100 bg-neutral-50">
@@ -704,7 +768,7 @@ function KontenFormModal({
             </button>
             <button
               onClick={() => saveMut.mutate()}
-              disabled={!judul.trim() || !konten.trim() || saveMut.isPending}
+              disabled={!judul.trim() || !konten.trim() || autoNeedsDate || saveMut.isPending}
               className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600 rounded-lg disabled:opacity-50"
             >
               {saveMut.isPending && <Loader2 className="w-4 h-4 animate-spin" />}

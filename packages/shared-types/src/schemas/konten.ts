@@ -32,6 +32,8 @@ export const createKontenSchema = z
     tags: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
     // Publish state
     isPublished: z.boolean().default(false),
+    // Terbit otomatis saat `tanggal` tiba (wajib isi tanggal). Diabaikan bila isPublished.
+    autoPublish: z.boolean().default(false),
   })
   .openapi('CreateKontenInput');
 export type CreateKontenInput = z.infer<typeof createKontenSchema>;
@@ -49,6 +51,7 @@ export const updateKontenSchema = z
     ayatAlkitab: emptyToUndefined(z.string().trim().max(255)),
     tags: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
     isPublished: z.boolean().optional(),
+    autoPublish: z.boolean().optional(),
   })
   .openapi('UpdateKontenInput');
 export type UpdateKontenInput = z.infer<typeof updateKontenSchema>;

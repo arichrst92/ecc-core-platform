@@ -1194,6 +1194,10 @@ model Konten {
   // Publishing
   isPublished Boolean   @default(false) @map("is_published")
   publishedAt DateTime? @map("published_at")
+  // Terbit otomatis (2026-12): true = masih draft & akan diterbitkan job
+  // saat `tanggal` tiba (00:00 zona cabang; global = WIB). Job menyetel
+  // isPublished=true lalu autoPublish=false (unpublish manual tidak terbit ulang).
+  autoPublish Boolean   @default(false) @map("auto_publish")
 
   // Stats
   viewCount Int @default(0) @map("view_count")
@@ -1213,6 +1217,7 @@ model Konten {
   @@index([cabangId])
   @@index([isPublished, publishedAt])
   @@index([tanggal])
+  @@index([autoPublish, tanggal])
   @@index([slug])
   @@map("konten")
 }

@@ -16,6 +16,7 @@ import { audit } from '../../lib/audit.js';
 import { saveContentHero, deleteContentHero, type ContentKind } from '../../lib/storage.js';
 import { idOrSlugWhere } from '../../lib/id-or-slug.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
+import { kontenDue, kontenTz } from '../../lib/konten-publish.js';
 
 // Upload pakai flexImageUpload() dari lib — field name fleksibel + accept
 // HEIC/HEIF dari iOS. Tidak perlu config multer lokal.
@@ -126,6 +127,17 @@ export function createKontenRouter(tipe: 'NEWS' | 'RENUNGAN'): Router {
       sinodeId = cabang?.sinodeId;
     }
 
+    // Terbit otomatis sesuai tanggal (2026-12). Tanggal sudah tiba → langsung terbit.
+    let isPublished = input.isPublished ?? false;
+    let autoPublish = !isPublished && !!input.autoPublish;
+    if (autoPublish) {
+      if (!input.tanggal) throw BadRequest('Isi tanggal terbit untuk terbit otomatis.');
+      if (kontenDue(new Date(input.tanggal), await kontenTz(input.cabangId))) {
+        isPublished = true;
+        autoPublish = false;
+      }
+    }
+
     const created = await prisma.konten.create({
       data: {
         tipe,
@@ -138,8 +150,9 @@ export function createKontenRouter(tipe: 'NEWS' | 'RENUNGAN'): Router {
         tanggal: input.tanggal ? new Date(input.tanggal) : undefined,
         ayatAlkitab: input.ayatAlkitab,
         tags: input.tags ?? [],
-        isPublished: input.isPublished ?? false,
-        publishedAt: input.isPublished ? new Date() : null,
+        isPublished,
+        publishedAt: isPublished ? new Date() : null,
+        autoPublish,
         authorId: req.user.sub,
       },
     });
@@ -202,6 +215,20 @@ export function createKontenRouter(tipe: 'NEWS' | 'RENUNGAN'): Router {
     }
     if (input.isPublished === false && before.isPublished) {
       data.publishedAt = null;
+    }
+    // Terbit otomatis (2026-12): hanya untuk draft & wajib bertanggal.
+    const willPublish = input.isPublished ?? before.isPublished;
+    const wantAuto = willPublish ? false : (input.autoPublish ?? before.autoPublish);
+    data.autoPublish = wantAuto;
+    if (wantAuto) {
+      const tgl = input.tanggal ? new Date(input.tanggal) : before.tanggal;
+      if (!tgl) throw BadRequest('Isi tanggal terbit untuk terbit otomatis.');
+      const cabangTujuan = input.cabangId === '' ? null : (input.cabangId ?? before.cabangId);
+      if (kontenDue(tgl, await kontenTz(cabangTujuan))) {
+        data.isPublished = true;
+        data.publishedAt = new Date();
+        data.autoPublish = false;
+      }
     }
 
     const updated = await prisma.konten.update({ where: { id: req.params.id }, data });

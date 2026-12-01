@@ -604,7 +604,8 @@ export const SECTIONS: Section[] = [
           'Untuk Renungan: isi tanggal publikasi + ayat Alkitab. Els App 2.5.1 hanya menampilkan renungan bertanggal hari ini di Beranda.',
           'Klik Simpan dulu (butuh ID untuk hero image).',
           'Lalu upload hero image via section "Hero Image" — auto-resize 1600px webp.',
-          'Toggle Published → konten muncul di mobile.',
+          'Pilih Status terbit: Draft, Terbitkan sekarang, atau Terbitkan otomatis sesuai tanggal (News: isi Tanggal terbit; Renungan: memakai Tanggal Renungan). Konten terjadwal berlabel "Terjadwal · tanggal" dan tampil sendiri pukul 00:00 waktu cabang tujuan (global = WIB).',
+          'Tombol mata di daftar tetap bisa menerbitkan / menurunkan kapan saja; menurunkan konten yang sudah terbit otomatis tidak membuatnya terbit lagi.',
         ],
       },
       {

@@ -33,6 +33,9 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 /** Kategori tamu (Visitor / New Comer) — dihitung per orang unik. Tanpa kategori = Visitor. */
 export type GuestKategori = 'VISITOR' | 'NEW_COMER';
 export const guestKategori = (v: string | null | undefined): GuestKategori => (v === 'NEW_COMER' ? 'NEW_COMER' : 'VISITOR');
+/** Label relasi tamu di tiket, mis. "Tamu · Visitor" (kategori kosong = Visitor). */
+export const tamuRelasiLabel = (v: string | null | undefined): string =>
+  `Tamu · ${guestKategori(v) === 'NEW_COMER' ? 'New Comer' : 'Visitor'}`;
 export const countKategori = (guests: { kategori: GuestKategori }[]): Record<GuestKategori, number> => ({
   VISITOR: guests.filter((g) => g.kategori === 'VISITOR').length,
   NEW_COMER: guests.filter((g) => g.kategori === 'NEW_COMER').length,

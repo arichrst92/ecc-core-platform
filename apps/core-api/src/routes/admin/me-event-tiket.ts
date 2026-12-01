@@ -21,6 +21,7 @@ import { eventCancelClosesAt, eventEndsAt } from '../../lib/event-time.js';
 import { revokeEventRole } from '../../lib/event-role.js';
 import { audit } from '../../lib/audit.js';
 import { paymentStatusOf } from '../../lib/event-payment.js';
+import { guestKategori, tamuRelasiLabel } from '../../lib/attendance-report.js';
 
 export const meEventTiketRouter = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -79,7 +80,7 @@ meEventTiketRouter.get('/', async (req, res) => {
       registeredAt: true,
       attendedAt: true,
       checkinMethod: true,
-      jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, isActive: true } },
+      jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, isActive: true, tamuKategori: true } },
       nominalBayar: true,
       donations: { select: { status: true, nominalBayar: true, tambahan: true } },
       event: {
@@ -148,7 +149,9 @@ meEventTiketRouter.get('/', async (req, res) => {
       // CONFIRMED = sudah diverifikasi; PENDING = nominal masih menunggu verifikasi (2026-11).
       const totalBayarStatus = sumOf('BAYAR') ? 'CONFIRMED' : sumOf('MENUNGGU_VERIFIKASI') ? 'PENDING' : null;
       const canCancel = ev.isActive && canCancelTicket(r.status, payment, eventCancelClosesAt(ev, tz), now);
-      const relasi = r.jemaat.id === u.jemaatId ? null : (fam.get(r.jemaat.id) ?? (r.jemaat.isTamu ? 'Tamu' : null));
+      // Tamu: label memuat kategori (Visitor / New Comer) — teks dari server, jadi
+      // tampil di detail tiket & tiket penuh semua versi app tanpa update (2026-12).
+      const relasi = r.jemaat.id === u.jemaatId ? null : (fam.get(r.jemaat.id) ?? (r.jemaat.isTamu ? tamuRelasiLabel(r.jemaat.tamuKategori) : null));
       return {
         id: r.id,
         status: r.status,
@@ -161,7 +164,7 @@ meEventTiketRouter.get('/', async (req, res) => {
         canCancel,
         isSelf: r.jemaat.id === u.jemaatId,
         relasi,
-        jemaat: { id: r.jemaat.id, namaLengkap: r.jemaat.namaLengkap, kode: r.jemaat.kode, fotoUrl: r.jemaat.fotoUrl, isTamu: r.jemaat.isTamu },
+        jemaat: { id: r.jemaat.id, namaLengkap: r.jemaat.namaLengkap, kode: r.jemaat.kode, fotoUrl: r.jemaat.fotoUrl, isTamu: r.jemaat.isTamu, tamuKategori: r.jemaat.isTamu ? guestKategori(r.jemaat.tamuKategori) : null },
         event: {
           id: ev.id,
           judul: ev.judul,

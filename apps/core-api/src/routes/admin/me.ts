@@ -111,6 +111,7 @@ import { meBible365Router } from './me-bible365.js';
 import { meCatatanRouter } from './me-catatan.js';
 import { meWorshipRouter } from './me-worship.js';
 import { parseTugas, refreshTugasNames, type TugasEntry } from '../../lib/pelayanan-tugas.js';
+import { guestKategori } from '../../lib/attendance-report.js';
 
 export const meRouter = Router();
 
@@ -2083,7 +2084,7 @@ meRouter.get('/reservasi', async (req, res) => {
     take: 100,
     include: {
       jemaat: {
-        select: { id: true, namaLengkap: true, kode: true, fotoUrl: true },
+        select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, tamuKategori: true },
       },
       ibadah: {
         select: {
@@ -2131,6 +2132,8 @@ meRouter.get('/reservasi', async (req, res) => {
       const directionsUrl = mapsUrl ?? (latitude == null ? cabangMapsUrl : null) ?? null;
       return {
         ...r,
+        // Kategori tamu (Visitor / New Comer) untuk label tiket — app 2.5.1.
+        jemaat: { ...r.jemaat, tamuKategori: r.jemaat.isTamu ? guestKategori(r.jemaat.tamuKategori) : null },
         // Sudah berganti hari & belum dijemput → tiket di Riwayat tanpa kode jemput.
         ...(hidePickupCode(r, tz, now) ? { pickupCode: null } : {}),
         // point: titik venue (ibadah, atau cabang) — untuk tombol Petunjuk arah di tiket.

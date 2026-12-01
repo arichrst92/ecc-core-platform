@@ -2084,7 +2084,7 @@ meRouter.get('/reservasi', async (req, res) => {
     take: 100,
     include: {
       jemaat: {
-        select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, tamuKategori: true },
+        select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, tamuKategori: true, noHp: true, noHpKontak: true },
       },
       ibadah: {
         select: {
@@ -2133,7 +2133,12 @@ meRouter.get('/reservasi', async (req, res) => {
       return {
         ...r,
         // Kategori tamu (Visitor / New Comer) untuk label tiket — app 2.5.1.
-        jemaat: { ...r.jemaat, tamuKategori: r.jemaat.isTamu ? guestKategori(r.jemaat.tamuKategori) : null },
+        // no HP hanya untuk tiket keluarga / tamu ("Share tiket", 2.5.1) — bukan milik sendiri.
+        jemaat: (({ noHp, noHpKontak, ...j }) => ({
+          ...j,
+          tamuKategori: r.jemaat.isTamu ? guestKategori(r.jemaat.tamuKategori) : null,
+          noHp: r.jemaatId === jemaatId ? null : (noHp ?? noHpKontak ?? null),
+        }))(r.jemaat),
         // Sudah berganti hari & belum dijemput → tiket di Riwayat tanpa kode jemput.
         ...(hidePickupCode(r, tz, now) ? { pickupCode: null } : {}),
         // point: titik venue (ibadah, atau cabang) — untuk tombol Petunjuk arah di tiket.

@@ -80,7 +80,7 @@ meEventTiketRouter.get('/', async (req, res) => {
       registeredAt: true,
       attendedAt: true,
       checkinMethod: true,
-      jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, isActive: true, tamuKategori: true } },
+      jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, isActive: true, tamuKategori: true, noHp: true, noHpKontak: true } },
       nominalBayar: true,
       donations: { select: { status: true, nominalBayar: true, tambahan: true } },
       event: {
@@ -164,7 +164,16 @@ meEventTiketRouter.get('/', async (req, res) => {
         canCancel,
         isSelf: r.jemaat.id === u.jemaatId,
         relasi,
-        jemaat: { id: r.jemaat.id, namaLengkap: r.jemaat.namaLengkap, kode: r.jemaat.kode, fotoUrl: r.jemaat.fotoUrl, isTamu: r.jemaat.isTamu, tamuKategori: r.jemaat.isTamu ? guestKategori(r.jemaat.tamuKategori) : null },
+        jemaat: {
+          id: r.jemaat.id,
+          namaLengkap: r.jemaat.namaLengkap,
+          kode: r.jemaat.kode,
+          fotoUrl: r.jemaat.fotoUrl,
+          isTamu: r.jemaat.isTamu,
+          tamuKategori: r.jemaat.isTamu ? guestKategori(r.jemaat.tamuKategori) : null,
+          // "Share tiket" (2.5.1): no HP pemegang tiket keluarga / tamu untuk kirim langsung ke WhatsApp-nya.
+          noHp: r.jemaat.id === u.jemaatId ? null : (r.jemaat.noHp ?? r.jemaat.noHpKontak ?? null),
+        },
         event: {
           id: ev.id,
           judul: ev.judul,

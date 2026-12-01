@@ -38,6 +38,7 @@ import { MAPS_URL_ERROR, mapsUrlToFields, radiusPointError } from '../../lib/geo
 import { z } from 'zod';
 import { audit } from '../../lib/audit.js';
 import { isMobileClient } from '../../lib/client-kind.js';
+import { ageYears } from '../../lib/reservasi-window.js';
 import { sendEventExport } from '../../lib/event-export.js';
 import { eventCancelClosesAt, eventGivingWindow, eventOnlineRegClosesAt, eventRegistrationClosesAt, givingWindowError, onlineRegClosedMessage } from '../../lib/event-time.js';
 import {
@@ -1084,6 +1085,15 @@ eventRouter.get('/:id/export', W('read'), async (req, res) => {
   await sendEventExport(req, res, req.params.id!, format);
 });
 
+// Zona (homecell area) + pastor zona — untuk kolom Zone Pastor di tab Peserta.
+const zonaPastorSelect = {
+  nama: true,
+  pastors: {
+    orderBy: { createdAt: 'asc' as const },
+    select: { jemaat: { select: { namaLengkap: true, isActive: true } } },
+  },
+} as const;
+
 eventRouter.get('/:id/peserta', W('read'), async (req, res) => {
   const event = await prisma.event.findUnique({ where: { id: req.params.id } });
   if (!event) throw NotFound('Event tidak ditemukan');
@@ -1108,11 +1118,26 @@ eventRouter.get('/:id/peserta', W('read'), async (req, res) => {
           // Portal: penanda & filter New Comer / Visitor (NULL = Visitor, sama dengan laporan).
           tamuKategori: true,
           cabang: { select: { id: true, nama: true, timezone: true } },
+          // Usia (dihitung server) — tanggal lahir tidak dikirim mentah.
+          tanggalLahir: true,
+          // Zone pastor (2026-12): pastor zona dari homecell aktif peserta, atau zona
+          // yang ia pimpin sebagai Home Leader / Zone Leader.
+          homecellMembership: {
+            where: { isActive: true },
+            select: { homecell: { select: { area: { select: zonaPastorSelect } } } },
+          },
+          homecellPic: { where: { isActive: true }, select: { area: { select: zonaPastorSelect } } },
+          areaPic: { where: { isActive: true }, select: zonaPastorSelect },
         },
       },
       approver: { select: { id: true, namaLengkap: true } },
     },
   });
+  const ageTz = tzOr(
+    event.cabangId
+      ? (await prisma.cabangGereja.findUnique({ where: { id: event.cabangId }, select: { timezone: true } }))?.timezone
+      : null,
+  );
   // Nama pengundang tamu ("dibawa oleh").
   const inviterIds = [...new Set(data.map((p) => p.invitedByJemaatId).filter((x): x is string => !!x))];
   const inviters = inviterIds.length
@@ -1121,10 +1146,29 @@ eventRouter.get('/:id/peserta', W('read'), async (req, res) => {
   const inviterName = new Map(inviters.map((j) => [j.id, j.namaLengkap]));
   res.json({
     success: true,
-    data: data.map((p) => ({
-      ...p,
-      invitedBy: p.invitedByJemaatId ? { id: p.invitedByJemaatId, namaLengkap: inviterName.get(p.invitedByJemaatId) ?? '—' } : null,
-    })),
+    data: data.map((p) => {
+      const { tanggalLahir, homecellMembership, homecellPic, areaPic, ...jemaat } = p.jemaat;
+      const zonas = [
+        ...homecellMembership.map((m) => m.homecell.area),
+        ...homecellPic.map((h) => h.area),
+        ...areaPic,
+      ];
+      const zonaNames = [...new Set(zonas.map((z) => z.nama))];
+      const pastorNames = [
+        ...new Set(zonas.flatMap((z) => z.pastors.filter((x) => x.jemaat.isActive).map((x) => x.jemaat.namaLengkap))),
+      ];
+      return {
+        ...p,
+        jemaat: {
+          ...jemaat,
+          usia: ageYears(tanggalLahir, new Date(), ageTz),
+          // zona = [] → belum masuk homecell/zona; pastors = [] → "Belum ada pastor".
+          zona: zonaNames,
+          zonePastors: pastorNames,
+        },
+        invitedBy: p.invitedByJemaatId ? { id: p.invitedByJemaatId, namaLengkap: inviterName.get(p.invitedByJemaatId) ?? '—' } : null,
+      };
+    }),
   });
 });
 

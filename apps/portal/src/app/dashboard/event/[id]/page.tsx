@@ -115,6 +115,11 @@ interface Peserta {
     /** NEW_COMER | VISITOR | null (null = Visitor, sama dengan laporan event). */
     tamuKategori?: string | null;
     cabang: { id: string; nama: string } | null;
+    /** Usia (tahun) dari tanggal lahir; null = tanggal lahir belum diisi. */
+    usia?: number | null;
+    /** Zona (homecell area) peserta & pastor zonanya (2026-12). */
+    zona?: string[];
+    zonePastors?: string[];
   };
   approver: { id: string; namaLengkap: string } | null;
   /** Tamu: pengundang (DIUNDANG) atau null untuk walk-in. */
@@ -1122,6 +1127,11 @@ function PesertaRow({
         </div>
         <div className="text-xs text-neutral-500 mt-0.5 flex items-center gap-2 flex-wrap">
           {p.jemaat.cabang && <span>{p.jemaat.cabang.nama}</span>}
+          {p.jemaat.usia != null ? (
+            <span>· {p.jemaat.usia} th</span>
+          ) : p.jemaat.usia === null ? (
+            <span className="text-neutral-400" title="Tanggal lahir belum diisi">· usia -</span>
+          ) : null}
           {p.jemaat.noHp && <span>· {p.jemaat.noHp}</span>}
           {p.status === 'HADIR' && p.attendedAt ? (
             <span className="font-semibold text-green-700">
@@ -1140,6 +1150,30 @@ function PesertaRow({
             <span>· {formatNominal(p.nominalBayar)}</span>
           )}
         </div>
+        {p.jemaat.zonePastors !== undefined ? (
+          <div className="text-xs mt-0.5 flex items-center gap-1.5 flex-wrap">
+            <span className="text-neutral-500">Zone pastor:</span>
+            {p.jemaat.zonePastors.length > 0 ? (
+              <span className="text-neutral-800 font-medium">
+                {p.jemaat.zonePastors.join(', ')}
+                {p.jemaat.zona && p.jemaat.zona.length > 0 ? (
+                  <span className="font-normal text-neutral-500"> ({p.jemaat.zona.join(', ')})</span>
+                ) : null}
+              </span>
+            ) : (
+              <span
+                className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-red-50 text-red-700 border border-red-200"
+                title={
+                  p.jemaat.zona && p.jemaat.zona.length > 0
+                    ? `Zona ${p.jemaat.zona.join(', ')} belum punya pastor`
+                    : 'Belum masuk homecell / zona mana pun'
+                }
+              >
+                Belum ada pastor{p.jemaat.zona && p.jemaat.zona.length > 0 ? ` · ${p.jemaat.zona.join(', ')}` : ''}
+              </span>
+            )}
+          </div>
+        ) : null}
         {p.catatan && (
           <div className="text-xs text-neutral-600 italic mt-1 break-words">{p.catatan}</div>
         )}

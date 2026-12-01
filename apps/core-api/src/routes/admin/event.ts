@@ -620,11 +620,21 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
       // sesuai registrasiTutupMenit); setelah itu registrasi walk-in di lokasi.
       // Event sukarela: tombol "Beri" aktif selama periode event → batas = event
       // selesai (app semua versi mematikan tombol bila lewat nilai ini).
-      registrationClosesAt: eventOnlineRegClosesAt(item, tzOr(item.cabang?.timezone)).toISOString(),
       // Periode memberi event sukarela (2.5.1: tombol "Beri" nonaktif di luar periode ini).
       ...(() => {
-        const w = eventGivingWindow(item, tzOr(item.cabang?.timezone));
-        return w ? { givingOpensAt: w.opensAt.toISOString(), givingClosesAt: w.closesAt.toISOString() } : {};
+        const tz = tzOr(item.cabang?.timezone);
+        const w = eventGivingWindow(item, tz);
+        // App (semua versi, termasuk build 2.5.1 sebelum givingOpensAt dibaca) hanya
+        // mematikan tombol "Beri" bila now ≥ registrationClosesAt. Sebelum event
+        // mulai → kirim waktu yang sudah lewat supaya tombol mati (label app lama:
+        // "Pendaftaran online ditutup" — disetujui pemilik 2026-12 sbg perbaikan
+        // darurat). Setelah mulai → jam selesai (tombol aktif selama event).
+        // Portal tetap menerima nilai sebenarnya.
+        const notOpenYet = !!w && isMobileClient(req) && Date.now() < w.opensAt.getTime();
+        return {
+          registrationClosesAt: notOpenYet ? item.createdAt.toISOString() : eventOnlineRegClosesAt(item, tz).toISOString(),
+          ...(w ? { givingOpensAt: w.opensAt.toISOString(), givingClosesAt: w.closesAt.toISOString() } : {}),
+        };
       })(),
       myParticipation,
       familyParticipationsCount,

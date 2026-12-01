@@ -5,7 +5,7 @@
  * Setelah itu pendaftaran lewat walk-in di lokasi (petugas).
  */
 import { type CheckinCfg, cfgRegCloseMin, regCloseRuleText, registrationClosesAt } from './self-checkin.js';
-import { calendarDateOf, wallToInstant } from './tz.js';
+import { calendarDateOf, instantInTzLabel, wallToInstant } from './tz.js';
 
 export function eventStartsAt(ev: { tanggalMulai: Date; jamMulai: string | null }, tz: string): Date {
   const m = /^(\d{1,2}):(\d{2})/.exec(ev.jamMulai ?? '');
@@ -69,6 +69,30 @@ export function eventOnlineRegClosesAt(ev: OnlineRegEvent, tz: string): Date {
 
 export const GIVING_CLOSED_MESSAGE =
   'Pemberian online untuk event ini sudah ditutup karena event sudah selesai.';
+
+/**
+ * Periode memberi event sukarela (NOMINAL_BEBAS): HANYA selama event berlangsung
+ * — dibuka saat event mulai, ditutup saat event selesai (2026-12). null untuk
+ * event lain. Berlaku untuk daftar+memberi pertama maupun "Beri lagi".
+ */
+export function eventGivingWindow(ev: OnlineRegEvent, tz: string): { opensAt: Date; closesAt: Date } | null {
+  if (ev.tipeBayar !== 'NOMINAL_BEBAS') return null;
+  return { opensAt: eventStartsAt(ev, tz), closesAt: eventOnlineRegClosesAt(ev, tz) };
+}
+
+/** Pesan penolakan bila sekarang di luar periode memberi; null = boleh / bukan event sukarela. */
+export function givingWindowError(ev: OnlineRegEvent, tz: string, now: Date = new Date()): { code: string; message: string } | null {
+  const w = eventGivingWindow(ev, tz);
+  if (!w) return null;
+  if (now < w.opensAt) {
+    return {
+      code: 'GIVING_NOT_OPEN',
+      message: `Pemberian untuk event ini baru dibuka saat event dimulai (${instantInTzLabel(w.opensAt, tz)}).`,
+    };
+  }
+  if (now >= w.closesAt) return { code: 'REGISTRATION_CLOSED', message: GIVING_CLOSED_MESSAGE };
+  return null;
+}
 
 /** Pesan penolakan sesuai jenis event (pasangan eventOnlineRegClosesAt). */
 export function onlineRegClosedMessage(ev: { tipeBayar?: string | null } & CheckinCfg): string {

@@ -39,7 +39,7 @@ import { z } from 'zod';
 import { audit } from '../../lib/audit.js';
 import { isMobileClient } from '../../lib/client-kind.js';
 import { sendEventExport } from '../../lib/event-export.js';
-import { eventCancelClosesAt, eventOnlineRegClosesAt, eventRegistrationClosesAt, onlineRegClosedMessage } from '../../lib/event-time.js';
+import { eventCancelClosesAt, eventGivingWindow, eventOnlineRegClosesAt, eventRegistrationClosesAt, givingWindowError, onlineRegClosedMessage } from '../../lib/event-time.js';
 import {
   saveContentHero,
   deleteContentHero,
@@ -621,6 +621,11 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
       // Event sukarela: tombol "Beri" aktif selama periode event → batas = event
       // selesai (app semua versi mematikan tombol bila lewat nilai ini).
       registrationClosesAt: eventOnlineRegClosesAt(item, tzOr(item.cabang?.timezone)).toISOString(),
+      // Periode memberi event sukarela (2.5.1: tombol "Beri" nonaktif di luar periode ini).
+      ...(() => {
+        const w = eventGivingWindow(item, tzOr(item.cabang?.timezone));
+        return w ? { givingOpensAt: w.opensAt.toISOString(), givingClosesAt: w.closesAt.toISOString() } : {};
+      })(),
       myParticipation,
       familyParticipationsCount,
       // Syarat role (kosong = terbuka untuk semua) + kelayakan user login.
@@ -1188,6 +1193,9 @@ eventRouter.post('/:id/peserta', lockEventParam, async (req, res) => {
     const cab = event.cabangId
       ? await prisma.cabangGereja.findUnique({ where: { id: event.cabangId }, select: { timezone: true } })
       : null;
+    // Sukarela: daftar & memberi hanya selama event berlangsung (mulai → selesai).
+    const gw = givingWindowError(event, tzOr(cab?.timezone));
+    if (gw) throw new ApiError(400, gw.code, gw.message);
     if (new Date() >= eventOnlineRegClosesAt(event, tzOr(cab?.timezone))) {
       throw new ApiError(400, 'REGISTRATION_CLOSED', onlineRegClosedMessage(event));
     }
@@ -1435,6 +1443,9 @@ eventRouter.post('/:id/peserta/batch', lockEventParam, async (req, res) => {
     const cab = event.cabangId
       ? await prisma.cabangGereja.findUnique({ where: { id: event.cabangId }, select: { timezone: true } })
       : null;
+    // Sukarela: daftar & memberi hanya selama event berlangsung (mulai → selesai).
+    const gw = givingWindowError(event, tzOr(cab?.timezone));
+    if (gw) throw new ApiError(400, gw.code, gw.message);
     if (new Date() >= eventOnlineRegClosesAt(event, tzOr(cab?.timezone))) {
       throw new ApiError(400, 'REGISTRATION_CLOSED', onlineRegClosedMessage(event));
     }
@@ -2442,6 +2453,14 @@ eventRouter.post('/:id/donations', async (req, res) => {
     const min = event.nominal ? Number(event.nominal) : 0;
     if (Number(input.nominalBayar) < min) {
       throw BadRequest(`Nominal minimum untuk event ini adalah ${min}.`);
+    }
+    // Memberi hanya selama event berlangsung (mulai → selesai).
+    if (!(await isEventManager(req))) {
+      const cab = event.cabangId
+        ? await prisma.cabangGereja.findUnique({ where: { id: event.cabangId }, select: { timezone: true } })
+        : null;
+      const gw = givingWindowError(event, tzOr(cab?.timezone));
+      if (gw) throw new ApiError(400, gw.code, gw.message);
     }
   }
 

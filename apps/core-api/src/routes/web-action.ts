@@ -27,6 +27,9 @@ import { audit } from '../lib/audit.js';
 import { getFamilyJemaatIds } from '../lib/family-relation.js';
 import { flexImageUpload } from '../lib/image-upload.js';
 import { saveEventDonationBukti } from '../lib/storage.js';
+import { givingWindowError } from '../lib/event-time.js';
+import { CHECKIN_CFG_SELECT } from '../lib/self-checkin.js';
+import { tzOr } from '../lib/tz.js';
 import {
   SESSION_TTL_MS,
   TOKEN_TTL_MS,
@@ -297,12 +300,25 @@ webActionRouter.post('/event/:eventId/donations', requireWebSession, flexImageUp
   const w = req.webAction!;
   const event = await prisma.event.findUnique({
     where: { id: w.eventId },
-    select: { id: true, judul: true, tipeBayar: true },
+    select: {
+      id: true,
+      judul: true,
+      tipeBayar: true,
+      tanggalMulai: true,
+      tanggalSelesai: true,
+      jamMulai: true,
+      jamSelesai: true,
+      ...CHECKIN_CFG_SELECT,
+      cabang: { select: { timezone: true } },
+    },
   });
   if (!event) throw NotFound('Event tidak ditemukan');
   if (event.tipeBayar !== 'NOMINAL_BEBAS') {
     throw BadRequest('Donasi tambahan hanya untuk event dengan persembahan sukarela.');
   }
+  // Memberi hanya selama event berlangsung (mulai → selesai).
+  const gw = givingWindowError(event, tzOr(event.cabang?.timezone));
+  if (gw) throw new ApiError(400, gw.code, gw.message);
   if (!req.file) throw BadRequest('Upload bukti transfer donasi.');
   const input = donasiSchema.parse(req.body ?? {});
 

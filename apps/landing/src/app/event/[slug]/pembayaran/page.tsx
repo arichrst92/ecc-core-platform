@@ -47,6 +47,20 @@ interface EventDetail {
   bankNomor: string | null;
   bankAtasNama: string | null;
   cabang: { id: string; nama: string; timezone?: string | null } | null;
+  /** Event sukarela: periode memberi (selama event berlangsung). Server lama: absen. */
+  givingOpensAt?: string | null;
+  givingClosesAt?: string | null;
+}
+
+function formatInstant(iso: string, tz: string | null | undefined, lang: 'id' | 'en'): string {
+  try {
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'id-ID', {
+      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      timeZone: tz || 'Asia/Jakarta',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
 }
 
 function formatIdrDate(iso: string, lang: 'id' | 'en' = 'id'): string {
@@ -97,6 +111,10 @@ export default async function EventPembayaranPage(
   const isFree = event.tipeBayar === 'GRATIS';
   const isFixed = event.tipeBayar === 'NOMINAL_TETAP';
   const isBebas = event.tipeBayar === 'NOMINAL_BEBAS';
+  // Sukarela: daftar & memberi hanya selama event berlangsung (server ikut menolak di luar periode).
+  const nowMs = Date.now();
+  const givingNotOpen = isBebas && !!event.givingOpensAt && nowMs < new Date(event.givingOpensAt).getTime();
+  const givingClosed = isBebas && !!event.givingClosesAt && nowMs >= new Date(event.givingClosesAt).getTime();
   // Info pembayaran: rekening dan/atau QRIS (salah satu cukup).
   const hasBank = !!event.bankNomor;
   const hasQris = !!event.qrisImageUrl;
@@ -286,7 +304,23 @@ export default async function EventPembayaranPage(
         </article>
 
         {/* Mode ber-session: daftar + upload bukti langsung di web (alur tidak berubah) */}
-        {waSession && (
+        {(givingNotOpen || givingClosed) && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-sm text-amber-900 flex items-start gap-2.5">
+            <Info className="w-4 h-4 mt-0.5 shrink-0" />
+            <p>
+              {givingNotOpen
+                ? L(
+                    `Pemberian untuk event ini dibuka saat event dimulai (${formatInstant(event.givingOpensAt!, event.cabang?.timezone, lang)}).`,
+                    `Giving for this event opens when the event starts (${formatInstant(event.givingOpensAt!, event.cabang?.timezone, 'en')}).`,
+                  )
+                : L(
+                    'Pemberian online untuk event ini sudah ditutup karena event sudah selesai.',
+                    'Online giving for this event has closed because the event has ended.',
+                  )}
+            </p>
+          </div>
+        )}
+        {waSession && !givingNotOpen && !givingClosed && (
           <WebActionPanel
             eventId={event.id}
             tipeBayar={event.tipeBayar}

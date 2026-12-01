@@ -32,7 +32,8 @@ import { publicBrowseLimiter } from '../middleware/rate-limit.js';
 import { publicCatalog, publicVideoWhere, videoView } from '../lib/video-channel.js';
 import { parseLinks } from '../lib/announcement.js';
 import { generateOccurrences } from '../lib/ibadah-occurrences.js';
-import { selfCheckinOpensAt } from '../lib/self-checkin.js';
+import { CHECKIN_CFG_SELECT, selfCheckinOpensAt } from '../lib/self-checkin.js';
+import { eventGivingWindow } from '../lib/event-time.js';
 import { tzOr } from '../lib/tz.js';
 import { attendanceInfo, hadirCountByEvent } from '../lib/event-attendance.js';
 
@@ -942,11 +943,14 @@ publicUnauthRouter.get('/event/:id', publicBrowseLimiter, async (req, res) => {
       viewCount: true,
       quotaPeserta: true,
       butuhKehadiran: true,
+      ...CHECKIN_CFG_SELECT,
       _count: { select: { partisipasi: { where: { status: { not: 'BATAL' } } } } },
       cabang: { select: { id: true, nama: true, timezone: true } },
     },
   });
   if (!row) throw NotFound('Event tidak ditemukan atau belum di-publish.');
+  // Periode memberi event sukarela (hanya selama event berlangsung).
+  const giving = eventGivingWindow(row, tzOr(row.cabang?.timezone));
 
   // Fire-and-forget view counter increment. Tidak block response.
   prisma.event
@@ -958,6 +962,7 @@ publicUnauthRouter.get('/event/:id', publicBrowseLimiter, async (req, res) => {
     data: {
       ...(({ _count, ...rest }) => rest)(row),
       pesertaCount: row._count.partisipasi,
+      ...(giving ? { givingOpensAt: giving.opensAt.toISOString(), givingClosesAt: giving.closesAt.toISOString() } : {}),
       ...attendanceInfo(row, tzOr(row.cabang?.timezone), (await hadirCountByEvent([row.id])).get(row.id) ?? 0),
       viewCount: row.viewCount + 1,
     },

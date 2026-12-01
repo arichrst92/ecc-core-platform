@@ -151,7 +151,15 @@ meEventTiketRouter.get('/', async (req, res) => {
       const canCancel = ev.isActive && canCancelTicket(r.status, payment, eventCancelClosesAt(ev, tz), now);
       // Tamu: label memuat kategori (Visitor / New Comer) — teks dari server, jadi
       // tampil di detail tiket & tiket penuh semua versi app tanpa update (2026-12).
-      const relasi = r.jemaat.id === u.jemaatId ? null : (fam.get(r.jemaat.id) ?? (r.jemaat.isTamu ? tamuRelasiLabel(r.jemaat.tamuKategori) : null));
+      // Tamu yang ada di peta keluarga (relasi "Tamu") juga diberi kategori — dulu peta
+      // keluarga didahulukan sehingga label tetap "Tamu" saja.
+      const famRel = fam.get(r.jemaat.id) ?? null;
+      const relasi =
+        r.jemaat.id === u.jemaatId
+          ? null
+          : r.jemaat.isTamu || famRel === 'Tamu'
+            ? tamuRelasiLabel(r.jemaat.tamuKategori)
+            : famRel;
       return {
         id: r.id,
         status: r.status,

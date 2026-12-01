@@ -232,6 +232,8 @@ const followupSelect = {
 
 meTamuRouter.get('/followup', async (req, res) => {
   const u = me(req);
+  // Pengaman: tanpa jemaatId, filter Prisma `undefined` = tanpa filter → jangan kirim apa pun.
+  if (!u.jemaatId) return res.json({ success: true, data: [], meta: { statusOptions: [] } });
   const rows = await prisma.jemaat.findMany({
     where: { tamuFollowupById: u.jemaatId },
     orderBy: [{ tamuFollowupAt: { sort: 'desc', nulls: 'last' } }, { namaLengkap: 'asc' }],

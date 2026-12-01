@@ -561,6 +561,7 @@ export const SECTIONS: Section[] = [
           'Tambah peserta di Portal pada hari pelaksanaan (event yang mencatat kehadiran) → peserta langsung tercatat HADIR (metode Manual); event berbayar: pilih pembayaran yang diterima. Kehadiran → Tambah Kehadiran untuk ibadah hari ini juga langsung HADIR; tanggal mendatang tetap reservasi. Tambah tamu: bawaan "Hadir sekarang".',
           'Hanya event aktif & sudah dipublikasikan yang bisa didaftari jemaat. Jemaat hanya bisa mendaftarkan diri, keluarga, dan tamunya.',
           'Berbayar wajib lunas sebelum check-in. Sukarela wajib lunas hanya bila ada nominal minimum; tanpa minimum, peserta boleh hadir walau belum memberi.',
+          'Event sukarela: jemaat bisa daftar & memberi online selama periode event (sampai event selesai) — tombol "Beri" di Els App tetap aktif saat acara berlangsung.',
           'Tidak hadir: tiket yang belum dibayar dibatalkan otomatis 30 menit setelah event selesai. Peserta yang sudah membayar / menunggu verifikasi TIDAK dibatalkan.',
           'Syarat ikut event & info pembayaran (rekening, QRIS) tampil di detail event app.',
           'Deskripsi event mendukung markdown (tebal, poin, judul, tautan) — tampil rapi di app.',

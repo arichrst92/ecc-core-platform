@@ -39,7 +39,7 @@ import { z } from 'zod';
 import { audit } from '../../lib/audit.js';
 import { isMobileClient } from '../../lib/client-kind.js';
 import { sendEventExport } from '../../lib/event-export.js';
-import { eventCancelClosesAt, eventRegistrationClosesAt, registrationClosedMessage } from '../../lib/event-time.js';
+import { eventCancelClosesAt, eventOnlineRegClosesAt, eventRegistrationClosesAt, onlineRegClosedMessage } from '../../lib/event-time.js';
 import {
   saveContentHero,
   deleteContentHero,
@@ -618,7 +618,9 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
       petugas,
       // Batas pendaftaran online (countdown di app) = saat event dimulai (atau
       // sesuai registrasiTutupMenit); setelah itu registrasi walk-in di lokasi.
-      registrationClosesAt: eventRegistrationClosesAt(item, tzOr(item.cabang?.timezone)).toISOString(),
+      // Event sukarela: tombol "Beri" aktif selama periode event → batas = event
+      // selesai (app semua versi mematikan tombol bila lewat nilai ini).
+      registrationClosesAt: eventOnlineRegClosesAt(item, tzOr(item.cabang?.timezone)).toISOString(),
       myParticipation,
       familyParticipationsCount,
       // Syarat role (kosong = terbuka untuk semua) + kelayakan user login.
@@ -1186,8 +1188,8 @@ eventRouter.post('/:id/peserta', lockEventParam, async (req, res) => {
     const cab = event.cabangId
       ? await prisma.cabangGereja.findUnique({ where: { id: event.cabangId }, select: { timezone: true } })
       : null;
-    if (new Date() >= eventRegistrationClosesAt(event, tzOr(cab?.timezone))) {
-      throw new ApiError(400, 'REGISTRATION_CLOSED', registrationClosedMessage(event));
+    if (new Date() >= eventOnlineRegClosesAt(event, tzOr(cab?.timezone))) {
+      throw new ApiError(400, 'REGISTRATION_CLOSED', onlineRegClosedMessage(event));
     }
   }
 
@@ -1433,8 +1435,8 @@ eventRouter.post('/:id/peserta/batch', lockEventParam, async (req, res) => {
     const cab = event.cabangId
       ? await prisma.cabangGereja.findUnique({ where: { id: event.cabangId }, select: { timezone: true } })
       : null;
-    if (new Date() >= eventRegistrationClosesAt(event, tzOr(cab?.timezone))) {
-      throw new ApiError(400, 'REGISTRATION_CLOSED', registrationClosedMessage(event));
+    if (new Date() >= eventOnlineRegClosesAt(event, tzOr(cab?.timezone))) {
+      throw new ApiError(400, 'REGISTRATION_CLOSED', onlineRegClosedMessage(event));
     }
   }
 

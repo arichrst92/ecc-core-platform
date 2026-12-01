@@ -38,6 +38,7 @@ summary: Membuat event, tipe bayar, aturan pendaftaran (bawaan tutup saat mulai,
 - Angka peserta di kartu/detail event: **app 2.5.0 ke bawah** "N/kuota" = jumlah **terdaftar** (tidak termasuk batal; no-show tetap dihitung). **Web & app 2.5.1**: sebelum check-in dibuka (bawaan 15 menit sebelum mulai, atau sesuai pengaturan event) jumlah **terdaftar**, sesudahnya jumlah **hadir** (event yang mencatat kehadiran) — app 2.5.1 menulis ringkas **"N/kuota"** sejajar progress bar, ikon orang = terdaftar, ikon orang-centang = hadir. Status "Kuota penuh" tetap mengikuti jumlah terdaftar. Website eccchurch.global (daftar & panel event) memakai aturan yang sama: "N/kuota terdaftar" lalu "N/kuota hadir".
 - App 2.5.1: tulisan kuota di **atas** bar (tidak terpotong).
 - Tombol **sukarela/daftar dinonaktifkan** di app bila pendaftaran sudah ditutup atau kuota penuh (untuk yang belum terdaftar).
+- **Event sukarela: tombol "Beri" tetap aktif selama periode event** (daftar & memberi online dibuka sampai event **selesai**, bukan saat mulai). Setelah event selesai muncul pesan "Pemberian online untuk event ini sudah ditutup karena event sudah selesai."
 - "Event ini belum dibuka untuk pendaftaran." → event belum publish/aktif.
 
 ## Grup sesi (mis. 3 ibadah Natal di hari yang sama)

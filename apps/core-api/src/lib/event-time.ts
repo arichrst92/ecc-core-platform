@@ -43,6 +43,38 @@ export function eventCancelClosesAt(ev: { tanggalMulai: Date; jamMulai: string |
   return reg > start ? reg : start;
 }
 
+type OnlineRegEvent = {
+  tanggalMulai: Date;
+  tanggalSelesai: Date | null;
+  jamMulai: string | null;
+  jamSelesai: string | null;
+  tipeBayar?: string | null;
+} & CheckinCfg;
+
+/**
+ * Batas daftar / memberi ONLINE (app & website) yang ditegakkan server.
+ * - Event sukarela (NOMINAL_BEBAS): pemberian dibuka SELAMA periode event →
+ *   tutup saat event SELESAI (atau batas pendaftaran bila diatur lebih lama).
+ * - Event lain: batas pendaftaran biasa (saat mulai / registrasiTutupMenit).
+ * Detail event mengirim nilai ini sebagai `registrationClosesAt`, sehingga app
+ * semua versi (tombol "Beri" mati bila lewat registrationClosesAt) ikut benar
+ * tanpa update.
+ */
+export function eventOnlineRegClosesAt(ev: OnlineRegEvent, tz: string): Date {
+  const reg = eventRegistrationClosesAt(ev, tz);
+  if (ev.tipeBayar !== 'NOMINAL_BEBAS') return reg;
+  const end = eventEndsAt(ev, tz);
+  return end > reg ? end : reg;
+}
+
+export const GIVING_CLOSED_MESSAGE =
+  'Pemberian online untuk event ini sudah ditutup karena event sudah selesai.';
+
+/** Pesan penolakan sesuai jenis event (pasangan eventOnlineRegClosesAt). */
+export function onlineRegClosedMessage(ev: { tipeBayar?: string | null } & CheckinCfg): string {
+  return ev.tipeBayar === 'NOMINAL_BEBAS' ? GIVING_CLOSED_MESSAGE : registrationClosedMessage(ev);
+}
+
 export function registrationClosedMessage(cfg?: CheckinCfg | null): string {
   if (cfgRegCloseMin(cfg) === 0) return REGISTRATION_CLOSED_MESSAGE;
   return `Pendaftaran online sudah ditutup (batasnya ${regCloseRuleText(cfg, 'event')}). Silakan registrasi langsung (walk-in) di lokasi melalui petugas.`;

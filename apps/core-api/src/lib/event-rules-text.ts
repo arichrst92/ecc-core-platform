@@ -8,7 +8,7 @@ import { prisma } from '@ecc/database';
 import { NotFound } from './errors.js';
 import { CHECKIN_CFG_SELECT, checkinBounds, closeRuleText, fmtMenit, hhmmToMin, openRuleText, regCloseRuleText, formatMeters } from './self-checkin.js';
 import { SCAN_AFTER_MIN, SCAN_BEFORE_MIN } from './scan-window.js';
-import { eventCancelClosesAt, eventRegistrationClosesAt } from './event-time.js';
+import { eventCancelClosesAt, eventOnlineRegClosesAt, eventRegistrationClosesAt } from './event-time.js';
 import { requiresPayment } from './event-payment.js';
 import { walkInAllowed } from './event-walkin.js';
 import { calendarDateOf, instantInTzLabel, tzOr } from './tz.js';
@@ -56,6 +56,13 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
       judul: 'Pendaftaran',
       isi: `Tidak wajib daftar. Jemaat boleh langsung datang; kehadirannya tetap tercatat lewat self check-in atau scan petugas. Yang mau daftar dulu tetap bisa lewat Els App sampai ${regCloseRuleText(ev, 'event')} (${at(eventRegistrationClosesAt(ev, tz))}).`,
       tone: 'ok',
+    });
+  } else if (ev.tipeBayar === 'NOMINAL_BEBAS') {
+    rules.push({
+      key: 'daftar',
+      judul: 'Pendaftaran & pemberian',
+      isi: `Jemaat daftar & memberi (sukarela) lewat Els App${ev.isPublic ? ' atau website' : ''} sampai event selesai (${at(eventOnlineRegClosesAt(ev, tz))}) — tombol "Beri" tetap aktif selama periode event. Setelah itu hanya admin di Portal yang bisa menambahkan.`,
+      tone: 'info',
     });
   } else {
     rules.push({

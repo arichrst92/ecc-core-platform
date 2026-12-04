@@ -5,7 +5,8 @@
  * Sukarela** (menu `event-nominal`, baca). Tanpa akses itu nominal per orang
  * dikirim `null` (Portal menampilkan "Tersembunyi") di: daftar peserta & tab
  * Pembayaran event, export Excel/PDF per event, Laporan Event, profil jemaat,
- * dan Elsa. Event GRATIS / NOMINAL_TETAP tidak terdampak (nominalnya sama
+ * dan Elsa. Sejak 2026-12 juga **bukti transfer** (gambar memuat nominal) dan
+ * **total pembayaran / terkumpul** event itu. Event GRATIS / NOMINAL_TETAP tidak terdampak (nominalnya sama
  * untuk semua peserta).
  */
 import { hasMenuAccessFor } from '../middleware/require-menu.js';
@@ -36,4 +37,12 @@ export async function hideGivingFor(
 ): Promise<boolean> {
   if (!isSukarela(tipeBayar)) return false;
   return !(await canSeeGiving(user));
+}
+
+/**
+ * Sembunyikan nominal + bukti transfer satu baris pembayaran (partisipasi / donasi).
+ * `buktiHidden` = ada bukti tapi disembunyikan (Portal menampilkan "Bukti tersembunyi").
+ */
+export function maskGivingRow<T extends { nominalBayar?: unknown; buktiTransferUrl?: string | null }>(row: T): T & { buktiHidden?: boolean } {
+  return { ...row, nominalBayar: null, buktiTransferUrl: null, buktiHidden: !!row.buktiTransferUrl };
 }

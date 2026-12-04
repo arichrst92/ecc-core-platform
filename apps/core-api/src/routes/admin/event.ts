@@ -56,7 +56,7 @@ import { getFamilyJemaatIds } from '../../lib/family-relation.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { hasMenuAccessFor, requireMenuP } from '../../middleware/require-menu.js';
 import { lockEventParam } from '../../lib/event-lock.js';
-import { GIVING_HIDDEN_NOTE, PAY_MENU_SUKARELA, PAY_MENU_TETAP, hideGivingFor, payMenuFor } from '../../lib/giving-privacy.js';
+import { GIVING_HIDDEN_NOTE, PAY_MENU_SUKARELA, PAY_MENU_TETAP, hideGivingFor, maskGivingRow, payMenuFor } from '../../lib/giving-privacy.js';
 import { paymentOkForCheckin, paymentStatusOf, selfCancelBlockedReason } from '../../lib/event-payment.js';
 import { createNotification } from '../../lib/notification.js';
 import { sendWaIfEnabled } from '../../lib/wa-notif.js';
@@ -1175,8 +1175,7 @@ eventRouter.get('/:id/peserta', W('read'), async (req, res) => {
         ...new Set(zonas.flatMap((z) => z.pastors.filter((x) => x.jemaat.isActive).map((x) => x.jemaat.namaLengkap))),
       ];
       return {
-        ...p,
-        ...(hideNominal ? { nominalBayar: null } : {}),
+        ...(hideNominal ? maskGivingRow(p) : p),
         jemaat: {
           ...jemaat,
           usia: ageYears(tanggalLahir, new Date(), ageTz),
@@ -2458,18 +2457,18 @@ eventRouter.get('/:id/donations', W('read'), async (req, res) => {
     .reduce((sum, s) => sum + Number(s.nominalBayar ?? 0), 0);
   const totalAmountConfirmed = donationConfirmed + partConfirmed;
   // Event sukarela: nominal per orang hanya untuk Role Access "Lihat Nominal Pemberian Sukarela".
-  // Total terkumpul tetap tampil (angka gabungan, bukan per orang).
+  // Bukti transfer & total terkumpul ikut disembunyikan (2026-12).
   const hideNominal = await hideGivingFor(req.user, event.tipeBayar);
 
   res.json({
     success: true,
-    data: hideNominal ? paged.map((d) => ({ ...d, nominalBayar: null })) : paged,
+    data: hideNominal ? paged.map((d) => maskGivingRow(d)) : paged,
     meta: {
       page: q.page,
       limit: q.limit,
       total,
       totalPages: Math.ceil(total / q.limit) || 1,
-      totalAmountConfirmed,
+      totalAmountConfirmed: hideNominal ? null : totalAmountConfirmed,
       ...(hideNominal ? { nominalHidden: true, note: GIVING_HIDDEN_NOTE } : {}),
       // Debug info: berapa yang real vs synthesized (FE bisa show badge kalau mau)
       realCount: donationTotal,
@@ -2625,7 +2624,7 @@ eventRouter.get('/:id/donations/:donationId', W('read'), async (req, res) => {
     throw NotFound('Donation tidak ditemukan');
   }
   const hideNominal = await hideGivingFor(req.user, event.tipeBayar);
-  res.json({ success: true, data: hideNominal ? { ...donation, nominalBayar: null } : donation });
+  res.json({ success: true, data: hideNominal ? maskGivingRow(donation) : donation });
 });
 
 // Update donation (admin: status / nominal / catatan)
@@ -2687,7 +2686,7 @@ eventRouter.patch('/:id/donations/:donationId', W(), async (req, res) => {
     before,
     after: updated,
   });
-  res.json({ success: true, data: hideNominal ? { ...updated, nominalBayar: null } : updated });
+  res.json({ success: true, data: hideNominal ? maskGivingRow(updated) : updated });
 });
 
 // Upload bukti transfer per donation
@@ -2749,6 +2748,16 @@ eventRouter.post(
   },
 );
 
+/** Respons baris pembayaran setelah approve/tolak/batal — disembunyikan untuk event sukarela tanpa akses nominal. */
+async function givingResponse<T extends { nominalBayar?: unknown; buktiTransferUrl?: string | null }>(
+  req: import('express').Request,
+  idOrSlug: string,
+  row: T,
+): Promise<T> {
+  const ev = await resolveEventByIdOrSlug(idOrSlug);
+  return (await hideGivingFor(req.user, ev.tipeBayar)) ? (maskGivingRow(row) as T) : row;
+}
+
 // Approve shortcut — set status BAYAR
 eventRouter.post('/:id/donations/:donationId/approve', PAY, async (req, res) => {
   // Baris sintetis (virt-<participationId>) = pembayaran dari data partisipasi
@@ -2756,7 +2765,7 @@ eventRouter.post('/:id/donations/:donationId/approve', PAY, async (req, res) => 
   if (req.params.donationId.startsWith(VIRT_PREFIX)) {
     const ev = await resolveEventByIdOrSlug(req.params.id);
     const updated = await approveParticipation(req, ev.id, req.params.donationId.slice(VIRT_PREFIX.length));
-    res.json({ success: true, data: updated });
+    res.json({ success: true, data: await givingResponse(req, String(req.params.id), updated) });
     return;
   }
   const event = await resolveEventByIdOrSlug(req.params.id);
@@ -2796,7 +2805,7 @@ eventRouter.post('/:id/donations/:donationId/approve', PAY, async (req, res) => 
     after: updated,
     metadata: { kind: 'event-donation-approve' },
   });
-  res.json({ success: true, data: updated });
+  res.json({ success: true, data: await givingResponse(req, String(req.params.id), updated) });
 });
 
 // Cancel donation (admin atau owner)
@@ -3422,7 +3431,7 @@ async function approveParticipation(req: import('express').Request, eventId: str
 
 eventRouter.post('/:id/peserta/:participationId/approve', PAY, async (req, res) => {
   const updated = await approveParticipation(req, req.params.id, req.params.participationId);
-  res.json({ success: true, data: updated });
+  res.json({ success: true, data: await givingResponse(req, String(req.params.id), updated) });
 });
 
 // Tolak bukti bayar (2026-11): status kembali "Daftar" (belum bayar), bukti
@@ -3459,7 +3468,7 @@ eventRouter.post('/:id/peserta/:participationId/reject-payment', PAY, async (req
     actionUrl: `/event/${before.eventId}`,
     metadata: { eventId: before.eventId, participationId: before.id, alasan },
   });
-  res.json({ success: true, data: updated });
+  res.json({ success: true, data: await givingResponse(req, String(req.params.id), updated) });
 });
 
 // ============================================================

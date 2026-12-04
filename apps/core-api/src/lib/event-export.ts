@@ -281,7 +281,7 @@ export function eventSummaryHtml(d: ExportData): string {
     ['Batal', s.batal],
     ['Tamu hadir', `${s.tamuHadir} / ${s.tamuTerdaftar}`],
   ];
-  if (d.paid) cards.push(['Terverifikasi', rupiah(s.totalConfirmed)]);
+  if (d.paid) cards.push(['Terverifikasi', d.nominalHidden ? 'Tersembunyi' : rupiah(s.totalConfirmed)]);
   if (d.reviews.overall.count) cards.push(['Rating', `${d.reviews.overall.avg} ★ (${d.reviews.overall.count})`]);
   const total = CHECKIN_METHODS.reduce((n, k) => n + s.methods[k], 0);
   const meth = total
@@ -291,7 +291,7 @@ export function eventSummaryHtml(d: ExportData): string {
     : '';
   const pay = d.paid
     ? `<div class="meth" style="margin-top:4px"><b>Pembayaran:</b> Lunas ${s.lunas} · Menunggu verifikasi ${s.menunggu}${
-        s.totalPending ? ` (${rupiah(s.totalPending)})` : ''
+        s.totalPending && !d.nominalHidden ? ` (${rupiah(s.totalPending)})` : ''
       } · Belum bayar ${s.belumBayar}</div>`
     : '';
   return `${summaryCards(cards)}${meth}${pay}`;
@@ -300,13 +300,15 @@ export function eventSummaryHtml(d: ExportData): string {
 export async function sendEventExport(req: Request, res: Response, eventId: string, format: string) {
   const d = await eventExportData(eventId);
   // Event sukarela: nominal per orang hanya untuk Role Access "Lihat Nominal Pemberian Sukarela".
-  // Total terverifikasi / menunggu tetap (angka gabungan).
+  // Total terverifikasi / menunggu juga disembunyikan (2026-12).
   if (await hideGivingFor(req.user, d.ev.tipeBayar)) {
     d.nominalHidden = true;
     for (const r of d.rows) {
       r.nominalConfirmed = 0;
       r.nominalPending = 0;
     }
+    d.summary.totalConfirmed = 0;
+    d.summary.totalPending = 0;
   }
   const slug = d.ev.judul.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'event';
   if (format === 'csv' || format === 'excel' || format === 'xlsx') {
@@ -314,7 +316,7 @@ export async function sendEventExport(req: Request, res: Response, eventId: stri
     const lines: unknown[][] = [
       ['LAPORAN EVENT', ...eventMeta(d)],
       ['Terdaftar', s.terdaftar, 'Hadir', s.hadir, '% Hadir', s.persenHadir ?? '', 'Belum hadir', s.belumHadir, 'Batal', s.batal, 'Tamu hadir', s.tamuHadir],
-      ...(d.paid ? [['Lunas', s.lunas, 'Menunggu verifikasi', s.menunggu, 'Belum bayar', s.belumBayar, 'Total terverifikasi', s.totalConfirmed, 'Total menunggu', s.totalPending]] : []),
+      ...(d.paid ? [['Lunas', s.lunas, 'Menunggu verifikasi', s.menunggu, 'Belum bayar', s.belumBayar, 'Total terverifikasi', d.nominalHidden ? 'Tersembunyi' : s.totalConfirmed, 'Total menunggu', d.nominalHidden ? 'Tersembunyi' : s.totalPending]] : []),
       ['Cara check-in', ...CHECKIN_METHODS.flatMap((m) => [METHOD_LABEL[m], s.methods[m]])],
       ...(d.nominalHidden ? [[GIVING_HIDDEN_NOTE]] : []),
       [],
@@ -390,7 +392,7 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
       : []),
     kpi('x', '#DC2626', 'Batal', nf(s.batal), ''),
     kpi('userPlus', '#7C3AED', 'Tamu', `${nf(s.tamuHadir)} / ${nf(s.tamuTerdaftar)}`, 'hadir / terdaftar'),
-    ...(d.paid ? [kpi('wallet', '#1D4ED8', 'Terverifikasi', `Rp ${nf(s.totalConfirmed)}`, s.totalPending ? `Rp ${nf(s.totalPending)} menunggu` : `${nf(s.lunas)} lunas`)] : []),
+    ...(d.paid ? [kpi('wallet', '#1D4ED8', 'Terverifikasi', d.nominalHidden ? 'Tersembunyi' : `Rp ${nf(s.totalConfirmed)}`, s.totalPending && !d.nominalHidden ? `Rp ${nf(s.totalPending)} menunggu` : `${nf(s.lunas)} lunas`)] : []),
     ...(d.reviews.overall.count ? [kpi('star', '#F59E0B', 'Rating', `${d.reviews.overall.avg} ★`, `${d.reviews.overall.count} ulasan`)] : []),
   ];
 
@@ -423,7 +425,7 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
       <div class="mrow"><span class="ml">Lunas</span><span class="mbar"><span style="width:${pct(s.lunas, s.terdaftar)}%;background:#16A34A"></span></span><span class="mv">${nf(s.lunas)}</span></div>
       <div class="mrow"><span class="ml">Menunggu verifikasi</span><span class="mbar"><span style="width:${pct(s.menunggu, s.terdaftar)}%;background:#F59E0B"></span></span><span class="mv">${nf(s.menunggu)}</span></div>
       <div class="mrow"><span class="ml">Belum bayar</span><span class="mbar"><span style="width:${pct(s.belumBayar, s.terdaftar)}%;background:#EF4444"></span></span><span class="mv">${nf(s.belumBayar)}</span></div>
-      <div class="muted" style="margin-top:4px">Terverifikasi <b>Rp ${nf(s.totalConfirmed)}</b>${s.totalPending ? ` · menunggu Rp ${nf(s.totalPending)}` : ''}</div>${
+      ${d.nominalHidden ? '' : `<div class="muted" style="margin-top:4px">Terverifikasi <b>Rp ${nf(s.totalConfirmed)}</b>${s.totalPending ? ` · menunggu Rp ${nf(s.totalPending)}` : ''}</div>`}${
         d.nominalHidden ? `<div class="muted" style="margin-top:2px">${esc(GIVING_HIDDEN_NOTE)}</div>` : ''
       }</div>`
       : ''

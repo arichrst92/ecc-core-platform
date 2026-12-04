@@ -34,7 +34,7 @@ import {
   AlertTriangle,
   UserPlus,
   Camera,
-  Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3,
+  Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3, Lock,
 } from 'lucide-react';
 import { EventVisualTab } from '@/components/event/event-visual-tab';
 import { EventRulesPanel } from '@/components/event/event-rules-panel';
@@ -100,6 +100,8 @@ interface Peserta {
   status: ParticipationStatus;
   nominalBayar: string | null;
   buktiTransferUrl: string | null;
+  /** Event sukarela tanpa Role Access "Lihat Nominal Pemberian Sukarela": nominal & bukti disembunyikan. */
+  buktiHidden?: boolean;
   catatan: string | null;
   registeredAt: string;
   paidAt: string | null;
@@ -1185,6 +1187,11 @@ function PesertaRow({
           {isPaid && p.nominalBayar && (
             <span>· {formatNominal(p.nominalBayar)}</span>
           )}
+          {isPaid && p.buktiHidden && (
+            <span className="inline-flex items-center gap-1 text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
+              · <Lock className="w-3 h-3" /> Nominal tersembunyi
+            </span>
+          )}
         </div>
         {p.jemaat.zonePastors !== undefined ? (
           <div className="text-xs mt-0.5 flex items-center gap-1.5 flex-wrap">
@@ -1222,6 +1229,11 @@ function PesertaRow({
           >
             <ExternalLink className="w-3 h-3" /> Lihat bukti transfer
           </a>
+        )}
+        {p.buktiHidden && (
+          <div className="mt-1 inline-flex items-center gap-1 text-xs text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
+            <Lock className="w-3 h-3" /> Bukti transfer tersembunyi
+          </div>
         )}
       </div>
 

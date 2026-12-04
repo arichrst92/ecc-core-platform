@@ -44,6 +44,8 @@ interface DonationRow {
   /** null = disembunyikan (event sukarela tanpa Role Access "Lihat Nominal Pemberian Sukarela"). */
   nominalBayar: string | null;
   buktiTransferUrl: string | null;
+  /** Ada bukti transfer tetapi disembunyikan (event sukarela tanpa akses nominal). */
+  buktiHidden?: boolean;
   status: 'MENUNGGU_VERIFIKASI' | 'BAYAR' | 'BATAL';
   catatan: string | null;
   /** Donasi tambahan (event sukarela — berkali-kali dari web). */
@@ -73,7 +75,8 @@ interface DonationsListResponse {
     limit: number;
     total: number;
     totalPages: number;
-    totalAmountConfirmed: string | number;
+    /** null = disembunyikan (event sukarela tanpa akses nominal). */
+    totalAmountConfirmed: string | number | null;
     nominalHidden?: boolean;
     note?: string;
   };
@@ -135,6 +138,7 @@ export function DonationsSection({
     onError: (e: any) => toast.error(e.response?.data?.error?.message ?? 'Gagal cancel'),
   });
 
+  const totalHidden = donationsQ.data?.meta.totalAmountConfirmed === null;
   const totalConfirmed = donationsQ.data?.meta.totalAmountConfirmed ?? 0;
   const totalConfirmedNum =
     typeof totalConfirmed === 'string' ? Number(totalConfirmed) : totalConfirmed;
@@ -162,11 +166,17 @@ export function DonationsSection({
           </span>
         </div>
         <div className="mt-1 text-2xl font-bold text-emerald-700">
-          Rp {totalConfirmedNum.toLocaleString('id-ID')}
+          {totalHidden ? (
+            <span className="inline-flex items-center gap-2 text-neutral-400 text-lg">
+              <Lock className="w-4 h-4" /> Tersembunyi
+            </span>
+          ) : (
+            <>Rp {totalConfirmedNum.toLocaleString('id-ID')}</>
+          )}
         </div>
         {donationsQ.data?.meta.nominalHidden ? (
           <div className="mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 inline-flex items-center gap-1">
-            <Lock className="w-3 h-3" /> Nominal per orang disembunyikan — butuh Role Access “Lihat Nominal Pemberian Sukarela”.
+            <Lock className="w-3 h-3" /> Nominal, total, dan bukti transfer disembunyikan — butuh Role Access “Lihat Nominal Pemberian Sukarela”.
           </div>
         ) : null}
         {donationsQ.data ? (
@@ -402,6 +412,10 @@ function DonationRowItem({
           >
             <ExternalLink className="w-3 h-3" /> Lihat bukti transfer
           </a>
+        ) : donation.buktiHidden ? (
+          <div className="mt-2 inline-flex items-center gap-1 text-xs text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
+            <Lock className="w-3 h-3" /> Bukti transfer tersembunyi
+          </div>
         ) : null}
 
         {/* Actions */}

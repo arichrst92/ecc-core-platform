@@ -56,6 +56,7 @@ import { getFamilyJemaatIds } from '../../lib/family-relation.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { hasMenuAccessFor, requireMenuP } from '../../middleware/require-menu.js';
 import { lockEventParam } from '../../lib/event-lock.js';
+import { GIVING_HIDDEN_NOTE, hideGivingFor } from '../../lib/giving-privacy.js';
 import { paymentOkForCheckin, paymentStatusOf, selfCancelBlockedReason } from '../../lib/event-payment.js';
 import { createNotification } from '../../lib/notification.js';
 import { sendWaIfEnabled } from '../../lib/wa-notif.js';
@@ -1144,8 +1145,11 @@ eventRouter.get('/:id/peserta', W('read'), async (req, res) => {
     ? await prisma.jemaat.findMany({ where: { id: { in: inviterIds } }, select: { id: true, namaLengkap: true } })
     : [];
   const inviterName = new Map(inviters.map((j) => [j.id, j.namaLengkap]));
+  // Event sukarela: nominal per orang hanya untuk Role Access "Lihat Nominal Pemberian Sukarela".
+  const hideNominal = await hideGivingFor(req.user, event.tipeBayar);
   res.json({
     success: true,
+    ...(hideNominal ? { meta: { nominalHidden: true, note: GIVING_HIDDEN_NOTE } } : {}),
     data: data.map((p) => {
       const { tanggalLahir, homecellMembership, homecellPic, areaPic, ...jemaat } = p.jemaat;
       const zonas = [
@@ -1159,6 +1163,7 @@ eventRouter.get('/:id/peserta', W('read'), async (req, res) => {
       ];
       return {
         ...p,
+        ...(hideNominal ? { nominalBayar: null } : {}),
         jemaat: {
           ...jemaat,
           usia: ageYears(tanggalLahir, new Date(), ageTz),
@@ -2439,16 +2444,20 @@ eventRouter.get('/:id/donations', W('read'), async (req, res) => {
     .filter((s) => s.status === 'BAYAR')
     .reduce((sum, s) => sum + Number(s.nominalBayar ?? 0), 0);
   const totalAmountConfirmed = donationConfirmed + partConfirmed;
+  // Event sukarela: nominal per orang hanya untuk Role Access "Lihat Nominal Pemberian Sukarela".
+  // Total terkumpul tetap tampil (angka gabungan, bukan per orang).
+  const hideNominal = await hideGivingFor(req.user, event.tipeBayar);
 
   res.json({
     success: true,
-    data: paged,
+    data: hideNominal ? paged.map((d) => ({ ...d, nominalBayar: null })) : paged,
     meta: {
       page: q.page,
       limit: q.limit,
       total,
       totalPages: Math.ceil(total / q.limit) || 1,
       totalAmountConfirmed,
+      ...(hideNominal ? { nominalHidden: true, note: GIVING_HIDDEN_NOTE } : {}),
       // Debug info: berapa yang real vs synthesized (FE bisa show badge kalau mau)
       realCount: donationTotal,
       synthesizedCount: synthesized.length,
@@ -2602,7 +2611,8 @@ eventRouter.get('/:id/donations/:donationId', W('read'), async (req, res) => {
   if (!donation || donation.participation.eventId !== event.id) {
     throw NotFound('Donation tidak ditemukan');
   }
-  res.json({ success: true, data: donation });
+  const hideNominal = await hideGivingFor(req.user, event.tipeBayar);
+  res.json({ success: true, data: hideNominal ? { ...donation, nominalBayar: null } : donation });
 });
 
 // Update donation (admin: status / nominal / catatan)
@@ -2624,6 +2634,11 @@ eventRouter.patch('/:id/donations/:donationId', W(), async (req, res) => {
     throw NotFound('Donation tidak ditemukan');
   }
   const input = updateEventDonationSchema.parse(req.body);
+  // Mengubah nominal pemberian sukarela butuh akses melihat nominalnya.
+  const hideNominal = await hideGivingFor(req.user, event.tipeBayar);
+  if (hideNominal && input.nominalBayar !== undefined && Number(input.nominalBayar) !== Number(before.nominalBayar)) {
+    throw Forbidden('Mengubah nominal pemberian sukarela butuh Role Access "Lihat Nominal Pemberian Sukarela".');
+  }
   // Mengubah status bayar = verifikasi pembayaran.
   if (input.status && input.status !== before.status) await requireMenuP(req, 'event-payment', 'write');
   // approver relasi ke Jemaat — pakai jemaatId. Verify exist (cegah P2025).
@@ -2659,7 +2674,7 @@ eventRouter.patch('/:id/donations/:donationId', W(), async (req, res) => {
     before,
     after: updated,
   });
-  res.json({ success: true, data: updated });
+  res.json({ success: true, data: hideNominal ? { ...updated, nominalBayar: null } : updated });
 });
 
 // Upload bukti transfer per donation

@@ -471,6 +471,33 @@ export const ENTITY_MAP: Record<string, EntityConfig> = {
 // Helpers
 // ============================================================
 
+/**
+ * Privasi nominal pemberian (2026-12): tanpa Role Access "Lihat Nominal Pemberian
+ * Sukarela", field `nominalBayar` dibuang dari hasil (termasuk relasi yang di-include)
+ * dan tidak boleh dipakai untuk filter / pengelompokan (mencegah menebak angka).
+ */
+export type ElsaQueryOpts = { hideNominal?: boolean };
+const NOMINAL_FIELD = 'nominalBayar';
+
+function stripNominalDeep(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(stripNominalDeep);
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (k === NOMINAL_FIELD) continue;
+      out[k] = stripNominalDeep(x);
+    }
+    return out;
+  }
+  return v;
+}
+
+function assertNoNominal(where: unknown, by?: string[]) {
+  if (by?.includes(NOMINAL_FIELD) || (where && JSON.stringify(where).includes(`"${NOMINAL_FIELD}"`))) {
+    throw new Error('Nominal pemberian tidak dapat diakses: butuh Role Access "Lihat Nominal Pemberian Sukarela".');
+  }
+}
+
 function stripExcluded<T extends Record<string, unknown>>(row: T, excludeFields?: string[]): T {
   if (!excludeFields || excludeFields.length === 0) return row;
   const clone = { ...row };
@@ -612,7 +639,11 @@ export async function queryEntity(args: {
   include?: string[];
   orderBy?: Record<string, 'asc' | 'desc'>;
   limit?: number;
-}): Promise<{ entity: string; count: number; rows: unknown[] }> {
+}, opts: ElsaQueryOpts = {}): Promise<{ entity: string; count: number; rows: unknown[] }> {
+  if (opts.hideNominal) {
+    assertNoNominal(args.filter);
+    assertNoNominal(args.orderBy);
+  }
   const { cfg, model } = getPrismaModel(args.entity);
   const take = Math.min(Math.max(args.limit ?? 20, 1), 50);
   const include = buildIncludeObject(args.include, cfg);
@@ -625,14 +656,15 @@ export async function queryEntity(args: {
   });
 
   const cleaned = rows.map((r) => stripExcluded(r as Record<string, unknown>, cfg.excludeFields));
-  return { entity: args.entity, count: cleaned.length, rows: cleaned };
+  return { entity: args.entity, count: cleaned.length, rows: opts.hideNominal ? (stripNominalDeep(cleaned) as unknown[]) : cleaned };
 }
 
 /** Count entity dgn optional filter. */
 export async function countEntity(args: {
   entity: string;
   filter?: Record<string, unknown>;
-}): Promise<{ entity: string; count: number }> {
+}, opts: ElsaQueryOpts = {}): Promise<{ entity: string; count: number }> {
+  if (opts.hideNominal) assertNoNominal(args.filter);
   const { model } = getPrismaModel(args.entity);
   const count = await model.count({
     ...(args.filter ? { where: normalizeFilter(args.filter) as Record<string, unknown> } : {}),
@@ -649,12 +681,13 @@ export async function groupByEntity(args: {
   by: string[];
   filter?: Record<string, unknown>;
   limit?: number;
-}): Promise<{
+}, opts: ElsaQueryOpts = {}): Promise<{
   entity: string;
   by: string[];
   count: number;
   groups: unknown[];
 }> {
+  if (opts.hideNominal) assertNoNominal(args.filter, args.by);
   const { model } = getPrismaModel(args.entity);
   const take = Math.min(Math.max(args.limit ?? 20, 1), 50);
   const groups = await model.groupBy({

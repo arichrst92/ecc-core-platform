@@ -16,6 +16,7 @@ import { requireMenu } from '../../middleware/require-menu.js';
 import { z } from 'zod';
 import { phoneSearchTerms } from '../../lib/phone-search.js';
 import { JUNK_LABEL, invalidateJunkCache, junkMap, junkSummary } from '../../lib/junk-data.js';
+import { canSeeGiving, isSukarela } from '../../lib/giving-privacy.js';
 import { FOLLOWUP_LABEL, followupMap, followupSummary, type FollowupInfo } from '../../lib/jemaat-followup.js';
 import { audit } from '../../lib/audit.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
@@ -1529,12 +1530,14 @@ jemaatRouter.get('/:id/profile', async (req, res) => {
     homecellAktif: z._count.homecells,
   }));
 
+  // Event sukarela: nominal pemberian hanya untuk Role Access "Lihat Nominal Pemberian Sukarela".
+  const canGiving = await canSeeGiving(req.user);
   res.json({
     success: true,
     data: {
       zonas,
       homecells: homecellsWithAttendance,
-      events,
+      events: canGiving ? events : events.map((e) => (isSukarela(e.event.tipeBayar) ? { ...e, nominalBayar: null } : e)),
       ibadah: reservasi,
       groups,
       businesses,

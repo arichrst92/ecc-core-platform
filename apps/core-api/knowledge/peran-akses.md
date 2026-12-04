@@ -19,6 +19,7 @@ Read = melihat antrian, **Write = menyetujui/menolak**.
 | Permintaan bergabung pelayanan (Permintaan Volunteer & tab Pendaftaran) | **Permintaan Volunteer** — Write = proses semua pelayanan & cabang. Tanpa itu, hanya pelayanan/cabang dari *Otoritas approval* |
 | Request tahap Spiritual Journey dari app | **Request Spiritual Journey** (terpisah dari menu Spiritual Journey) |
 | Bukti transfer / status bayar event | **Verifikasi Pembayaran Event** (di halaman Event; butuh juga Event Read untuk membuka halaman) |
+| Siapa memberi berapa di event **sukarela** | **Lihat Nominal Pemberian Sukarela** (Read). Tanpa akses ini nominal per orang tampil "Tersembunyi" di tab Peserta & Pembayaran, export Excel/PDF per event, profil jemaat, dan Elsa; total terkumpul tetap tampil. Saat rilis (2026-12) akses awal disalin dari Verifikasi Pembayaran Event. Event gratis / nominal tetap tidak terdampak. |
 | Permintaan bergabung group | **Group** Write (selain PIC group) |
 | Pengajuan group baru dari app (Community → Pengajuan Group) | **Group** Write — group dari app menunggu persetujuan; dibuat admin Group di Portal langsung aktif |
 | Prayer Request (tugaskan petugas, tandai didoakan) | **Prayer Request** Write |

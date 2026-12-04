@@ -12,6 +12,7 @@
  *   POST /admin/elsa/chat   — { messages, lang } → { reply, actions, usage, iterations }
  *   GET  /admin/elsa/health — cek ANTHROPIC_API_KEY + model ready
  */
+import { canSeeGiving } from '../../lib/giving-privacy.js';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -25,6 +26,7 @@ import {
   listEntities,
   describeEntity,
   queryEntity,
+  type ElsaQueryOpts,
   countEntity,
   groupByEntity,
 } from '../../lib/elsa-query.js';
@@ -210,7 +212,7 @@ const TOOLS: ElsaTool[] = [
 //  Tool executor
 // ============================================================
 
-async function executeTool(name: string, input: Record<string, unknown>): Promise<string> {
+async function executeTool(name: string, input: Record<string, unknown>, qopts: ElsaQueryOpts = {}): Promise<string> {
   try {
     switch (name) {
       case 'cari_panduan': {
@@ -243,7 +245,7 @@ async function executeTool(name: string, input: Record<string, unknown>): Promis
           include: (input.include as string[]) ?? undefined,
           orderBy: (input.orderBy as Record<string, 'asc' | 'desc'>) ?? undefined,
           limit: typeof input.limit === 'number' ? input.limit : undefined,
-        });
+        }, qopts);
         return JSON.stringify(result);
       }
 
@@ -253,7 +255,7 @@ async function executeTool(name: string, input: Record<string, unknown>): Promis
         const result = await countEntity({
           entity,
           filter: (input.filter as Record<string, unknown>) ?? undefined,
-        });
+        }, qopts);
         return JSON.stringify(result);
       }
 
@@ -268,7 +270,7 @@ async function executeTool(name: string, input: Record<string, unknown>): Promis
           by,
           filter: (input.filter as Record<string, unknown>) ?? undefined,
           limit: typeof input.limit === 'number' ? input.limit : undefined,
-        });
+        }, qopts);
         return JSON.stringify(result);
       }
 
@@ -577,12 +579,15 @@ elsaRouter.post('/chat', chatLimiter, async (req, res) => {
 
   const start = Date.now();
 
+  // Nominal pemberian hanya untuk Role Access "Lihat Nominal Pemberian Sukarela".
+  const qopts: ElsaQueryOpts = { hideNominal: !(await canSeeGiving(req.user)) };
+
   try {
     const result = await runAgenticLoop({
       system: baseSystemPrompt(input.lang),
       messages: trimmedMessages as ElsaMessage[],
       tools: TOOLS,
-      toolExecutor: executeTool,
+      toolExecutor: (name, inp) => executeTool(name, inp, qopts),
       // Panduan + beberapa query data untuk diagnosis kasus lapangan.
       maxIterations: 12,
       langLockMessage: languageLockMessage(input.lang),

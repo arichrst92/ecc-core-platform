@@ -573,6 +573,10 @@ export const SECTIONS: Section[] = [
         text: 'Membuat / mengubah / menghapus event, melihat & mengubah peserta, menyetujui pembayaran, dan mengatur petugas wajib akses menu Event (tulis; hapus untuk menghapus). Beri akses lewat Role Access ke staf pengelola peserta.',
       },
       {
+        kind: 'warning',
+        text: 'Event sukarela: siapa memberi berapa hanya terlihat dengan Role Access "Lihat Nominal Pemberian Sukarela" (Read) — berlaku di tab Peserta & Pembayaran, export Excel/PDF, profil jemaat, dan Elsa. Tanpa akses, nominal per orang tampil "Tersembunyi"; total terkumpul tetap tampil. Verifikator pembayaran event sukarela perlu akses ini juga.',
+      },
+      {
         kind: 'paragraph',
         text: 'Event berbayar di Els App: untuk Nominal Sukarela (NOMINAL_BEBAS), pendaftaran + nominal + upload bukti transfer dilakukan di halaman web (eccchurch.global/event/…/pembayaran) sesuai aturan App Store. App membuka halaman itu dalam keadaan sudah login (token sekali pakai, sesi 30 menit), jemaat memilih diri sendiri / anggota keluarga, mengisi nominal (min Rp 1.000/orang), lalu upload bukti. Tombol "Kembali ke Els App" menutup browser dan kembali ke app.',
       },

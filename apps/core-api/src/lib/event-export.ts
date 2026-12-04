@@ -7,6 +7,7 @@
  *                → mailto), pembayaran, ulasan, "Powered by IDEA".
  *   format=csv : Excel — satu baris per peserta + ringkasan.
  */
+import { GIVING_HIDDEN_NOTE, hideGivingFor } from './giving-privacy.js';
 import type { Request, Response } from 'express';
 import { prisma } from '@ecc/database';
 import { NotFound } from './errors.js';
@@ -156,6 +157,8 @@ export async function eventExportData(eventId: string) {
     ev,
     tz,
     paid,
+    /** Event sukarela & tanpa Role Access "Lihat Nominal Pemberian Sukarela" → nominal per orang disembunyikan. */
+    nominalHidden: false as boolean,
     rows,
     reviews: { overall: rv.overall, perItem: [], comments: rv.comments.map((c) => ({ ...c, label: ev.judul })) },
     summary: {
@@ -231,7 +234,7 @@ export function eventPesertaCsvLines(d: ExportData): unknown[][] {
       dt(r.hadirAt, d.tz),
       r.metode,
       r.petugas,
-      ...(d.paid ? [r.payment, r.nominalConfirmed || '', r.nominalPending || ''] : []),
+      ...(d.paid ? [r.payment, d.nominalHidden ? 'Tersembunyi' : r.nominalConfirmed || '', d.nominalHidden ? '' : r.nominalPending || ''] : []),
       r.catatan,
     ]),
   ];
@@ -258,7 +261,7 @@ ${d.rows
       r.petugas ? `<div class="muted">oleh ${esc(r.petugas)}</div>` : ''
     }</td>${
       d.paid
-        ? `<td>${esc(r.payment)}</td><td class="r">${r.nominalConfirmed ? rupiah(r.nominalConfirmed) : ''}${
+        ? `<td>${esc(r.payment)}</td><td class="r">${d.nominalHidden ? '<span class="muted">Tersembunyi</span>' : r.nominalConfirmed ? rupiah(r.nominalConfirmed) : ''}${
             r.nominalPending ? `<div class="muted">${rupiah(r.nominalPending)} menunggu</div>` : ''
           }</td>`
         : ''
@@ -296,6 +299,15 @@ export function eventSummaryHtml(d: ExportData): string {
 
 export async function sendEventExport(req: Request, res: Response, eventId: string, format: string) {
   const d = await eventExportData(eventId);
+  // Event sukarela: nominal per orang hanya untuk Role Access "Lihat Nominal Pemberian Sukarela".
+  // Total terverifikasi / menunggu tetap (angka gabungan).
+  if (await hideGivingFor(req.user, d.ev.tipeBayar)) {
+    d.nominalHidden = true;
+    for (const r of d.rows) {
+      r.nominalConfirmed = 0;
+      r.nominalPending = 0;
+    }
+  }
   const slug = d.ev.judul.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'event';
   if (format === 'csv' || format === 'excel' || format === 'xlsx') {
     const s = d.summary;
@@ -304,6 +316,7 @@ export async function sendEventExport(req: Request, res: Response, eventId: stri
       ['Terdaftar', s.terdaftar, 'Hadir', s.hadir, '% Hadir', s.persenHadir ?? '', 'Belum hadir', s.belumHadir, 'Batal', s.batal, 'Tamu hadir', s.tamuHadir],
       ...(d.paid ? [['Lunas', s.lunas, 'Menunggu verifikasi', s.menunggu, 'Belum bayar', s.belumBayar, 'Total terverifikasi', s.totalConfirmed, 'Total menunggu', s.totalPending]] : []),
       ['Cara check-in', ...CHECKIN_METHODS.flatMap((m) => [METHOD_LABEL[m], s.methods[m]])],
+      ...(d.nominalHidden ? [[GIVING_HIDDEN_NOTE]] : []),
       [],
       ...eventPesertaCsvLines(d),
       ...(d.reviews.comments.length
@@ -410,7 +423,9 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
       <div class="mrow"><span class="ml">Lunas</span><span class="mbar"><span style="width:${pct(s.lunas, s.terdaftar)}%;background:#16A34A"></span></span><span class="mv">${nf(s.lunas)}</span></div>
       <div class="mrow"><span class="ml">Menunggu verifikasi</span><span class="mbar"><span style="width:${pct(s.menunggu, s.terdaftar)}%;background:#F59E0B"></span></span><span class="mv">${nf(s.menunggu)}</span></div>
       <div class="mrow"><span class="ml">Belum bayar</span><span class="mbar"><span style="width:${pct(s.belumBayar, s.terdaftar)}%;background:#EF4444"></span></span><span class="mv">${nf(s.belumBayar)}</span></div>
-      <div class="muted" style="margin-top:4px">Terverifikasi <b>Rp ${nf(s.totalConfirmed)}</b>${s.totalPending ? ` · menunggu Rp ${nf(s.totalPending)}` : ''}</div></div>`
+      <div class="muted" style="margin-top:4px">Terverifikasi <b>Rp ${nf(s.totalConfirmed)}</b>${s.totalPending ? ` · menunggu Rp ${nf(s.totalPending)}` : ''}</div>${
+        d.nominalHidden ? `<div class="muted" style="margin-top:2px">${esc(GIVING_HIDDEN_NOTE)}</div>` : ''
+      }</div>`
       : ''
   }
 </div>`;
@@ -433,7 +448,7 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
   <td>${contactHtml(r.noHp, r.email, r.nama)}</td>
   <td><span class="bd" style="background:${bg};color:${fg}">${esc(r.statusLabel)}</span><div class="sub">Daftar ${esc(dtf(r.daftar))}</div></td>
   <td>${r.hadirAt ? `<div class="ok">${xi('check', 10, '#15803D')} ${esc(dtf(r.hadirAt))}</div><div class="sub">${esc(r.metode)}${r.petugas ? ` · ${esc(r.petugas)}` : ''}</div>` : '<span class="sub">—</span>'}</td>
-  ${d.paid ? `<td>${r.payment ? `<div>${esc(r.payment)}</div>` : ''}${r.nominalConfirmed ? `<div class="sub">Rp ${nf(r.nominalConfirmed)}</div>` : ''}${r.nominalPending ? `<div class="sub warn">Rp ${nf(r.nominalPending)} menunggu</div>` : ''}</td>` : ''}
+  ${d.paid ? `<td>${r.payment ? `<div>${esc(r.payment)}</div>` : ''}${d.nominalHidden ? '<div class="sub">Nominal tersembunyi</div>' : `${r.nominalConfirmed ? `<div class="sub">Rp ${nf(r.nominalConfirmed)}</div>` : ''}${r.nominalPending ? `<div class="sub warn">Rp ${nf(r.nominalPending)} menunggu</div>` : ''}`}</td>` : ''}
   <td class="sub">${esc(r.catatan)}</td>
 </tr>`;
     })

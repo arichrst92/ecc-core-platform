@@ -74,6 +74,7 @@ export const MENU_CATALOG: MenuItem[] = [
   // Movement
   { key: 'event', label: 'Event', href: '/dashboard/event', group: 'Movement' },
   { key: 'event-payment', label: 'Verifikasi Pembayaran Event', href: '/dashboard/event#verifikasi', group: 'Movement', parent: 'event', approval: 'Write = approve / tolak bukti transfer & menandai lunas (di halaman Event)' },
+  { key: 'event-nominal', label: 'Lihat Nominal Pemberian Sukarela', href: '/dashboard/event#nominal', group: 'Movement', parent: 'event', approval: 'Read = melihat siapa memberi berapa di event sukarela (detail event, Pembayaran, export Excel/PDF, Laporan Event, profil jemaat, Elsa). Tanpa akses ini nominal per orang disembunyikan.' },
   { key: 'laporan-event', label: 'Laporan Event', href: '/dashboard/laporan-event', group: 'Movement' },
   { key: 'visit', label: 'Visit', href: '/dashboard/visit', group: 'Movement' },
   { key: 'spiritual-journey', label: 'Spiritual Journey', href: '/dashboard/spiritual-journey', group: 'Movement' },

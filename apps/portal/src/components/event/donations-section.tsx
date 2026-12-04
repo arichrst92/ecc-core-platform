@@ -30,6 +30,7 @@ import {
   Clock,
   CheckCircle2,
   XCircle,
+  Lock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiClient } from '@/lib/api-client';
@@ -40,7 +41,8 @@ const apiBase = process.env.NEXT_PUBLIC_CORE_API_URL ?? '';
 interface DonationRow {
   id: string;
   participationId: string;
-  nominalBayar: string;
+  /** null = disembunyikan (event sukarela tanpa Role Access "Lihat Nominal Pemberian Sukarela"). */
+  nominalBayar: string | null;
   buktiTransferUrl: string | null;
   status: 'MENUNGGU_VERIFIKASI' | 'BAYAR' | 'BATAL';
   catatan: string | null;
@@ -72,6 +74,8 @@ interface DonationsListResponse {
     total: number;
     totalPages: number;
     totalAmountConfirmed: string | number;
+    nominalHidden?: boolean;
+    note?: string;
   };
 }
 
@@ -160,6 +164,11 @@ export function DonationsSection({
         <div className="mt-1 text-2xl font-bold text-emerald-700">
           Rp {totalConfirmedNum.toLocaleString('id-ID')}
         </div>
+        {donationsQ.data?.meta.nominalHidden ? (
+          <div className="mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 inline-flex items-center gap-1">
+            <Lock className="w-3 h-3" /> Nominal per orang disembunyikan — butuh Role Access “Lihat Nominal Pemberian Sukarela”.
+          </div>
+        ) : null}
         {donationsQ.data ? (
           <div className="text-xs text-emerald-700/80 mt-1">
             {donationsQ.data.meta.total} donation total
@@ -225,7 +234,7 @@ export function DonationsSection({
         title="Batalkan donation?"
         itemName={
           deletingDonation
-            ? `Rp ${Number(deletingDonation.nominalBayar).toLocaleString('id-ID')} dari ${deletingDonation.participation.jemaat.namaLengkap}`
+            ? `${deletingDonation.nominalBayar == null ? 'Pemberian' : `Rp ${Number(deletingDonation.nominalBayar).toLocaleString('id-ID')}`} dari ${deletingDonation.participation.jemaat.namaLengkap}`
             : undefined
         }
         loading={cancelMut.isPending}
@@ -346,7 +355,13 @@ function DonationRowItem({
           </div>
           <div className="text-right">
             <div className="font-semibold text-neutral-900">
-              Rp {Number(donation.nominalBayar).toLocaleString('id-ID')}
+              {donation.nominalBayar == null ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
+                  <Lock className="w-3 h-3" /> Tersembunyi
+                </span>
+              ) : (
+                <>Rp {Number(donation.nominalBayar).toLocaleString('id-ID')}</>
+              )}
             </div>
             <StatusBadge status={donation.status} />
           </div>

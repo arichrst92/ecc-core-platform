@@ -59,9 +59,14 @@ pendingCountsRouter.get('/', async (req, res) => {
   }
   if (can('jemaat')) jobs.jemaatDuplicate = () => prisma.duplicateCandidate.count({ where: { status: 'OPEN' } });
   if (can('spiritual-journey-request')) jobs.sjRequest = () => prisma.spiritualJourneyRequest.count({ where: { status: 'PENDING' } });
-  if (can('event') && access['event-payment']?.canWrite) {
+  // Verifikasi nominal tetap & sukarela punya Role Access sendiri (2026-12) → hitung jenis yang boleh saja.
+  const payTipe = [
+    ...(access['event-payment']?.canWrite ? ['NOMINAL_TETAP'] : []),
+    ...(access['event-payment-sukarela']?.canWrite ? ['NOMINAL_BEBAS'] : []),
+  ];
+  if (can('event') && payTipe.length) {
     // Sama dengan badge per event di daftar Event (dihitung per peserta).
-    jobs.eventPayment = () => pendingPaymentTotal();
+    jobs.eventPayment = () => pendingPaymentTotal(payTipe);
   }
 
   if (can('group') && access['group']?.canWrite) {

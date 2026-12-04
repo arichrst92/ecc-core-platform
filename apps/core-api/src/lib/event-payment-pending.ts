@@ -11,10 +11,17 @@
  */
 import { prisma, Prisma } from '@ecc/database';
 
-/** eventId → jumlah peserta yang pembayarannya menunggu verifikasi. `eventIds` kosong = semua event. */
-export async function pendingPaymentByEvent(eventIds?: string[]): Promise<Map<string, number>> {
+/**
+ * eventId → jumlah peserta yang pembayarannya menunggu verifikasi. `eventIds` kosong = semua event.
+ * `tipe` = batasi jenis event (2026-12: verifikasi nominal tetap & sukarela punya Role Access sendiri).
+ */
+export async function pendingPaymentByEvent(eventIds?: string[], tipe?: string[]): Promise<Map<string, number>> {
   if (eventIds && eventIds.length === 0) return new Map();
+  if (tipe && tipe.length === 0) return new Map();
   const filter = eventIds ? Prisma.sql`AND p.event_id IN (${Prisma.join(eventIds.map((id) => Prisma.sql`${id}::uuid`))})` : Prisma.empty;
+  const tipeFilter = tipe
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "event" e WHERE e.id = p.event_id AND e.tipe_bayar::text IN (${Prisma.join(tipe)}))`
+    : Prisma.empty;
   const rows = await prisma.$queryRaw<{ event_id: string; n: bigint }[]>`
     SELECT p.event_id, COUNT(DISTINCT p.id) AS n
     FROM "event_participation" p
@@ -27,13 +34,14 @@ export async function pendingPaymentByEvent(eventIds?: string[]): Promise<Map<st
         )
       )
       ${filter}
+      ${tipeFilter}
     GROUP BY p.event_id`;
   return new Map(rows.map((r) => [r.event_id, Number(r.n)]));
 }
 
 /** Total peserta yang pembayarannya menunggu verifikasi (semua event). */
-export async function pendingPaymentTotal(): Promise<number> {
+export async function pendingPaymentTotal(tipe?: string[]): Promise<number> {
   let n = 0;
-  for (const v of (await pendingPaymentByEvent()).values()) n += v;
+  for (const v of (await pendingPaymentByEvent(undefined, tipe)).values()) n += v;
   return n;
 }

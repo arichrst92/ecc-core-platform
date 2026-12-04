@@ -196,6 +196,7 @@ export function DonationsSection({
               onCancel={() => setDeletingDonation(d)}
               eventId={eventId}
               approving={approveMut.isPending}
+              sukarela={isFundraising}
             />
           ))}
         </div>
@@ -288,14 +289,19 @@ function DonationRowItem({
   onApprove,
   onCancel,
   approving,
+  sukarela,
 }: {
   donation: DonationRow;
   eventId: string;
   onApprove: () => void;
   onCancel: () => void;
   approving: boolean;
+  /** Event sukarela → Role Access "Verifikasi Pemberian Sukarela"; lainnya "Verifikasi Pembayaran Event". */
+  sukarela: boolean;
 }) {
-  const canVerify = useMenuAccess('event-payment', 'write');
+  const canVerifyTetap = useMenuAccess('event-payment', 'write');
+  const canVerifySukarela = useMenuAccess('event-payment-sukarela', 'write');
+  const canVerify = sukarela ? canVerifySukarela : canVerifyTetap;
   const buktiRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
 

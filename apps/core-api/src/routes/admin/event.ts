@@ -56,7 +56,7 @@ import { getFamilyJemaatIds } from '../../lib/family-relation.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { hasMenuAccessFor, requireMenuP } from '../../middleware/require-menu.js';
 import { lockEventParam } from '../../lib/event-lock.js';
-import { GIVING_HIDDEN_NOTE, hideGivingFor } from '../../lib/giving-privacy.js';
+import { GIVING_HIDDEN_NOTE, PAY_MENU_SUKARELA, PAY_MENU_TETAP, hideGivingFor, payMenuFor } from '../../lib/giving-privacy.js';
 import { paymentOkForCheckin, paymentStatusOf, selfCancelBlockedReason } from '../../lib/event-payment.js';
 import { createNotification } from '../../lib/notification.js';
 import { sendWaIfEnabled } from '../../lib/wa-notif.js';
@@ -244,8 +244,21 @@ const W = (level: 'read' | 'write' | 'delete' = 'write'): any => (req: import('e
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const PAY: any = (req: import('express').Request, _res: unknown, next: (e?: unknown) => void) => {
-  requireMenuP(req, 'event-payment', 'write').then(() => next(), next);
+  // Nominal tetap → "Verifikasi Pembayaran Event"; sukarela → "Verifikasi Pemberian Sukarela" (2026-12).
+  requirePayMenu(req, req.params.id!).then(() => next(), next);
 };
+async function requirePayMenu(req: import('express').Request, eventIdOrSlug: string, tipeBayar?: string) {
+  const tipe = tipeBayar ?? (await prisma.event.findFirst({ where: idOrSlugWhere(eventIdOrSlug), select: { tipeBayar: true } }))?.tipeBayar;
+  await requireMenuP(req, payMenuFor(tipe), 'write');
+}
+/** Jenis event yang boleh diverifikasi user ini (badge & filter "Perlu verifikasi"). */
+async function verifiableTipe(req: import('express').Request, level: 'read' | 'write' = 'read'): Promise<string[]> {
+  const [tetap, sukarela] = await Promise.all([
+    hasMenuAccessFor(req.user, PAY_MENU_TETAP, level),
+    hasMenuAccessFor(req.user, PAY_MENU_SUKARELA, level),
+  ]);
+  return [...(tetap ? ['NOMINAL_TETAP'] : []), ...(sukarela ? ['NOMINAL_BEBAS'] : [])];
+}
 /** Pengelola event = Role Access menu Event (tulis). Berlaku juga untuk Fulltimer. */
 async function isEventManager(req: import('express').Request): Promise<boolean> {
   // Sesi tautan web (pembayaran) selalu level jemaat.
@@ -292,7 +305,7 @@ eventRouter.get('/', async (req, res) => {
   // bukan BATAL, kecuali batal otomatis no-show).
   // Portal: pembayaran=perlu-verifikasi → event yang punya bukti transfer menunggu verifikasi.
   if (req.query.pembayaran === 'perlu-verifikasi') {
-    const ids = [...(await pendingPaymentByEvent()).keys()];
+    const ids = [...(await pendingPaymentByEvent(undefined, await verifiableTipe(req))).keys()];
     where.AND = [...(where.AND ? (Array.isArray(where.AND) ? where.AND : [where.AND]) : []), { id: { in: ids } }];
   }
   if (req.query.pendaftaran === 'penuh') {
@@ -397,8 +410,8 @@ eventRouter.get('/', async (req, res) => {
   ]);
 
   // Badge "perlu verifikasi" per event (Portal) — hanya untuk yang boleh memverifikasi.
-  const canVerify = !isMobileClient(req) && (await hasMenuAccessFor(req.user, 'event-payment', 'read'));
-  const pendingPay = canVerify ? await pendingPaymentByEvent(rows.map((r) => r.id)) : null;
+  const payTipe = isMobileClient(req) ? [] : await verifiableTipe(req);
+  const pendingPay = payTipe.length ? await pendingPaymentByEvent(rows.map((r) => r.id), payTipe) : null;
   const hadirById = await hadirCountByEvent(rows.map((r) => r.id));
   // Kartu event di app: status partisipasi saya (sudah memberi / menunggu / belum bayar).
   const myStatus =
@@ -2640,7 +2653,7 @@ eventRouter.patch('/:id/donations/:donationId', W(), async (req, res) => {
     throw Forbidden('Mengubah nominal pemberian sukarela butuh Role Access "Lihat Nominal Pemberian Sukarela".');
   }
   // Mengubah status bayar = verifikasi pembayaran.
-  if (input.status && input.status !== before.status) await requireMenuP(req, 'event-payment', 'write');
+  if (input.status && input.status !== before.status) await requirePayMenu(req, event.id, event.tipeBayar);
   // approver relasi ke Jemaat — pakai jemaatId. Verify exist (cegah P2025).
   const approverJemaatId = await resolveApproverJemaatId(req);
 
@@ -2857,7 +2870,7 @@ eventRouter.patch('/:id/peserta/:participationId', W(), async (req, res) => {
 
   const input = updateEventParticipationSchema.parse(req.body);
   // Menandai lunas (BAYAR) = verifikasi pembayaran → butuh akses Verifikasi Pembayaran Event.
-  if (input.status === 'BAYAR' && before.status !== 'BAYAR') await requireMenuP(req, 'event-payment', 'write');
+  if (input.status === 'BAYAR' && before.status !== 'BAYAR') await requirePayMenu(req, req.params.id!);
   // Mengaktifkan kembali pendaftaran BATAL → patuhi grup sesi.
   if (before.status === 'BATAL' && input.status && input.status !== 'BATAL' && before.event.grupSesi) {
     const c = await sesiConflict(before.event, before.jemaatId);

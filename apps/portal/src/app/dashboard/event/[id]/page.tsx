@@ -281,7 +281,10 @@ export default function EventDetailPage() {
     onError: (e: any) => toast.error(e.response?.data?.error?.message ?? 'Gagal update'),
   });
 
-  const canVerify = useMenuAccess('event-payment', 'write');
+  // Verifikasi: nominal tetap & sukarela punya Role Access sendiri (2026-12).
+  const canVerifyTetap = useMenuAccess('event-payment', 'write');
+  const canVerifySukarela = useMenuAccess('event-payment-sukarela', 'write');
+  const canVerify = eventQ.data?.tipeBayar === 'NOMINAL_BEBAS' ? canVerifySukarela : canVerifyTetap;
   const approveMut = useMutation({
     mutationFn: async (id: string) =>
       apiClient.post(`/admin/event/${eventId}/peserta/${id}/approve`),

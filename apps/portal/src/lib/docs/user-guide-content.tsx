@@ -574,7 +574,7 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'warning',
-        text: 'Event sukarela: siapa memberi berapa hanya terlihat dengan Role Access "Lihat Nominal Pemberian Sukarela" (Read) — berlaku di tab Peserta & Pembayaran, export Excel/PDF, profil jemaat, dan Elsa. Tanpa akses, nominal per orang tampil "Tersembunyi"; total terkumpul tetap tampil. Verifikator pembayaran event sukarela perlu akses ini juga.',
+        text: 'Event sukarela: siapa memberi berapa hanya terlihat dengan Role Access "Lihat Nominal Pemberian Sukarela" (Read) — berlaku di tab Peserta & Pembayaran, export Excel/PDF, profil jemaat, dan Elsa. Tanpa akses, nominal per orang tampil "Tersembunyi"; total terkumpul tetap tampil. Verifikasi bukti transfer event sukarela memakai Role Access "Verifikasi Pemberian Sukarela" (event nominal tetap: "Verifikasi Pembayaran Event"); verifikator sukarela perlu juga "Lihat Nominal Pemberian Sukarela".',
       },
       {
         kind: 'paragraph',

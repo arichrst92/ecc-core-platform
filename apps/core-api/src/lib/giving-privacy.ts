@@ -15,6 +15,15 @@ export const GIVING_HIDDEN_NOTE = 'Nominal pemberian sukarela disembunyikan — 
 
 export const isSukarela = (tipeBayar: string | null | undefined) => tipeBayar === 'NOMINAL_BEBAS';
 
+/**
+ * Role Access verifikasi pembayaran per jenis event (2026-12):
+ *   nominal tetap → "Verifikasi Pembayaran Event" (`event-payment`)
+ *   sukarela      → "Verifikasi Pemberian Sukarela" (`event-payment-sukarela`)
+ */
+export const PAY_MENU_TETAP = 'event-payment';
+export const PAY_MENU_SUKARELA = 'event-payment-sukarela';
+export const payMenuFor = (tipeBayar: string | null | undefined) => (isSukarela(tipeBayar) ? PAY_MENU_SUKARELA : PAY_MENU_TETAP);
+
 /** Boleh melihat nominal pemberian sukarela per orang? */
 export function canSeeGiving(user: { jemaatId: string; isFulltimer?: boolean } | undefined): Promise<boolean> {
   return hasMenuAccessFor(user, GIVING_MENU, 'read');

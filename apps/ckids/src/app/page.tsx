@@ -440,7 +440,7 @@ function RedeemTab({ hadiah, onClose }: { hadiah: Hadiah; onClose: () => void })
           onScan={(scanned) => {
             setKode(scanned);
             setScannerOpen(false);
-            setTimeout(() => lookupMut.mutate(undefined), 100);
+            lookupMut.mutate(scanned);
           }}
         />
       )}

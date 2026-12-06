@@ -738,8 +738,11 @@ reservasiRouter.get('/active-today', requireAnyScanner, async (req, res) => {
   const mode = typeof req.query.mode === 'string' ? req.query.mode : '';
   if (!jemaatId) throw BadRequest('jemaatId required');
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // `tanggal` (YYYY-MM-DD, tanggal lokal meja CKids) — tanggalIbadah disimpan
+  // sebagai tengah malam UTC tanggal lokal; tanpa param pakai jam server (lama).
+  const tanggalQ = typeof req.query.tanggal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.tanggal) ? req.query.tanggal : null;
+  const today = tanggalQ ? new Date(`${tanggalQ}T00:00:00.000Z`) : new Date();
+  if (!tanggalQ) today.setHours(0, 0, 0, 0);
   const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
 
   const where: any = {
@@ -770,9 +773,21 @@ reservasiRouter.get('/active-today', requireAnyScanner, async (req, res) => {
     },
     orderBy: { joinedAt: 'desc' },
   });
+  // Poin kehadiran anak sudah diberikan? (meja CKids menampilkan tombol "Beri poin" bila belum)
+  const awarded = await pointAwardedIds(items.filter((r) => r.ibadah.isKidsIbadah).map((r) => r.id));
 
-  res.json({ success: true, data: items });
+  res.json({ success: true, data: items.map((r) => ({ ...r, pointAwarded: awarded.has(r.id) })) });
 });
+
+/** Reservasi yang sudah mendapat poin kehadiran anak (KEHADIRAN_KIDS). */
+async function pointAwardedIds(reservasiIds: string[]): Promise<Set<string>> {
+  if (!reservasiIds.length) return new Set();
+  const rows = await prisma.pointTransaction.findMany({
+    where: { source: 'KEHADIRAN_KIDS', referenceId: { in: reservasiIds } },
+    select: { referenceId: true },
+  });
+  return new Set(rows.map((r) => r.referenceId).filter((x): x is string => !!x));
+}
 
 // ===== Reservasi ibadah anak milik 1 jemaat di tanggal tertentu =====
 // GET /admin/reservasi/kids-reserved?jemaatId=&tanggal=YYYY-MM-DD
@@ -894,9 +909,18 @@ reservasiRouter.post('/walk-in', requireAnyScanner, async (req, res) => {
       // Reservasi dibatalkan jemaat (bisa dari app) tapi ternyata datang →
       // tetap check-in (diproses sama seperti RESERVE di bawah).
       if (existing.status === 'JOIN') {
+        // Anak yang sudah self check-in lewat app (orang tua / wali) tetap bisa
+        // diberi poin di meja CKids → kirim kode jemput + status poin.
+        const pointAwarded = ibadah.isKidsIbadah ? (await pointAwardedIds([existing.id])).has(existing.id) : false;
         return res.json({
           success: true,
-          data: { tamu, reservasi: existing, jemaat, ibadahNama: ibadah.nama },
+          data: {
+            tamu,
+            reservasi: existing,
+            jemaat,
+            ibadahNama: ibadah.nama,
+            ...(ibadah.isKidsIbadah ? { pickupCode: existing.pickupCode, pointAwarded, isKidsIbadah: true } : {}),
+          },
           meta: { alreadyDone: true, walkIn: false },
           message: `Sudah check-in sebelumnya (${existing.joinedAt?.toISOString()})`,
         });

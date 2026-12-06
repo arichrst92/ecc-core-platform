@@ -198,8 +198,9 @@ function AdjustPointContent() {
               onScan={(scanned) => {
                 setKode(scanned);
                 setScannerOpen(false);
-                // Auto-fire lookup setelah scan sukses
-                setTimeout(() => lookupMut.mutate(undefined), 100);
+                // Lookup langsung dengan hasil scan (jangan lewat state `kode` —
+                // bisa masih berisi kode lama sehingga anak yang dicari salah / tidak ketemu).
+                lookupMut.mutate(scanned);
               }}
             />
           )}

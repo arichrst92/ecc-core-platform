@@ -33,6 +33,9 @@ summary: Alur check-in anak di meja CKids, kode jemput 6 digit, batas usia 13 ta
 - Kehadiran ibadah anak memberi **point** otomatis (POINT_EARNED); admin bisa **adjust** manual (POINT_ADJUSTED). Point hanya untuk ibadah anak.
 - Tab CKids di app: pilih anak & cabang → **Point Balance** + tab **Katalog Hadiah | Riwayat Tukar** (2.5.1; dulu memanjang ke bawah). Cabang bawaan = **cabang aktif** di app (2.5.1), lalu cabang dengan point terbanyak; riwayat mengikuti cabang terpilih. Tukar di stall dengan **Tunjukkan QR ke Stall** → GIFT_REDEEMED (notifikasi berisi sisa point).
 - "Point sudah pernah di-award" → point kehadiran itu sudah diberikan.
+- **Poin untuk anak yang sudah self check-in lewat app** (2026-12): scan QR anak di meja CKids → muncul "Sudah check-in sebelumnya" lalu dialog poin (bila belum diberi). Di kotak "Sudah check-in hari ini" ada tombol **Beri poin** per ibadah anak (tanda "✓ poin" bila sudah).
+- **Scan QR dari cabang lain / tamu anak** ditemukan (kode QR unik di semua cabang; dulu hanya cabang terpilih → "Kode tidak ditemukan").
+- **QR anak kosong / "belum punya kode"** → sejak 2026-12 kode jemaat dibuat otomatis untuk semua jemaat (termasuk hasil sinkron Shiftsoft); minta buka ulang halaman QR.
 
 ## Akses petugas
 - Portal → **Akses CKids**: beri jemaat akses "Scanner Ibadah" dan/atau "Gift Stall". Tanpa akses → "Fitur ini hanya untuk petugas CKids."

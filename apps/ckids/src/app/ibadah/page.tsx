@@ -79,6 +79,8 @@ interface ActiveReservasi {
   pickupCode: string | null;
   checkedOutAt: string | null;
   pickedUpAt: string | null;
+  /** Poin kehadiran anak sudah diberikan untuk reservasi ini. */
+  pointAwarded?: boolean;
   ibadah: {
     id: string;
     nama: string;
@@ -324,8 +326,10 @@ function JemaatSearchStep({
 
   const lookupByKodeMut = useMutation({
     mutationFn: async (kode: string) => {
+      // Kode QR unik di semua cabang → jangan disaring cabang terpilih
+      // (anak cabang lain / tamu anak tetap ditemukan).
       const res = await apiClient.get<{ data: JemaatItem[] }>('/admin/jemaat', {
-        params: { cabangId, search: kode, limit: 5, jenis: 'semua' },
+        params: { search: kode, limit: 5, jenis: 'semua' },
       });
       const match = res.data.data.find(
         (j) => j.kode?.toUpperCase() === kode.toUpperCase(),
@@ -664,11 +668,11 @@ function ActionPanel({
 
   // Fetch active reservasi hari ini untuk auto-detect ibadah checkout/pickup
   const activeQ = useQuery({
-    queryKey: ['reservasi', 'active-today', jemaat.id],
+    queryKey: ['reservasi', 'active-today', jemaat.id, localYmd()],
     queryFn: async () => {
       const res = await apiClient.get<{ data: ActiveReservasi[] }>(
         '/admin/reservasi/active-today',
-        { params: { jemaatId: jemaat.id } },
+        { params: { jemaatId: jemaat.id, tanggal: localYmd() } },
       );
       return res.data.data;
     },
@@ -706,9 +710,9 @@ function ActionPanel({
         (ibadahQ.data ?? []).find((i) => i.id === finalIbadahId)?.nama ??
         reservedPending.find((r) => r.ibadah.id === finalIbadahId)?.ibadah.nama ??
         '';
-      return { data: res.data.data, action, ibadahNama: ibNama };
+      return { data: res.data.data, meta: res.data.meta, action, ibadahNama: ibNama };
     },
-    onSuccess: ({ data, action, ibadahNama }) => {
+    onSuccess: ({ data, meta, action, ibadahNama }) => {
       const ibId = data?.reservasi?.ibadahId ?? ibadahId;
       const ib =
         (ibadahQ.data ?? []).find((i) => i.id === ibId) ??
@@ -723,13 +727,16 @@ function ActionPanel({
           tanggalIbadah: tanggal,
         });
       }
-      toast.success(`${MODE_META[action].label} berhasil`);
-      setLastResult({ ok: true, action, data, ibadahNama });
+      toast.success(meta?.alreadyDone && action === 'checkin' ? 'Sudah check-in sebelumnya' : `${MODE_META[action].label} berhasil`);
+      setLastResult({ ok: true, action, data, ibadahNama, alreadyDone: !!meta?.alreadyDone });
       qc.invalidateQueries({ queryKey: ['kehadiran'] });
       qc.invalidateQueries({ queryKey: ['reservasi', 'active-today'] });
       qc.invalidateQueries({ queryKey: ['reservasi', 'kids-reserved'] });
 
-      if (action === 'checkin' && data?.pickupCode && data?.reservasi?.id) {
+      // Poin: setelah check-in anak — juga bila anak sudah self check-in lewat
+      // app (orang tua / wali) dan poinnya belum diberikan.
+      const kids = !!(data?.pickupCode || data?.isKidsIbadah || ib?.isKidsIbadah);
+      if (action === 'checkin' && kids && data?.reservasi?.id && !data?.pointAwarded) {
         setPointDialog({
           reservasiId: data.reservasi.id,
           jemaatNama: jemaat.namaLengkap,
@@ -866,6 +873,18 @@ function ActionPanel({
                   {r.pickedUpAt && (
                     <span className="text-neutral-500 text-[10px]">✓ dijemput</span>
                   )}
+                  {r.ibadah.isKidsIbadah &&
+                    (r.pointAwarded ? (
+                      <span className="text-neutral-500 text-[10px]">✓ poin</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPointDialog({ reservasiId: r.id, jemaatNama: jemaat.namaLengkap })}
+                        className="inline-flex items-center gap-0.5 bg-kids-600 text-white px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                      >
+                        <Award className="w-3 h-3" /> Beri poin
+                      </button>
+                    ))}
                 </div>
               ))}
             </div>
@@ -1029,7 +1048,9 @@ function ActionPanel({
               <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0" />
               <div className="flex-1 text-sm">
                 <div className="font-semibold">
-                  {MODE_META[lastResult.action as Mode].label} berhasil
+                  {lastResult.data?.reservasi && lastResult.action === 'checkin' && lastResult.alreadyDone
+                    ? 'Sudah check-in sebelumnya'
+                    : `${MODE_META[lastResult.action as Mode].label} berhasil`}
                 </div>
                 <div className="text-xs mt-1 flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5" />
@@ -1102,6 +1123,7 @@ function PointAwardDialog({
         `+${amount} pts. Balance: ${newBalance.toLocaleString('id-ID')}`,
       );
       qc.invalidateQueries({ queryKey: ['gift-stall'] });
+      qc.invalidateQueries({ queryKey: ['reservasi', 'active-today'] });
       onClose();
     },
     onError: (e: any) =>

@@ -732,6 +732,11 @@ function ActionPanel({
       qc.invalidateQueries({ queryKey: ['kehadiran'] });
       qc.invalidateQueries({ queryKey: ['reservasi', 'active-today'] });
       qc.invalidateQueries({ queryKey: ['reservasi', 'kids-reserved'] });
+      if (data?.autoPoint) {
+        // Poin kehadiran +2 otomatis saat check-in anak (server, sekali per reservasi).
+        toast.success(`+${data.autoPoint.amount} poin untuk ${jemaat.namaLengkap}. Saldo: ${Number(data.autoPoint.newBalance).toLocaleString('id-ID')}`);
+        qc.invalidateQueries({ queryKey: ['gift-stall'] });
+      }
 
       // Poin: setelah check-in anak — juga bila anak sudah self check-in lewat
       // app (orang tua / wali) dan poinnya belum diberikan.
@@ -1057,6 +1062,12 @@ function ActionPanel({
                   <strong>{jemaat.namaLengkap}</strong> ·{' '}
                   {lastResult.ibadahNama || selectedIbadah?.nama}
                 </div>
+                {lastResult.data?.autoPoint && (
+                  <div className="text-xs mt-1 flex items-center gap-1.5 font-semibold">
+                    <Award className="w-3.5 h-3.5" /> +{lastResult.data.autoPoint.amount} poin otomatis · saldo{' '}
+                    {Number(lastResult.data.autoPoint.newBalance).toLocaleString('id-ID')}
+                  </div>
+                )}
                 {lastResult.data?.pickupCode && (
                   <div className="mt-2 bg-white/70 border border-current/20 rounded px-2 py-2 text-center">
                     <div className="text-xs">Kode Jemput:</div>

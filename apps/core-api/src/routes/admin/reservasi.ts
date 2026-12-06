@@ -789,6 +789,51 @@ async function pointAwardedIds(reservasiIds: string[]): Promise<Set<string>> {
   return new Set(rows.map((r) => r.referenceId).filter((x): x is string => !!x));
 }
 
+/** Poin otomatis saat anak di-check-in di meja CKids / oleh petugas scan (2026-12). */
+export const KIDS_CHECKIN_POINT = 2;
+
+/**
+ * Beri poin kehadiran anak sekali per reservasi (idempoten, aman dari scan ganda).
+ * Return null bila sudah pernah diberi / tidak bisa (mis. petugas tanpa data jemaat).
+ */
+async function awardKidsCheckinPoint(
+  reservasiId: string,
+  byJemaatId: string | undefined,
+  amount = KIDS_CHECKIN_POINT,
+): Promise<{ amount: number; newBalance: number } | null> {
+  if (!byJemaatId) return null;
+  const r = await prisma.reservasi.findUnique({
+    where: { id: reservasiId },
+    select: { status: true, jemaatId: true, jemaat: { select: { namaLengkap: true } }, ibadah: { select: { nama: true, cabangId: true, isKidsIbadah: true } } },
+  });
+  if (!r || r.status !== 'JOIN' || !r.ibadah.isKidsIbadah) return null;
+  const res = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`kids-point:${reservasiId}`}))`;
+    const done = await tx.pointTransaction.findFirst({ where: { source: 'KEHADIRAN_KIDS', referenceId: reservasiId }, select: { id: true } });
+    if (done) return null;
+    const balance = await tx.jemaatPointBalance.upsert({
+      where: { jemaatId_cabangId: { jemaatId: r.jemaatId, cabangId: r.ibadah.cabangId } },
+      create: { jemaatId: r.jemaatId, cabangId: r.ibadah.cabangId, balance: amount },
+      update: { balance: { increment: amount } },
+    });
+    await tx.pointTransaction.create({
+      data: {
+        jemaatId: r.jemaatId,
+        cabangId: r.ibadah.cabangId,
+        type: 'EARN',
+        amount,
+        source: 'KEHADIRAN_KIDS',
+        referenceId: reservasiId,
+        note: `Kehadiran ${r.ibadah.nama} (otomatis saat check-in)`,
+        createdById: byJemaatId,
+      },
+    });
+    return { amount, newBalance: balance.balance };
+  });
+  if (res) void notifyPointEarned(r.jemaatId, r.jemaat.namaLengkap, res.amount, res.newBalance, r.ibadah.nama).catch(() => {});
+  return res;
+}
+
 // ===== Reservasi ibadah anak milik 1 jemaat di tanggal tertentu =====
 // GET /admin/reservasi/kids-reserved?jemaatId=&tanggal=YYYY-MM-DD
 // Dipakai meja CKids: anak yang sudah reservasi langsung terpilih ibadahnya
@@ -911,6 +956,8 @@ reservasiRouter.post('/walk-in', requireAnyScanner, async (req, res) => {
       if (existing.status === 'JOIN') {
         // Anak yang sudah self check-in lewat app (orang tua / wali) tetap bisa
         // diberi poin di meja CKids → kirim kode jemput + status poin.
+        // Anak yang self check-in lewat app datang ke meja → poin otomatis (sekali).
+        const autoPoint = ibadah.isKidsIbadah ? await awardKidsCheckinPoint(existing.id, req.user?.jemaatId).catch(() => null) : null;
         const pointAwarded = ibadah.isKidsIbadah ? (await pointAwardedIds([existing.id])).has(existing.id) : false;
         return res.json({
           success: true,
@@ -919,7 +966,7 @@ reservasiRouter.post('/walk-in', requireAnyScanner, async (req, res) => {
             reservasi: existing,
             jemaat,
             ibadahNama: ibadah.nama,
-            ...(ibadah.isKidsIbadah ? { pickupCode: existing.pickupCode, pointAwarded, isKidsIbadah: true } : {}),
+            ...(ibadah.isKidsIbadah ? { pickupCode: existing.pickupCode, pointAwarded, isKidsIbadah: true, autoPoint } : {}),
           },
           meta: { alreadyDone: true, walkIn: false },
           message: `Sudah check-in sebelumnya (${existing.joinedAt?.toISOString()})`,
@@ -955,9 +1002,17 @@ reservasiRouter.post('/walk-in', requireAnyScanner, async (req, res) => {
       if (ibadah.isKidsIbadah && pickupCode) {
         void notifyKidsCheckin(jemaat.id, jemaat.namaLengkap, ibadah.nama, pickupCode, updated.id);
       }
+      const autoPoint = ibadah.isKidsIbadah ? await awardKidsCheckinPoint(updated.id, req.user?.jemaatId).catch(() => null) : null;
       return res.json({
         success: true,
-        data: { tamu, reservasi: updated, jemaat, ibadahNama: ibadah.nama, pickupCode },
+        data: {
+          tamu,
+          reservasi: updated,
+          jemaat,
+          ibadahNama: ibadah.nama,
+          pickupCode,
+          ...(ibadah.isKidsIbadah ? { isKidsIbadah: true, autoPoint, pointAwarded: !!autoPoint } : {}),
+        },
         // Sudah reservasi sebelumnya → bukan walk-in (kecuali datang terlambat).
         meta: { alreadyDone: false, walkIn: late, late },
         message: pickupCode
@@ -998,9 +1053,17 @@ reservasiRouter.post('/walk-in', requireAnyScanner, async (req, res) => {
     if (ibadah.isKidsIbadah && pickupCode) {
       void notifyKidsCheckin(jemaat.id, jemaat.namaLengkap, ibadah.nama, pickupCode, created.id);
     }
+    const autoPoint = ibadah.isKidsIbadah ? await awardKidsCheckinPoint(created.id, req.user?.jemaatId).catch(() => null) : null;
     return res.status(201).json({
       success: true,
-      data: { tamu, reservasi: created, jemaat, ibadahNama: ibadah.nama, pickupCode },
+      data: {
+        tamu,
+        reservasi: created,
+        jemaat,
+        ibadahNama: ibadah.nama,
+        pickupCode,
+        ...(ibadah.isKidsIbadah ? { isKidsIbadah: true, autoPoint, pointAwarded: !!autoPoint } : {}),
+      },
       // Tanpa reservasi sebelumnya → walk-in.
       meta: { alreadyDone: false, walkIn: true },
       message: pickupCode
@@ -1121,6 +1184,17 @@ export async function notifyKidsCheckin(
     actionUrl: '/my-reservasi',
     metadata: { anakId, reservasiId, pickupCode, ibadahNama },
   });
+  // Self check-in lewat app (orang tua / wali) → poin diambil di CKids stall (2026-12).
+  const r = await prisma.reservasi.findUnique({ where: { id: reservasiId }, select: { checkinMethod: true } });
+  if (r?.checkinMethod === 'SELF' && !(await pointAwardedIds([reservasiId])).has(reservasiId)) {
+    await createNotificationBatch(guardians, {
+      type: 'CKIDS_CHECKIN',
+      title: `Ambil point ${anakNama} di CKids stall`,
+      body: `Untuk mendapatkan point setelah self check-in ${anakNama} di ${ibadahNama}, silakan mendatangi CKids stall.`,
+      actionUrl: '/my-reservasi',
+      metadata: { anakId, reservasiId, ibadahNama, kind: 'POINT_AT_STALL' },
+    });
+  }
 }
 
 /**

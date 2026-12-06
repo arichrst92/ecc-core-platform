@@ -152,8 +152,11 @@ function UniversalFormEditor() {
       } else {
         await apiClient.put(`/admin/universal-form/${id}`, payload);
         toast.success('Tersimpan');
+        // Tunggu data terbaru dulu, baru isi ulang editor. Dulu editor diisi ulang
+        // dari data LAMA (sebelum simpan): field baru hilang dari layar & field yang
+        // dihapus muncul lagi → simpan berikutnya "Ada field yang tidak dikenal".
+        await qc.invalidateQueries({ queryKey: ['uf-detail', id] });
         setLoaded(false);
-        qc.invalidateQueries({ queryKey: ['uf-detail', id] });
         qc.invalidateQueries({ queryKey: ['uf-list'] });
         qc.invalidateQueries({ queryKey: ['uf-options'] });
       }

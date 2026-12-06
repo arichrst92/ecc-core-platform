@@ -291,9 +291,11 @@ universalFormRouter.put('/:id', W, async (req, res) => {
   if (hasResponses && before.anonim !== input.anonim)
     throw BadRequest('Pengaturan anonim tidak bisa diubah setelah ada respons.');
   const existing = new Map(before.fields.map((f) => [f.id, f]));
+  // Field dengan id yang sudah tidak ada (editor memakai data lama / dihapus admin
+  // lain) → disimpan sebagai field baru, bukan ditolak (isian admin tidak hilang).
+  for (const f of input.fields) if (f.id && !existing.has(f.id)) delete f.id;
   for (const f of input.fields) {
     const old = f.id ? existing.get(f.id) : undefined;
-    if (f.id && !old) throw BadRequest('Ada field yang tidak dikenal. Muat ulang halaman.');
     if (old && hasResponses && old.tipe !== f.tipe) throw BadRequest(`Jenis field "${old.label}" tidak bisa diubah karena sudah ada jawaban.`);
   }
   const keep = new Set(input.fields.filter((f) => f.id).map((f) => f.id!));

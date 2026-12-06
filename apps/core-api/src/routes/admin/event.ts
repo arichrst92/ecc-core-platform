@@ -56,6 +56,7 @@ import { getFamilyJemaatIds } from '../../lib/family-relation.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { hasMenuAccessFor, requireMenuP } from '../../middleware/require-menu.js';
 import { lockEventParam } from '../../lib/event-lock.js';
+import { awardEventKidsPoint } from '../../lib/event-kids-point.js';
 import { GIVING_HIDDEN_NOTE, PAY_MENU_SUKARELA, PAY_MENU_TETAP, hideGivingFor, maskGivingRow, payMenuFor } from '../../lib/giving-privacy.js';
 import { paymentOkForCheckin, paymentStatusOf, selfCancelBlockedReason } from '../../lib/event-payment.js';
 import { createNotification } from '../../lib/notification.js';
@@ -84,6 +85,25 @@ import {
   revokeEventRole,
   syncEventRoleForStatus,
 } from '../../lib/event-role.js';
+
+/** Kolom event anak + point otomatis (2026-12). Bukan event anak → point dikosongkan. */
+function kidsEventData(
+  input: { isKidsEvent?: boolean; kidsPoint?: number | null; kidsPointVia?: string[] },
+  create: boolean,
+): { isKidsEvent?: boolean; kidsPoint?: number | null; kidsPointVia?: string[] } {
+  if (input.isKidsEvent === undefined && !create) {
+    return {
+      ...(input.kidsPoint !== undefined ? { kidsPoint: input.kidsPoint || null } : {}),
+      ...(input.kidsPointVia !== undefined ? { kidsPointVia: [...new Set(input.kidsPointVia)] } : {}),
+    };
+  }
+  const on = !!input.isKidsEvent;
+  return {
+    isKidsEvent: on,
+    kidsPoint: on ? input.kidsPoint || null : null,
+    kidsPointVia: on ? [...new Set(input.kidsPointVia ?? ['SCAN', 'PORTAL'])] : [],
+  };
+}
 
 export const eventRouter = Router();
 
@@ -750,6 +770,7 @@ eventRouter.post('/', W(), async (req, res) => {
       butuhKehadiran: input.butuhKehadiran ?? false,
       allowSelfCheckin: input.allowSelfCheckin ?? false,
       wajibDaftar: input.wajibDaftar ?? true,
+      ...kidsEventData(input, true),
       registrasiTutupMenit: input.registrasiTutupMenit ?? null,
       checkinBukaMenit: input.checkinBukaMenit ?? null,
       checkinTutupMenit: input.checkinTutupMenit ?? null,
@@ -835,6 +856,9 @@ eventRouter.post('/:id/duplicate', async (req, res) => {
         allowReview: src.allowReview,
         allowSelfCheckin: src.allowSelfCheckin,
         wajibDaftar: src.wajibDaftar,
+        isKidsEvent: src.isKidsEvent,
+        kidsPoint: src.kidsPoint,
+        kidsPointVia: src.kidsPointVia,
         registrasiTutupMenit: src.registrasiTutupMenit,
         checkinBukaMenit: src.checkinBukaMenit,
         checkinTutupMenit: src.checkinTutupMenit,
@@ -945,6 +969,7 @@ eventRouter.patch('/:id', W(), async (req, res) => {
     butuhKehadiran: input.butuhKehadiran,
     allowSelfCheckin: input.allowSelfCheckin,
     wajibDaftar: input.wajibDaftar,
+    ...kidsEventData(input, false),
     registrasiTutupMenit: input.registrasiTutupMenit,
     checkinBukaMenit: input.checkinBukaMenit,
     checkinTutupMenit: input.checkinTutupMenit,
@@ -1241,6 +1266,7 @@ async function markParticipationHadir(
     });
   }
   await syncEventRoleForStatus(event, updated.jemaatId, 'HADIR');
+  void awardEventKidsPoint(updated.id, 'PORTAL', req.user?.jemaatId);
   audit(req, {
     action: 'UPDATE',
     resource: 'event_participation',
@@ -2934,6 +2960,7 @@ eventRouter.patch('/:id/peserta/:participationId', W(), async (req, res) => {
   if (input.status && input.status !== before.status) {
     await syncEventRoleForStatus(before.event, before.jemaatId, input.status);
   }
+  if (input.status === 'HADIR' && before.status !== 'HADIR') void awardEventKidsPoint(updated.id, 'PORTAL', req.user?.jemaatId);
   // Dibatalkan admin → beri tahu jemaat (sebelumnya diam-diam; tiket hilang begitu saja).
   if (input.status === 'BATAL' && before.status !== 'BATAL') {
     void createNotification({
@@ -3122,8 +3149,10 @@ eventRouter.post('/:id/checkin', async (req, res) => {
       include: { jemaat: { select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true } } },
     });
     const tamu = await scanTamuInfo(jemaat.id, updated.invitedByJemaatId);
+    // Event anak: point otomatis (sekali per peserta).
+    const autoPoint = await awardEventKidsPoint(updated.id, 'SCAN', req.user?.jemaatId);
     if (already) {
-      res.json({ success: true, data: { ...updated, tamu }, meta: { alreadyCheckedIn: true } });
+      res.json({ success: true, data: { ...updated, tamu, autoPoint }, meta: { alreadyCheckedIn: true } });
       return;
     }
     audit(req, {
@@ -3142,7 +3171,7 @@ eventRouter.post('/:id/checkin', async (req, res) => {
       metadata: { eventId: event.id, eventJudul: event.judul, participationId: updated.id },
     });
     void sendWaIfEnabled('EVENT_CHECKED_IN', jemaat.noHp, { nama: jemaat.namaLengkap, judul: event.judul });
-    res.json({ success: true, data: { ...updated, tamu }, meta: { alreadyCheckedIn: false, walkIn: true, late: false } });
+    res.json({ success: true, data: { ...updated, tamu, autoPoint }, meta: { alreadyCheckedIn: false, walkIn: true, late: false } });
     return;
   }
   if (!partisipasi) {
@@ -3182,9 +3211,11 @@ eventRouter.post('/:id/checkin', async (req, res) => {
 
   // Idempotent: sudah HADIR → return data tanpa update
   if (partisipasi.status === 'HADIR') {
+    // Anak yang sudah self check-in lalu discan petugas → point (bila belum).
+    const autoPoint = await awardEventKidsPoint(partisipasi.id, 'SCAN', req.user?.jemaatId);
     return res.json({
       success: true,
-      data: { ...partisipasi, jemaat, tamu },
+      data: { ...partisipasi, jemaat, tamu, autoPoint },
       meta: { alreadyCheckedIn: true },
     });
   }
@@ -3238,7 +3269,8 @@ eventRouter.post('/:id/checkin', async (req, res) => {
     judul: event.judul,
   });
 
-  res.json({ success: true, data: { ...updated, tamu }, meta: { alreadyCheckedIn: false, walkIn: late, late } });
+  const autoPoint = await awardEventKidsPoint(updated.id, 'SCAN', req.user?.jemaatId);
+  res.json({ success: true, data: { ...updated, tamu, autoPoint }, meta: { alreadyCheckedIn: false, walkIn: late, late } });
 });
 
 // ============================================================
@@ -3350,6 +3382,7 @@ eventRouter.post('/:id/walk-in-guest', async (req, res) => {
     });
   }
   await syncEventRoleForStatus(event, tamu.id, 'HADIR');
+  void awardEventKidsPoint(participation.id, 'SCAN', caller.jemaatId);
   audit(req, {
     action: 'CREATE',
     resource: 'event_participation',

@@ -4,7 +4,8 @@ import { FormEmbedSection, useFormEmbeds } from '@/components/universal-form/emb
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { X, Loader2, Plus, Trash2, ShieldCheck } from 'lucide-react';
+import { X, Loader2, Plus, Trash2, ShieldCheck, Baby } from 'lucide-react';
+import { KIDS_POINT_VIA, KIDS_POINT_VIA_LABEL, type KidsPointVia } from '@ecc/shared-types';
 import { apiClient } from '@/lib/api-client';
 import { todayYmd } from '@/lib/dates';
 import { MarkdownEditor } from '@/components/announcement/markdown-editor';
@@ -40,6 +41,10 @@ export type EventFormValues = {
   wajibDaftar?: boolean;
   /** Rating & ulasan peserta dari tiket di app. */
   allowReview?: boolean;
+  /** Event anak (2026-12): point CKids otomatis saat anak check-in. */
+  isKidsEvent?: boolean;
+  kidsPoint?: number | string | null;
+  kidsPointVia?: KidsPointVia[];
   /** Radius self check-in (meter). '' / null = di mana saja. */
   selfCheckinRadiusM?: number | string | null;
   /** Jendela per event (2026-11). '' / null = aturan bawaan. */
@@ -108,6 +113,9 @@ const EMPTY: EventFormValues = {
   allowSelfCheckin: false,
   wajibDaftar: true,
   allowReview: true,
+  isKidsEvent: false,
+  kidsPoint: '',
+  kidsPointVia: ['SCAN', 'PORTAL'],
   isPublished: false,
 };
 
@@ -222,6 +230,9 @@ export function EventFormModal({
         allowSelfCheckin: (dv.allowSelfCheckin as boolean) ?? false,
         wajibDaftar: (dv.wajibDaftar as boolean | undefined) ?? true,
         allowReview: (dv.allowReview as boolean) ?? true,
+        isKidsEvent: (dv.isKidsEvent as boolean | undefined) ?? false,
+        kidsPoint: (dv.kidsPoint as number | null | undefined) ?? '',
+        kidsPointVia: (dv.kidsPointVia as KidsPointVia[] | undefined)?.length ? (dv.kidsPointVia as KidsPointVia[]) : ['SCAN', 'PORTAL'],
         selfCheckinRadiusM: (dv.selfCheckinRadiusM as number | null | undefined) ?? '',
         registrasiTutupMenit: (dv.registrasiTutupMenit as number | null | undefined) ?? '',
         checkinBukaMenit: (dv.checkinBukaMenit as number | null | undefined) ?? '',
@@ -327,6 +338,9 @@ export function EventFormModal({
       checkinBukaMenit: numOrNull(values.checkinBukaMenit),
       checkinTutupMenit: numOrNull(values.checkinTutupMenit),
       checkinTutupAcuan: values.checkinTutupAcuan || null,
+      isKidsEvent: !!values.isKidsEvent,
+      kidsPoint: values.isKidsEvent ? numOrNull(values.kidsPoint) : null,
+      kidsPointVia: values.isKidsEvent ? values.kidsPointVia ?? [] : [],
     };
     if (roleConfigReady) {
       payload.roleRequirements = reqs.filter((r) => r.roleId);
@@ -847,6 +861,71 @@ export function EventFormModal({
                   </label>
                 );
               })()}
+              {/* Event anak (2026-12): point CKids otomatis saat check-in */}
+              <div className="mt-2 p-3 border border-neutral-200 rounded-lg space-y-2">
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!!values.isKidsEvent}
+                    onChange={(e) => patch({ isKidsEvent: e.target.checked })}
+                    className="w-4 h-4 accent-brand-500 mt-0.5"
+                  />
+                  <div>
+                    <div className="text-sm font-medium text-neutral-900 flex items-center gap-1.5">
+                      <Baby className="w-4 h-4 text-pink-600" /> Event anak
+                    </div>
+                    <div className="text-xs text-neutral-500 mt-0.5">
+                      Anak sampai usia 13 tahun (atau tanggungan / tamu anak tanpa tanggal lahir) yang check-in mendapat point CKids
+                      otomatis — sekali per anak per event. Point masuk ke cabang event (event sinode → cabang anak).
+                    </div>
+                  </div>
+                </label>
+                {values.isKidsEvent ? (
+                  <div className="pl-6 space-y-2">
+                    <div className="flex items-center gap-2 text-sm text-neutral-700 flex-wrap">
+                      Point reward
+                      <input
+                        type="number"
+                        min={0}
+                        max={1000}
+                        value={values.kidsPoint ?? ''}
+                        placeholder="mis. 2"
+                        onChange={(e) => patch({ kidsPoint: e.target.value })}
+                        className="w-24 h-8 px-2 border border-neutral-300 rounded-md text-sm"
+                      />
+                      point per anak saat check-in
+                    </div>
+                    <div className="text-xs font-medium text-neutral-700">Diberikan saat check-in lewat:</div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {KIDS_POINT_VIA.map((v) => {
+                        const on = (values.kidsPointVia ?? []).includes(v);
+                        return (
+                          <label key={v} className="inline-flex items-center gap-1.5 text-sm text-neutral-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              onChange={(e) =>
+                                patch({
+                                  kidsPointVia: e.target.checked
+                                    ? [...(values.kidsPointVia ?? []), v]
+                                    : (values.kidsPointVia ?? []).filter((x) => x !== v),
+                                })
+                              }
+                              className="w-4 h-4 accent-brand-500"
+                            />
+                            {KIDS_POINT_VIA_LABEL[v]}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <div className="text-xs text-neutral-500">
+                      Self check-in tidak dicentang → orang tua mendapat notifikasi untuk mengambil point ke petugas; point diberikan saat
+                      petugas scan QR anak. Kosongkan point (0) = event anak tanpa point otomatis.
+                      {!values.butuhKehadiran ? ' Aktifkan "Event ini butuh kehadiran" supaya ada check-in.' : ''}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
               {values.butuhKehadiran && values.allowSelfCheckin ? (
                 <div className="mt-2 p-3 border border-neutral-200 rounded-lg space-y-2">
                   <div className="text-sm font-medium text-neutral-900">Jam self check-in</div>

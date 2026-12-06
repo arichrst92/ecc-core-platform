@@ -577,6 +577,10 @@ export const SECTIONS: Section[] = [
         text: 'Event sukarela: siapa memberi berapa hanya terlihat dengan Role Access "Lihat Nominal Pemberian Sukarela" (Read) — berlaku di tab Peserta & Pembayaran, export Excel/PDF, profil jemaat, dan Elsa. Tanpa akses, nominal per orang, bukti transfer, dan total pembayaran event itu tampil "Tersembunyi". Verifikasi bukti transfer event sukarela memakai Role Access "Verifikasi Pemberian Sukarela" (event nominal tetap: "Verifikasi Pembayaran Event"); verifikator sukarela perlu juga "Lihat Nominal Pemberian Sukarela".',
       },
       {
+        kind: 'tip',
+        text: 'Event anak: di form event centang "Event anak", isi Point reward, lalu pilih cara check-in yang memberi point (scan petugas, self check-in orang tua, ditandai hadir di Portal). Anak ≤ 13 tahun yang check-in mendapat point CKids otomatis sekali per event. Bila self check-in tidak dipilih, orang tua diberi tahu untuk mengambil point ke petugas.',
+      },
+      {
         kind: 'paragraph',
         text: 'Event berbayar di Els App: untuk Nominal Sukarela (NOMINAL_BEBAS), pendaftaran + nominal + upload bukti transfer dilakukan di halaman web (eccchurch.global/event/…/pembayaran) sesuai aturan App Store. App membuka halaman itu dalam keadaan sudah login (token sekali pakai, sesi 30 menit), jemaat memilih diri sendiri / anggota keluarga, mengisi nominal (min Rp 1.000/orang), lalu upload bukti. Tombol "Kembali ke Els App" menutup browser dan kembali ke app.',
       },

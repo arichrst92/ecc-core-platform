@@ -12,6 +12,7 @@ import { eventCancelClosesAt, eventOnlineRegClosesAt, eventRegistrationClosesAt,
 import { requiresPayment } from './event-payment.js';
 import { walkInAllowed } from './event-walkin.js';
 import { calendarDateOf, instantInTzLabel, tzOr } from './tz.js';
+import { KIDS_POINT_VIA_LABEL, type KidsPointVia } from '@ecc/shared-types';
 
 export type RuleTone = 'info' | 'ok' | 'warn' | 'off';
 export type EventRule = { key: string; judul: string; isi: string; tone: RuleTone };
@@ -34,6 +35,9 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
       butuhKehadiran: true,
       allowSelfCheckin: true,
       wajibDaftar: true,
+      isKidsEvent: true,
+      kidsPoint: true,
+      kidsPointVia: true,
       selfCheckinRadiusM: true,
       latitude: true,
       isPublic: true,
@@ -189,5 +193,24 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
     isi: 'Admin event bisa menambah dan membatalkan peserta kapan saja, serta check-in peserta tanpa terikat jam di atas (untuk koreksi). Di hari acara, peserta yang ditambahkan admin bisa langsung ditandai hadir.',
     tone: 'info',
   });
+  // Event anak — point CKids otomatis (2026-12)
+  if (ev.isKidsEvent) {
+    const via = ev.kidsPointVia.map((v) => KIDS_POINT_VIA_LABEL[v as KidsPointVia] ?? v);
+    const pts = ev.kidsPoint ?? 0;
+    rules.push({
+      key: 'event-anak',
+      judul: 'Event anak & point',
+      isi:
+        pts > 0 && via.length
+          ? `Anak sampai usia 13 tahun yang check-in mendapat ${pts} point CKids otomatis (sekali per anak), lewat: ${via.join(', ')}.${
+              !ev.kidsPointVia.includes('SELF') && ev.kidsPointVia.includes('SCAN')
+                ? ' Self check-in orang tua tidak memberi point — orang tua diberi tahu untuk mengambil point ke petugas (scan QR anak).'
+                : ''
+            }${!ev.butuhKehadiran ? ' Event ini belum mencatat kehadiran, jadi belum ada check-in.' : ''}`
+          : 'Event anak tanpa point otomatis (point reward kosong atau belum ada cara check-in yang dipilih).',
+      tone: pts > 0 && via.length && ev.butuhKehadiran ? 'ok' : 'warn',
+    });
+  }
+
   return rules;
 }

@@ -33,6 +33,7 @@ import { tzOr } from '../../lib/tz.js';
 import { isLegacyApp } from '../../lib/client-kind.js';
 import { paymentOkForCheckin } from '../../lib/event-payment.js';
 import { createWalkInParticipation, walkInAllowed } from '../../lib/event-walkin.js';
+import { afterSelfCheckinKidsPoint } from '../../lib/event-kids-point.js';
 
 export const meEventCheckinRouter = Router();
 
@@ -232,6 +233,8 @@ meEventCheckinRouter.post('/:eventId', async (req, res) => {
           actionUrl: `/event/${event.id}`,
           metadata: { eventId: event.id, eventJudul: event.judul, participationId: p.id, via: 'self-checkin' },
         });
+        // Event anak: point otomatis / pengingat ambil point ke petugas.
+        void afterSelfCheckinKidsPoint(p.id, u.jemaatId);
         results.push({ jemaatId: id, namaLengkap: nama, result: 'CHECKED_IN' });
       } catch (e) {
         results.push({ jemaatId: id, namaLengkap: nama, result: 'FAILED', message: e instanceof Error ? e.message : 'Gagal check-in.' });
@@ -257,6 +260,7 @@ meEventCheckinRouter.post('/:eventId', async (req, res) => {
       metadata: { eventId: event.id, eventJudul: event.judul, participationId: r.participationId, via: 'self-checkin' },
     });
     void sendWaIfEnabled('EVENT_CHECKED_IN', r.noHp, { nama, judul: event.judul });
+    void afterSelfCheckinKidsPoint(r.participationId, u.jemaatId);
     results.push({ jemaatId: id, namaLengkap: nama, result: 'CHECKED_IN' });
   }
 

@@ -1619,6 +1619,13 @@ model Event {
   // scan usher membuat partisipasi HADIR. Hanya berlaku bila butuhKehadiran &
   // event tidak berbayar tetap (lib/event-walkin.ts walkInAllowed).
   wajibDaftar      Boolean @default(true) @map("wajib_daftar")
+  // Event anak (2026-12): anak ≤ KIDS_MAX_AGE yang check-in mendapat point CKids
+  // otomatis (kidsPoint, sekali per peserta). kidsPointVia = cara check-in yang
+  // memberi point: SCAN (petugas/usher), SELF (self check-in app), PORTAL (admin).
+  // Self check-in yang tidak termasuk → notifikasi "ambil point di petugas / CKids stall".
+  isKidsEvent      Boolean  @default(false) @map("event_anak")
+  kidsPoint        Int?     @map("poin_anak")
+  kidsPointVia     String[] @default([]) @map("poin_anak_via")
   // Jendela per ibadah/event (2026-11). NULL = aturan bawaan.
   //   registrasiTutupMenit : batas reservasi/daftar online = mulai − N menit (negatif = N menit SESUDAH mulai). Bawaan 0 (saat mulai).
   //   checkinBukaMenit     : self check-in dibuka N menit sebelum mulai. Bawaan 15.

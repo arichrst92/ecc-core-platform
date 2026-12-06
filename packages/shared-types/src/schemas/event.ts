@@ -3,6 +3,23 @@ import { checkinWindowFields } from './checkin-window.js';
 import { z } from 'zod';
 import { uuidSchema, emptyToUndefined, emptyToNull } from './common.js';
 
+/** Cara check-in yang memberi point di event anak. */
+export const KIDS_POINT_VIA = ['SCAN', 'SELF', 'PORTAL'] as const;
+export type KidsPointVia = (typeof KIDS_POINT_VIA)[number];
+export const KIDS_POINT_VIA_LABEL: Record<KidsPointVia, string> = {
+  SCAN: 'Scan petugas / usher',
+  SELF: 'Self check-in orang tua di app',
+  PORTAL: 'Ditandai hadir di Portal',
+};
+
+/** Event anak (2026-12): anak ≤ 13 th yang check-in mendapat point CKids otomatis. */
+const kidsEventFields = {
+  isKidsEvent: z.boolean().optional(),
+  // 0 / kosong = tanpa point otomatis.
+  kidsPoint: z.coerce.number().int().min(0).max(1000).nullable().optional(),
+  kidsPointVia: z.array(z.enum(KIDS_POINT_VIA)).max(3).optional(),
+};
+
 /** Radius self check-in (meter). '' / null = boleh di mana saja; undefined = tidak diubah. */
 const selfCheckinRadiusSchema = z
   .preprocess(
@@ -154,6 +171,8 @@ export const createEventSchema = z
     allowSelfCheckin: z.boolean().default(false),
     // false = boleh langsung hadir tanpa daftar (event tidak berbayar tetap).
     wajibDaftar: z.boolean().default(true),
+    // Event anak + point otomatis saat check-in (2026-12)
+    ...kidsEventFields,
     // Jendela pendaftaran online & self check-in (kosong = aturan bawaan)
     ...checkinWindowFields,
     // Rating & ulasan peserta dari tiket (off = tidak muncul di app)
@@ -231,6 +250,7 @@ export const updateEventSchema = z
     butuhKehadiran: z.boolean().optional(),
     allowSelfCheckin: z.boolean().optional(),
     wajibDaftar: z.boolean().optional(),
+    ...kidsEventFields,
     ...checkinWindowFields,
     allowReview: z.boolean().optional(),
     isPublished: z.boolean().optional(),

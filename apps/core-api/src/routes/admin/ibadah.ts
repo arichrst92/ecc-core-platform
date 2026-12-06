@@ -1001,7 +1001,8 @@ ibadahRouter.get('/:id/checkin/list', async (req, res) => {
       jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, tanggalLahir: true, isTamu: true, tamuKategori: true } },
     },
     orderBy: belum ? [{ jemaat: { namaLengkap: 'asc' } }] : [{ joinedAt: 'desc' }, { createdAt: 'desc' }],
-    take: 500,
+    // Dulu 500 → ibadah besar: jumlah di daftar scanner lebih kecil dari header.
+    take: 3000,
   });
 
   // Nama petugas yang scan (checkedInBy = userId) & pengundang tamu.

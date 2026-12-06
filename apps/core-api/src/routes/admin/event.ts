@@ -79,6 +79,7 @@ import { buildEventVisual } from '../../lib/event-visual.js';
 import { buildEventRules } from '../../lib/event-rules-text.js';
 import {
   assertEventEligible,
+  KIDS_EVENT_LABEL,
   isEligible,
   notEligibleMessage,
   requirementLabel,
@@ -546,6 +547,13 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
       } else if (myEligible === null) myEligible = true;
     }
   }
+  // Event anak: syarat usia ditampilkan (dicek per peserta saat daftar — orang tua
+  // tetap boleh menekan Daftar untuk anaknya, jadi myEligible tidak diubah).
+  if (item.isKidsEvent) {
+    requirementLabels.push(KIDS_EVENT_LABEL);
+    // Badge "Syarat terpenuhi" menyesatkan untuk orang tua → tanpa badge.
+    if (myEligible === true) myEligible = null;
+  }
   if (req.user) {
     const row = await prisma.eventParticipation.findUnique({
       where: { eventId_jemaatId: { eventId: item.id, jemaatId: req.user.jemaatId } },
@@ -682,7 +690,7 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
         myEligible === false
           ? audienceFailLabel
             ? notEligibleMessage([audienceFailLabel.charAt(0).toLowerCase() + audienceFailLabel.slice(1)])
-            : notEligibleMessage(requirementLabels)
+            : notEligibleMessage(requirementLabels.filter((l) => l !== KIDS_EVENT_LABEL))
           : null,
       grantLabel: item.grantRole
         ? requirementLabel({
@@ -1839,7 +1847,12 @@ eventRouter.get('/:id/checkin/stats', async (req, res) => {
     success: true,
     data: {
       eventId: event.id,
-      quotaPeserta: event.quotaPeserta,
+      // App (semua versi) menulis header "hadir/quotaPeserta" bila kuota diisi →
+      // angka kuota terbaca sebagai jumlah peserta & tidak sama dengan Portal.
+      // Dikirim null supaya header = hadir/total terdaftar aktif (sama dengan
+      // "Terdaftar aktif" di Portal). Kuota tetap tersedia di `kuota`.
+      quotaPeserta: null,
+      kuota: event.quotaPeserta,
       total,
       hadir: byStatus.HADIR,
       byStatus,
@@ -1897,7 +1910,8 @@ eventRouter.get('/:id/checkin/list', async (req, res) => {
       jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, tamuKategori: true } },
     },
     orderBy: belum ? [{ jemaat: { namaLengkap: 'asc' } }] : [{ attendedAt: 'desc' }, { updatedAt: 'desc' }],
-    take: 500,
+    // Dulu 500 → event besar: jumlah di daftar scanner lebih kecil dari Portal.
+    take: 3000,
   });
   const userIds = [...new Set(rows.map((r) => r.checkedInBy).filter((x): x is string => !!x))];
   const [inviters, users] = await Promise.all([

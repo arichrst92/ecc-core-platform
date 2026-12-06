@@ -7,7 +7,9 @@
 import type { Request } from 'express';
 import { prisma, type OtpPurpose, type OtpVerification } from '@ecc/database';
 import { generateOtp, hashOtp, verifyOtpHash } from '@ecc/auth';
+import { createHash } from 'node:crypto';
 import { BadRequest, Unauthorized } from './errors.js';
+import { logger } from './logger.js';
 
 export type OtpTarget = { noHp: string; email?: undefined } | { email: string; noHp?: undefined };
 
@@ -149,4 +151,38 @@ export function maskName(nama: string): string {
     .split(/\s+/)
     .map((w) => (w.length <= 2 ? `${w[0] ?? ''}*` : `${w.slice(0, 2)}${'*'.repeat(w.length - 2)}`))
     .join(' ');
+}
+
+/**
+ * Catat login email yang TIDAK mengirim apa pun (respons tetap umum ke jemaat).
+ * Email disamarkan + sidik 8 karakter (sha256) supaya admin bisa mencocokkan
+ * tanpa menyimpan alamat lengkap: hash8 = sha256("alamat@email").slice(0, 8).
+ * Cari di log: `[email-login] tidak dikirim`.
+ */
+export function logEmailLoginMiss(
+  route: 'magic-link' | 'email-otp',
+  email: string,
+  reason: 'TIDAK_TERDAFTAR' | 'GANDA' | 'NONAKTIF' | 'TAMU' | 'KODE_ADMIN_AKTIF',
+  jemaatId?: string | null,
+): void {
+  const e = email.trim().toLowerCase();
+  logger.warn(
+    {
+      route,
+      reason,
+      email: maskEmail(e),
+      hash8: createHash('sha256').update(e).digest('hex').slice(0, 8),
+      len: e.length,
+      nonAscii: /[^\x20-\x7e]/.test(e),
+      ...(jemaatId ? { jemaatId } : {}),
+    },
+    '[email-login] tidak dikirim',
+  );
+}
+
+/** Alasan email tidak dikirim (untuk log) — sama dengan aturan pengiriman. */
+export async function emailLoginMissReason(email: string): Promise<'TIDAK_TERDAFTAR' | 'GANDA'> {
+  const e = email.trim().toLowerCase();
+  const n = await prisma.jemaat.count({ where: { email: { equals: e, mode: 'insensitive' } } });
+  return n > 1 ? 'GANDA' : 'TIDAK_TERDAFTAR';
 }

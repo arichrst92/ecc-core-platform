@@ -44,6 +44,8 @@ import {
   consumeOtp,
   createOtp,
   findJemaatByEmail,
+  logEmailLoginMiss,
+  emailLoginMissReason,
   findVerifiedEnrollment,
   otpTtlSeconds,
   maskEmail,
@@ -1482,6 +1484,13 @@ authRouter.post('/email/request-magic-link', magicLinkLimiter, async (req, res) 
   const { email } = requestMagicLinkSchema.parse(req.body);
   const jemaat = await findJemaatByEmail(email);
   if (jemaat && jemaat.isActive && !jemaat.isTamu) await sendMagicLinkFor(jemaat, req);
+  else
+    logEmailLoginMiss(
+      'magic-link',
+      email,
+      !jemaat ? await emailLoginMissReason(email) : !jemaat.isActive ? 'NONAKTIF' : 'TAMU',
+      jemaat?.id,
+    );
   res.json({
     success: true,
     message: 'Kalau email terdaftar, link login sudah dikirim. Cek inbox Anda — bila tidak ada, cek juga folder Spam / Promosi.',
@@ -1541,6 +1550,13 @@ authRouter.post('/email/resend-magic-link', magicLinkLimiter, async (req, res) =
   const { email } = requestMagicLinkSchema.parse(req.body);
   const jemaat = await findJemaatByEmail(email);
   if (jemaat && jemaat.isActive && !jemaat.isTamu) await sendMagicLinkFor(jemaat, req);
+  else
+    logEmailLoginMiss(
+      'magic-link',
+      email,
+      !jemaat ? await emailLoginMissReason(email) : !jemaat.isActive ? 'NONAKTIF' : 'TAMU',
+      jemaat?.id,
+    );
   res.json({
     success: true,
     message: 'Link login baru sudah dikirim. Cek inbox Anda — bila tidak ada, cek juga folder Spam / Promosi.',
@@ -1568,6 +1584,7 @@ authRouter.post('/email-otp/request', otpRequestLimiter, async (req, res) => {
   } else {
     const j = await findJemaatByEmail(email);
     if (!j || !j.isActive || j.isTamu) {
+      logEmailLoginMiss('email-otp', email, !j ? await emailLoginMissReason(email) : !j.isActive ? 'NONAKTIF' : 'TAMU', j?.id);
       return res.json({ success: true, message: 'Kalau email terdaftar, kode OTP sudah dikirim.', data: { channel: 'email' } });
     }
     nama = j.namaLengkap;
@@ -1577,6 +1594,7 @@ authRouter.post('/email-otp/request', otpRequestLimiter, async (req, res) => {
       select: { id: true },
     });
     if (adminCode) {
+      logEmailLoginMiss('email-otp', email, 'KODE_ADMIN_AKTIF', j.id);
       return res.json({ success: true, message: 'Masukkan kode masuk dari admin cabang.', data: { channel: 'admin' } });
     }
   }

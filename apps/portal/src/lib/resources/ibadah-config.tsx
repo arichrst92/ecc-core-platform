@@ -257,54 +257,56 @@ export const ibadahResource: ResourceConfig<Ibadah> = {
     { name: 'deskripsi', label: 'Deskripsi', type: 'textarea' },
     {
       name: 'isKidsIbadah',
-      label: 'Ibadah Anak?',
+      label: 'Ibadah anak (CKids)',
       type: 'switch',
       defaultValue: false,
       helperText:
-        'Kalau ON: (1) app menampilkan badge "Ibadah Anak", (2) saat check-in kode jemput 6 digit dibuat untuk orang tua, (3) anak bisa mendapat point CKids saat check-in (atur di bawah).',
+        'Centang bila ibadah ini untuk anak-anak. Di Els App ibadah ini diberi tanda "Ibadah Anak", setiap anak yang hadir mendapat kode jemput 6 angka untuk orang tuanya, dan anak bisa mendapat point CKids (diatur di bawah).',
     },
     {
       name: 'allowKidsSelfCheckin',
-      label: 'Orang tua boleh self check-in anak',
+      label: 'Orang tua boleh check-in anak sendiri dari Els App',
       type: 'switch',
       defaultValue: true,
       helperText:
-        'ON: orang tua / wali bisa check-in anaknya sendiri dari Els App (jam & radius sama dengan self check-in ibadah), kode jemput dibuat otomatis. OFF: check-in anak hanya di meja CKids.',
+        'Dicentang: orang tua / wali bisa mencatat kehadiran anaknya sendiri dari Els App (jam & jarak lokasi sama dengan check-in ibadah biasa), kode jemput langsung muncul. Tidak dicentang: anak hanya bisa dicatat hadir di meja CKids.',
       showIf: (v) => !!v.isKidsIbadah,
     },
     // Point CKids otomatis saat anak check-in (2026-12)
     {
       name: 'kidsPoint',
-      label: 'Point otomatis saat anak check-in',
+      label: 'Hadiah point untuk anak yang hadir',
       type: 'number',
       placeholder: '2',
       defaultValue: 2,
       helperText:
-        'Jumlah point CKids per anak, sekali per ibadah. Kosong / 0 = tanpa point otomatis (petugas meja CKids tetap bisa memberi point manual).',
+        'Berapa point CKids yang didapat setiap anak saat hadir di ibadah ini (tiap anak hanya sekali per ibadah). Isi 0 atau kosongkan bila tidak ingin memberi point otomatis — petugas di meja CKids tetap bisa memberi point sendiri. Pilih di bawah, kapan point diberikan.',
       showIf: (v) => !!v.isKidsIbadah,
     },
     {
       name: 'kidsPointScan',
-      label: 'Point saat check-in di meja CKids / scan petugas',
+      label: 'Beri point saat petugas CKids mencatat anak hadir',
       type: 'switch',
       defaultValue: true,
-      helperText: 'Termasuk anak yang sudah self check-in lalu QR-nya discan di CKids stall.',
+      helperText:
+        'Point masuk ketika petugas di meja CKids men-scan QR anak atau mencari namanya. Berlaku juga untuk anak yang sudah dicek-in orang tuanya dari app lalu datang ke meja CKids.',
       showIf: (v) => !!v.isKidsIbadah && Number(v.kidsPoint || 0) > 0,
     },
     {
       name: 'kidsPointSelf',
-      label: 'Point saat self check-in orang tua di app',
+      label: 'Beri point saat orang tua check-in anak dari Els App',
       type: 'switch',
       defaultValue: false,
       helperText:
-        'ON: point langsung masuk saat orang tua self check-in. OFF: orang tua mendapat notifikasi untuk mengambil point di CKids stall (bila point meja CKids ON).',
+        'Dicentang: point langsung masuk saat orang tua mencatat kehadiran anaknya dari app. Tidak dicentang: point belum masuk — orang tua mendapat pemberitahuan untuk membawa anaknya ke meja CKids, dan point diberikan saat petugas men-scan QR anak.',
       showIf: (v) => !!v.isKidsIbadah && Number(v.kidsPoint || 0) > 0,
     },
     {
       name: 'kidsPointPortal',
-      label: 'Point saat ditandai hadir di Portal',
+      label: 'Beri point saat admin menandai anak hadir di Portal',
       type: 'switch',
       defaultValue: false,
+      helperText: 'Untuk anak yang kehadirannya dicatat admin lewat Portal (misalnya lupa check-in).',
       showIf: (v) => !!v.isKidsIbadah && Number(v.kidsPoint || 0) > 0,
     },
     {

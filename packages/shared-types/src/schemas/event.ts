@@ -7,9 +7,9 @@ import { uuidSchema, emptyToUndefined, emptyToNull } from './common.js';
 export const KIDS_POINT_VIA = ['SCAN', 'SELF', 'PORTAL'] as const;
 export type KidsPointVia = (typeof KIDS_POINT_VIA)[number];
 export const KIDS_POINT_VIA_LABEL: Record<KidsPointVia, string> = {
-  SCAN: 'Scan petugas / usher',
-  SELF: 'Self check-in orang tua di app',
-  PORTAL: 'Ditandai hadir di Portal',
+  SCAN: 'Saat petugas / usher men-scan QR anak',
+  SELF: 'Saat orang tua mencatat kehadiran anak dari Els App',
+  PORTAL: 'Saat admin menandai anak hadir di Portal',
 };
 
 /** Event anak (2026-12): anak ≤ 13 th yang check-in mendapat point CKids otomatis. */

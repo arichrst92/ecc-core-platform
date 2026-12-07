@@ -203,11 +203,11 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
       isi:
         'Hanya anak sampai usia 13 tahun (atau tanggungan / tamu anak tanpa tanggal lahir) yang bisa didaftarkan; orang tua mendaftarkan anaknya. ' +
         (pts > 0 && via.length
-          ? `Anak sampai usia 13 tahun yang check-in mendapat ${pts} point CKids otomatis (sekali per anak), lewat: ${via.join(', ')}.${
+          ? `Setiap anak yang hadir mendapat ${pts} point CKids (sekali per anak). Point diberikan ${via.map((v) => v.charAt(0).toLowerCase() + v.slice(1)).join(', atau ')}.${
               !ev.kidsPointVia.includes('SELF') && ev.kidsPointVia.includes('SCAN')
-                ? ' Self check-in orang tua tidak memberi point — orang tua diberi tahu untuk mengambil point ke petugas (scan QR anak).'
+                ? ' Bila orang tua mencatat kehadiran anak dari Els App, point belum masuk — orang tua diberi tahu untuk membawa anaknya ke petugas, lalu point diberikan saat QR anak di-scan.'
                 : ''
-            }${!ev.butuhKehadiran ? ' Event ini belum mencatat kehadiran, jadi belum ada check-in.' : ''}`
+            }${!ev.butuhKehadiran ? ' Event ini belum mencatat kehadiran, jadi point belum bisa diberikan.' : ''}`
           : 'Tanpa point otomatis (point reward kosong atau belum ada cara check-in yang dipilih).'),
       tone: pts > 0 && via.length && ev.butuhKehadiran ? 'ok' : 'warn',
     });

@@ -872,19 +872,19 @@ export function EventFormModal({
                   />
                   <div>
                     <div className="text-sm font-medium text-neutral-900 flex items-center gap-1.5">
-                      <Baby className="w-4 h-4 text-pink-600" /> Event anak
+                      <Baby className="w-4 h-4 text-pink-600" /> Event anak (CKids)
                     </div>
                     <div className="text-xs text-neutral-500 mt-0.5">
-                      Hanya anak sampai usia 13 tahun (atau tanggungan / tamu anak tanpa tanggal lahir) yang bisa didaftarkan — orang tua
-                      mendaftarkan anaknya; peserta di atas usia itu ditolak (juga saat ditambahkan di Portal). Anak yang check-in bisa
-                      mendapat point CKids otomatis — sekali per anak per event. Point masuk ke cabang event (event sinode → cabang anak).
+                      Centang bila event ini untuk anak-anak. Yang bisa didaftarkan hanya anak sampai usia 13 tahun (orang tua
+                      mendaftarkan anaknya dari Els App); orang dewasa akan ditolak, termasuk saat ditambahkan lewat Portal. Anak
+                      yang hadir juga bisa mendapat hadiah point CKids (diatur di bawah).
                     </div>
                   </div>
                 </label>
                 {values.isKidsEvent ? (
                   <div className="pl-6 space-y-2">
                     <div className="flex items-center gap-2 text-sm text-neutral-700 flex-wrap">
-                      Point reward
+                      Hadiah point
                       <input
                         type="number"
                         min={0}
@@ -894,9 +894,9 @@ export function EventFormModal({
                         onChange={(e) => patch({ kidsPoint: e.target.value })}
                         className="w-24 h-8 px-2 border border-neutral-300 rounded-md text-sm"
                       />
-                      point per anak saat check-in
+                      point untuk setiap anak yang hadir (sekali per event)
                     </div>
-                    <div className="text-xs font-medium text-neutral-700">Diberikan saat check-in lewat:</div>
+                    <div className="text-xs font-medium text-neutral-700">Kapan point diberikan? (boleh pilih lebih dari satu)</div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {KIDS_POINT_VIA.map((v) => {
                         const on = (values.kidsPointVia ?? []).includes(v);
@@ -920,9 +920,10 @@ export function EventFormModal({
                       })}
                     </div>
                     <div className="text-xs text-neutral-500">
-                      Self check-in tidak dicentang → orang tua mendapat notifikasi untuk mengambil point ke petugas; point diberikan saat
-                      petugas scan QR anak. Kosongkan point (0) = event anak tanpa point otomatis.
-                      {!values.butuhKehadiran ? ' Aktifkan "Event ini butuh kehadiran" supaya ada check-in.' : ''}
+                      Bila "orang tua mencatat kehadiran dari Els App" tidak dicentang, point belum masuk saat orang tua check-in —
+                      orang tua mendapat pemberitahuan untuk membawa anaknya ke petugas, lalu point diberikan saat QR anak di-scan.
+                      Isi 0 atau kosongkan hadiah point bila event anak ini tanpa point.
+                      {!values.butuhKehadiran ? ' Nyalakan "Event ini butuh kehadiran" di atas supaya kehadiran anak bisa dicatat.' : ''}
                     </div>
                   </div>
                 ) : null}

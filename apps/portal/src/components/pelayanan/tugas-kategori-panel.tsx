@@ -607,6 +607,56 @@ export const tugasText = (list: TugasEntry[] | null | undefined) =>
 export const toPilihan = (list: TugasEntry[] | null | undefined): TugasPilihan[] =>
   (list ?? []).map((t) => ({ kategoriId: t.kategoriId, tugasId: t.tugasId }));
 
+/** Teks ringkas pilihan tugas, mis. "Sound › FOH, Lighting". */
+export const pilihanText = (options: TugasKategori[], value: TugasPilihan[]) =>
+  value
+    .map((v) => {
+      const k = options.find((x) => x.id === v.kategoriId);
+      if (!k) return '';
+      const t = v.tugasId ? k.tugas.find((x) => x.id === v.tugasId) : null;
+      return t ? `${k.nama} › ${t.nama}` : k.nama;
+    })
+    .filter(Boolean)
+    .join(', ');
+
+/**
+ * Pilih tugas satu petugas di modal "Tambah Petugas" (ibadah & event, 2026-12):
+ * ringkasan + tombol buka/tutup pilihan Kategori → Tugas.
+ */
+export function PetugasTugasField({
+  options,
+  value,
+  onChange,
+}: {
+  options: TugasKategori[];
+  value: TugasPilihan[];
+  onChange: (v: TugasPilihan[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!options.length)
+    return <p className="text-[11px] text-neutral-400">Pelayanan ini belum punya daftar tugas (atur di detail pelayanan → Tugas petugas).</p>;
+  const text = pilihanText(options, value);
+  return (
+    <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border ${
+          text ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-dashed border-neutral-300 text-neutral-600 hover:bg-neutral-50'
+        }`}
+      >
+        {open ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+        {text ? `Tugas: ${text}` : 'Pilih tugas…'}
+      </button>
+      {open ? (
+        <div className="p-2 rounded-lg border border-neutral-200 bg-white">
+          <TugasPicker options={options} value={value} onChange={onChange} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Chip kategori: klik = pilih/lepas kategori. Kategori terpilih membuka chip
  * tugasnya; memilih tugas menggantikan entri "kategori saja".

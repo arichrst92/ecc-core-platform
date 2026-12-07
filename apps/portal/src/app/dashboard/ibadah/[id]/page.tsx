@@ -34,7 +34,7 @@ import { ConfirmDelete } from '@/components/crud/confirm-delete';
 import { CheckinModal } from '@/components/checkin-modal';
 import { parseYmd } from '@/lib/dates';
 import { BulkPelayananPicker, linkAll } from '@/components/pelayanan/bulk-pelayanan-picker';
-import { TugasEditModal, tugasText, useTugasKategori, type TugasEntry } from '@/components/pelayanan/tugas-kategori-panel';
+import { PetugasTugasField, TugasEditModal, tugasText, useTugasKategori, type TugasEntry, type TugasPilihan } from '@/components/pelayanan/tugas-kategori-panel';
 
 interface Ibadah {
   id: string;
@@ -891,11 +891,12 @@ function AddPetugasModal({
   // Mode: 'default' (NULL, tiap minggu) atau 'date' (override khusus tanggal)
   const [mode, setMode] = useState<'default' | 'date'>(defaultTanggal ? 'date' : 'default');
   const [tanggal, setTanggal] = useState<string>(defaultTanggal ?? '');
-  // Map jemaatId → { selected, roleId }
-  // Map jemaatId → { roleId, canScan }. canScan default false.
+  // Map jemaatId → { roleId, canScan, tugas }. Peran = peran anggota di pelayanan
+  // (tidak dipilih di sini); yang dipilih admin = tugas petugas (2026-12).
   const [selected, setSelected] = useState<
-    Record<string, { roleId: string; canScan: boolean }>
+    Record<string, { roleId: string; canScan: boolean; tugas: TugasPilihan[] }>
   >({});
+  const tugasOpts = useTugasKategori(pelayanan.id);
 
   const pelayananQ = useQuery({
     queryKey: ['pelayanan', 'detail', pelayanan.id],
@@ -907,7 +908,6 @@ function AddPetugasModal({
     },
   });
 
-  const roles = pelayananQ.data?.roles ?? [];
   const allMembers = pelayananQ.data?.jemaatPelayanan ?? [];
   // Jemaat yang sudah punya row petugas pada kombinasi (link, tanggal) saat ini.
   // Logika:
@@ -942,16 +942,16 @@ function AddPetugasModal({
         delete next[member.jemaat.id];
       } else {
         // Default role = role mereka di pelayanan (dari JemaatPelayanan)
-        next[member.jemaat.id] = { roleId: member.pelayananRole.id, canScan: false };
+        next[member.jemaat.id] = { roleId: member.pelayananRole.id, canScan: false, tugas: [] };
       }
       return next;
     });
   }
 
-  function changeRole(jemaatId: string, roleId: string) {
+  function changeTugas(jemaatId: string, tugas: TugasPilihan[]) {
     setSelected((prev) => ({
       ...prev,
-      [jemaatId]: { ...prev[jemaatId]!, roleId },
+      [jemaatId]: { ...prev[jemaatId]!, tugas },
     }));
   }
 
@@ -973,6 +973,8 @@ function AddPetugasModal({
             pelayananRoleId: selected[jemaatId]!.roleId,
             tanggalIbadah: payloadTanggal,
             canScanAttendance: selected[jemaatId]!.canScan,
+            // Kosong → tidak dikirim (khusus tanggal mewarisi tugas susunan default).
+            ...(selected[jemaatId]!.tugas.length ? { tugas: selected[jemaatId]!.tugas } : {}),
           }),
         ),
       );
@@ -1000,8 +1002,8 @@ function AddPetugasModal({
           <div className="px-4 sm:px-6 py-4 border-b border-neutral-100">
             <h2 className="font-semibold text-neutral-900">Tambah Petugas</h2>
             <p className="text-xs text-neutral-500 mt-0.5">
-              Centang member <strong>{pelayanan.nama}</strong> yang akan bertugas di ibadah ini.
-              Tidak ada di list? Tambah dulu sebagai member pelayanan dari halaman jemaat.
+              Centang anggota <strong>{pelayanan.nama}</strong> yang akan bertugas di ibadah ini, lalu pilih tugasnya
+              (boleh dikosongkan dulu). Tidak ada di daftar? Tambahkan dulu sebagai anggota pelayanan.
             </p>
           </div>
 
@@ -1092,10 +1094,9 @@ function AddPetugasModal({
               <div className="space-y-1">
                 {filtered.map((m) => {
                   const isSelected = !!selected[m.jemaat.id];
-                  const currentRoleId = selected[m.jemaat.id]?.roleId ?? m.pelayananRole.id;
                   return (
+                    <div key={m.id}>
                     <div
-                      key={m.id}
                       className={`flex items-center gap-3 p-2.5 rounded-lg border transition cursor-pointer ${
                         isSelected
                           ? 'border-brand-300 bg-brand-50/50'
@@ -1126,24 +1127,12 @@ function AddPetugasModal({
                         <div className="text-sm font-medium text-neutral-900 truncate">
                           {m.jemaat.namaLengkap}
                         </div>
-                        <div className="text-xs text-neutral-500">
-                          Default: {m.pelayananRole.nama}
-                        </div>
+                        {isSelected && selected[m.jemaat.id]!.tugas.length ? null : (
+                          <div className="text-xs text-neutral-400">{m.pelayananRole.nama}</div>
+                        )}
                       </div>
                       {isSelected && (
                         <>
-                          <select
-                            value={currentRoleId}
-                            onChange={(e) => changeRole(m.jemaat.id, e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="text-xs px-2 py-1 border border-neutral-300 rounded outline-none focus:ring-1 focus:ring-brand-500 bg-white shrink-0"
-                          >
-                            {roles.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.nama}
-                              </option>
-                            ))}
-                          </select>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1164,6 +1153,16 @@ function AddPetugasModal({
                           </button>
                         </>
                       )}
+                    </div>
+                    {isSelected ? (
+                      <div className="pl-10 pr-2 pt-1 pb-2">
+                        <PetugasTugasField
+                          options={tugasOpts.data ?? []}
+                          value={selected[m.jemaat.id]!.tugas}
+                          onChange={(v) => changeTugas(m.jemaat.id, v)}
+                        />
+                      </div>
+                    ) : null}
                     </div>
                   );
                 })}

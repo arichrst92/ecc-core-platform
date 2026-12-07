@@ -23,7 +23,7 @@ import { PelayananIcon } from '@/components/pelayanan/pelayanan-icon';
 import { apiClient } from '@/lib/api-client';
 import { ConfirmDelete } from '@/components/crud/confirm-delete';
 import { BulkPelayananPicker, linkAll } from '@/components/pelayanan/bulk-pelayanan-picker';
-import { TugasEditModal, tugasText, useTugasKategori, type TugasEntry } from '@/components/pelayanan/tugas-kategori-panel';
+import { PetugasTugasField, TugasEditModal, tugasText, useTugasKategori, type TugasEntry, type TugasPilihan } from '@/components/pelayanan/tugas-kategori-panel';
 
 // ============== Types ==============
 
@@ -547,10 +547,12 @@ function AddVolunteerModal({
   onSuccess: () => void;
 }) {
   const [search, setSearch] = useState('');
-  // Map jemaatId → { roleId, canScan }
+  // Map jemaatId → { roleId, canScan, tugas }. Peran = peran anggota di pelayanan;
+  // yang dipilih admin = tugas petugas (2026-12).
   const [selected, setSelected] = useState<
-    Record<string, { roleId: string; canScan: boolean }>
+    Record<string, { roleId: string; canScan: boolean; tugas: TugasPilihan[] }>
   >({});
+  const tugasOpts = useTugasKategori(pelayanan.id);
   const apiBase = process.env.NEXT_PUBLIC_CORE_API_URL ?? '';
 
   const pelayananQ = useQuery({
@@ -563,7 +565,6 @@ function AddVolunteerModal({
     },
   });
 
-  const roles = pelayananQ.data?.roles ?? [];
   const allMembers = pelayananQ.data?.jemaatPelayanan ?? [];
   const candidates = allMembers.filter(
     (m) => m.isActive && !existingJemaatIds.has(m.jemaat.id),
@@ -582,16 +583,16 @@ function AddVolunteerModal({
       if (next[m.jemaat.id]) {
         delete next[m.jemaat.id];
       } else {
-        next[m.jemaat.id] = { roleId: m.pelayananRole.id, canScan: false };
+        next[m.jemaat.id] = { roleId: m.pelayananRole.id, canScan: false, tugas: [] };
       }
       return next;
     });
   }
 
-  function changeRole(jemaatId: string, roleId: string) {
+  function changeTugas(jemaatId: string, tugas: TugasPilihan[]) {
     setSelected((prev) => ({
       ...prev,
-      [jemaatId]: { ...prev[jemaatId]!, roleId },
+      [jemaatId]: { ...prev[jemaatId]!, tugas },
     }));
   }
 
@@ -610,6 +611,7 @@ function AddVolunteerModal({
             jemaatId,
             pelayananRoleId: selected[jemaatId]!.roleId,
             canScanAttendance: selected[jemaatId]!.canScan,
+            ...(selected[jemaatId]!.tugas.length ? { tugas: selected[jemaatId]!.tugas } : {}),
           }),
         ),
       );
@@ -633,9 +635,8 @@ function AddVolunteerModal({
             <div className="min-w-0">
               <h2 className="font-semibold text-neutral-900">Tambah Volunteer</h2>
               <p className="text-xs text-neutral-500 mt-0.5">
-                Pilih member <strong>{pelayanan.nama}</strong>. Toggle{' '}
-                <ShieldCheck className="inline w-3 h-3 text-green-600" /> untuk
-                memberi wewenang scan check-in.
+                Centang anggota <strong>{pelayanan.nama}</strong>, lalu pilih tugasnya (boleh dikosongkan dulu). Tombol{' '}
+                <ShieldCheck className="inline w-3 h-3 text-green-600" /> memberi wewenang scan check-in.
               </p>
             </div>
             <button onClick={onClose} className="text-neutral-400 hover:text-neutral-700">
@@ -676,8 +677,8 @@ function AddVolunteerModal({
                   const isSelected = !!selected[m.jemaat.id];
                   const sel = selected[m.jemaat.id];
                   return (
+                    <div key={m.id}>
                     <div
-                      key={m.id}
                       className={`flex items-center gap-3 p-2.5 rounded-lg border transition ${
                         isSelected
                           ? 'border-brand-300 bg-brand-50/50'
@@ -709,23 +710,10 @@ function AddVolunteerModal({
                         <div className="text-sm font-medium text-neutral-900 truncate">
                           {m.jemaat.namaLengkap}
                         </div>
-                        <div className="text-xs text-neutral-500">
-                          Default: {m.pelayananRole.nama}
-                        </div>
+                        <div className="text-xs text-neutral-400">{m.pelayananRole.nama}</div>
                       </div>
                       {isSelected && sel && (
                         <>
-                          <select
-                            value={sel.roleId}
-                            onChange={(e) => changeRole(m.jemaat.id, e.target.value)}
-                            className="text-xs px-2 py-1 border border-neutral-300 rounded bg-white shrink-0"
-                          >
-                            {roles.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.nama}
-                              </option>
-                            ))}
-                          </select>
                           <button
                             type="button"
                             onClick={() => toggleCanScan(m.jemaat.id)}
@@ -741,6 +729,12 @@ function AddVolunteerModal({
                           </button>
                         </>
                       )}
+                    </div>
+                    {isSelected && sel ? (
+                      <div className="pl-10 pr-2 pt-1 pb-2">
+                        <PetugasTugasField options={tugasOpts.data ?? []} value={sel.tugas} onChange={(v) => changeTugas(m.jemaat.id, v)} />
+                      </div>
+                    ) : null}
                     </div>
                   );
                 })}

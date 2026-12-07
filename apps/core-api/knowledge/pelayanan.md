@@ -49,6 +49,7 @@ summary: Struktur pelayanan & peran, alur jemaat bergabung, siapa koordinator (o
 - "Petugas harus anggota aktif pelayanan ini." → tambahkan dulu sebagai anggota.
 
 ## Kategori → Tugas petugas (2.5.0)
+- **Tambah Petugas di Portal** (detail ibadah / event, 2026-12): admin memilih **tugas** tiap petugas (Kategori → Tugas, boleh dikosongkan), bukan peran — peran otomatis mengikuti peran anggota di pelayanan. Khusus tanggal tanpa tugas → mewarisi tugas susunan default.
 - **Relasi kategori & tugas** (Portal tab Tugas petugas, 2026-12): di samping tiap kategori dan tugas tertulis "N petugas · X ibadah · Y event" — klik untuk melihat daftar ibadah / event yang memakainya (tiap baris membuka halaman ibadah / event). "Belum dipakai" = belum dipilih di jadwal mana pun.
 Menandai **bagian** tiap petugas (mis. Sound › Mixer, Multimedia › Kamera 1).
 - **Daftar pilihan** per pelayanan dikelola **hanya di Portal**: detail pelayanan → panel **Kategori & tugas petugas**. Bisa tambah, **edit nama langsung** (klik nama), **atur urutan** (▲▼), **pindah tugas ke kategori lain** ("Pindah ke…"), **pilih ikon kategori**, nonaktifkan & aktifkan lagi. App tidak bisa mengubah daftar ini (server menolak).

@@ -293,7 +293,19 @@ function PelayananDetail() {
       ) : allQ.isError || !pel ? (
         <div className="py-12 text-center text-sm text-red-600">Gagal memuat pelayanan.</div>
       ) : tab === 'peran' ? (
-        <RoleManager pelayananId={pel.id} roles={pel.roles} memberCountByRole={stats.byRole} onChanged={refresh} />
+        <RoleManager
+          pelayananId={pel.id}
+          roles={pel.roles}
+          memberCountByRole={stats.byRole}
+          onChanged={refresh}
+          onShowMembers={(rid) => {
+            setSearch('');
+            setCabangId('');
+            setRoleId(rid);
+            setTab('anggota');
+          }}
+          onShowPenugasan={() => setTab('penugasan')}
+        />
       ) : tab === 'tugas' ? (
         <div className="space-y-4">
           <TugasKosongPanel pelayananId={pel.id} />

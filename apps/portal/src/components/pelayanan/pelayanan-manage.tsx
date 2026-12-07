@@ -9,7 +9,8 @@
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Crown, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Baby, CalendarClock, CalendarDays, Church, Crown, ExternalLink, HandHeart, History, Loader2, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { apiClient } from '@/lib/api-client';
 import { ConfirmDelete } from '@/components/crud/confirm-delete';
@@ -101,17 +102,145 @@ export function roleTone(level: number) {
 }
 
 /** Tab Peran: daftar peran urut level + jumlah anggota, ubah, hapus, tambah. */
+/** Relasi satu peran (GET /admin/pelayanan/:id/role-usage). */
+interface RoleUsage {
+  anggotaAktif: number;
+  anggotaLama: number;
+  jadwalMendatang: number;
+  jadwalLampau: number;
+  ibadah: { id: string; label: string; jumlah: number; info?: string }[];
+  event: { id: string; label: string; jumlah: number; info?: string }[];
+  permintaanMenunggu: number;
+  ckidsMenu: string[];
+  petugasDoa: boolean;
+}
+
+function RelChip({
+  icon: Icon,
+  label,
+  onClick,
+  href,
+  tone = 'neutral',
+  title,
+}: {
+  icon: typeof Users;
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  tone?: 'neutral' | 'brand' | 'amber';
+  title?: string;
+}) {
+  const cls = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border transition hover:shadow-sm ${
+    tone === 'brand'
+      ? 'bg-brand-50 border-brand-200 text-brand-700 hover:bg-brand-100'
+      : tone === 'amber'
+        ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+        : 'bg-neutral-50 border-neutral-200 text-neutral-700 hover:bg-neutral-100'
+  }`;
+  const body = (
+    <>
+      <Icon className="w-3 h-3" /> {label}
+    </>
+  );
+  return href ? (
+    <Link href={href} className={cls} title={title}>
+      {body}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} className={cls} title={title}>
+      {body}
+    </button>
+  );
+}
+
+/** Popup daftar ibadah / event / riwayat yang memakai peran — tiap baris bisa diklik. */
+function RoleUsageModal({ role, usage, onClose }: { role: PelayananRole; usage: RoleUsage; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-xl w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-100">
+          <div>
+            <div className="font-semibold text-neutral-900">Peran "{role.nama}" dipakai di</div>
+            <div className="text-xs text-neutral-500">Klik untuk membuka halamannya.</div>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded hover:bg-neutral-100">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-4 space-y-4 text-sm">
+          <section>
+            <div className="text-xs font-semibold text-neutral-500 mb-1">Petugas ibadah ({usage.ibadah.length})</div>
+            {usage.ibadah.length ? (
+              <ul className="divide-y divide-neutral-100 border border-neutral-100 rounded-lg">
+                {usage.ibadah.map((x) => (
+                  <li key={x.id}>
+                    <Link href={`/dashboard/ibadah/${x.id}`} className="flex items-center gap-2 px-3 py-2 hover:bg-neutral-50">
+                      <Church className="w-4 h-4 text-brand-600" />
+                      <span className="flex-1 min-w-0 truncate">{x.label}</span>
+                      <span className="text-xs text-neutral-500">{x.jumlah}× petugas{x.info ? ` · ${x.info}` : ''}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-neutral-400" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-neutral-400">Tidak ada.</p>
+            )}
+          </section>
+          <section>
+            <div className="text-xs font-semibold text-neutral-500 mb-1">Petugas event ({usage.event.length})</div>
+            {usage.event.length ? (
+              <ul className="divide-y divide-neutral-100 border border-neutral-100 rounded-lg">
+                {usage.event.map((x) => (
+                  <li key={x.id}>
+                    <Link href={`/dashboard/event/${x.id}`} className="flex items-center gap-2 px-3 py-2 hover:bg-neutral-50">
+                      <CalendarDays className="w-4 h-4 text-brand-600" />
+                      <span className="flex-1 min-w-0 truncate">{x.label}</span>
+                      <span className="text-xs text-neutral-500">{x.info ? new Date(x.info + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : ''}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-neutral-400" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-neutral-400">Tidak ada.</p>
+            )}
+          </section>
+          <section className="text-xs text-neutral-600 space-y-1">
+            <div className="font-semibold text-neutral-500">Riwayat</div>
+            <div>
+              {usage.anggotaLama} anggota lama (sudah keluar) · {usage.jadwalLampau} jadwal pelayanan yang sudah lewat
+            </div>
+            <div className="text-neutral-400">Riwayat tetap tersimpan walau peran dihapus.</div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function RoleManager({
   pelayananId,
   roles,
   memberCountByRole,
   onChanged,
+  onShowMembers,
+  onShowPenugasan,
 }: {
   pelayananId: string;
   roles: PelayananRole[];
   memberCountByRole: Map<string, number>;
   onChanged: () => void;
+  /** Buka tab Anggota tersaring peran ini. */
+  onShowMembers?: (roleId: string) => void;
+  /** Buka tab Penugasan (jadwal). */
+  onShowPenugasan?: () => void;
 }) {
+  const usageQ = useQuery({
+    queryKey: ['pelayanan', pelayananId, 'role-usage'],
+    queryFn: async () => (await apiClient.get<{ data: Record<string, RoleUsage> }>(`/admin/pelayanan/${pelayananId}/role-usage`)).data.data,
+  });
+  const [usageOf, setUsageOf] = useState<PelayananRole | null>(null);
   const [editing, setEditing] = useState<PelayananRole | null>(null);
   const [deleting, setDeleting] = useState<PelayananRole | null>(null);
   const create = useMutation({
@@ -129,6 +258,7 @@ export function RoleManager({
       // Peran yang ada di riwayat → disembunyikan (server mengirim pesan).
       toast.success((res?.data as { message?: string } | undefined)?.message ?? 'Peran dihapus');
       setDeleting(null);
+      usageQ.refetch();
       onChanged();
     },
     onError: (err: any) => toast.error(err.response?.data?.error?.message ?? 'Gagal menghapus'),
@@ -139,7 +269,8 @@ export function RoleManager({
       <div className="px-4 py-3 border-b border-neutral-100">
         <div className="font-semibold text-neutral-900">Peran dalam pelayanan</div>
         <p className="text-xs text-neutral-500 mt-0.5">
-          Level menentukan urutan &amp; senioritas (mis. Leader 10, Anggota 0, Trainee −5). Peran yang masih dipakai anggota tidak bisa dihapus.
+          Level menentukan urutan &amp; senioritas (mis. Leader 10, Anggota 0, Trainee −5). Di bawah setiap peran tertulis peran itu dipakai di
+          mana saja — klik untuk membuka. Peran yang masih dipegang anggota aktif atau ada di jadwal mendatang tidak bisa dihapus.
         </p>
       </div>
       {sorted.length === 0 ? (
@@ -148,8 +279,13 @@ export function RoleManager({
         <div className="divide-y divide-neutral-100">
           {sorted.map((r, i) => {
             const n = memberCountByRole.get(r.id) ?? 0;
+            const u = usageQ.data?.[r.id];
+            const dipakai =
+              !!u &&
+              (u.anggotaAktif || u.jadwalMendatang || u.ibadah.length || u.event.length || u.permintaanMenunggu || u.ckidsMenu.length || u.petugasDoa || u.anggotaLama || u.jadwalLampau);
             return (
-              <div key={r.id} className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 px-3 sm:px-4 py-2.5 hover:bg-neutral-50">
+              <div key={r.id} className="px-3 sm:px-4 py-2.5 hover:bg-neutral-50">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1">
                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${roleTone(r.level)}`}>
                   {i === 0 && r.level > 0 ? <Crown className="w-3 h-3" /> : null}
                   {r.nama}
@@ -169,6 +305,41 @@ export function RoleManager({
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
+              {/* Relasi peran — klik untuk membuka */}
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {!u ? (
+                  usageQ.isLoading ? <span className="text-[11px] text-neutral-400">Memuat relasi…</span> : null
+                ) : !dipakai ? (
+                  <span className="text-[11px] text-neutral-400">Belum dipakai di mana pun — aman dihapus.</span>
+                ) : (
+                  <>
+                    <span className="text-[11px] text-neutral-400 mr-0.5">Dipakai di:</span>
+                    {u.anggotaAktif ? (
+                      <RelChip icon={Users} tone="brand" label={`${u.anggotaAktif} anggota aktif`} title="Lihat anggota dengan peran ini" onClick={() => onShowMembers?.(r.id)} />
+                    ) : null}
+                    {u.jadwalMendatang ? (
+                      <RelChip icon={CalendarClock} tone="brand" label={`${u.jadwalMendatang} jadwal mendatang`} title="Buka tab Penugasan" onClick={() => onShowPenugasan?.()} />
+                    ) : null}
+                    {u.ibadah.length ? (
+                      <RelChip icon={Church} label={`Petugas di ${u.ibadah.length} ibadah`} title="Lihat daftar ibadah" onClick={() => setUsageOf(r)} />
+                    ) : null}
+                    {u.event.length ? (
+                      <RelChip icon={CalendarDays} label={`Petugas di ${u.event.length} event`} title="Lihat daftar event" onClick={() => setUsageOf(r)} />
+                    ) : null}
+                    {u.permintaanMenunggu ? (
+                      <RelChip icon={UserPlus} tone="amber" label={`${u.permintaanMenunggu} permintaan bergabung`} href="/dashboard/pelayanan/join-requests" title="Buka Permintaan Volunteer" />
+                    ) : null}
+                    {u.ckidsMenu.length ? (
+                      <RelChip icon={Baby} label={`Akses CKids (${u.ckidsMenu.length} menu)`} href="/dashboard/ckids-access" title="Buka pengaturan akses CKids" />
+                    ) : null}
+                    {u.petugasDoa ? <RelChip icon={HandHeart} label="Petugas pokok doa" href="/dashboard/prayer-request" title="Buka Pokok Doa" /> : null}
+                    {u.anggotaLama || u.jadwalLampau ? (
+                      <RelChip icon={History} label={`Riwayat (${u.anggotaLama + u.jadwalLampau})`} title="Anggota lama & jadwal yang sudah lewat" onClick={() => setUsageOf(r)} />
+                    ) : null}
+                  </>
+                )}
+              </div>
+              </div>
             );
           })}
         </div>
@@ -185,6 +356,9 @@ export function RoleManager({
             onChanged();
           }}
         />
+      ) : null}
+      {usageOf && usageQ.data?.[usageOf.id] ? (
+        <RoleUsageModal role={usageOf} usage={usageQ.data[usageOf.id]!} onClose={() => setUsageOf(null)} />
       ) : null}
       <ConfirmDelete
         open={!!deleting}

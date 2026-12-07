@@ -15,6 +15,7 @@ summary: Struktur pelayanan & peran, alur jemaat bergabung, siapa koordinator (o
 - Pelayanan punya **peran** (mis. Worship Leader, Vocal; `level` lebih tinggi = lebih senior), **ikon & warna** (dipilih di Portal; tampil di app & Portal), deskripsi (baris pertama = tagline app).
 - Satu jemaat hanya **satu keanggotaan aktif per pelayanan**. Keluarkan anggota = riwayat tetap ada.
 - Portal detail pelayanan: cari & saring anggota (cabang, peran), ubah peran, keluarkan, **Tambah Anggota** (cari nama, kode, no HP).
+- **Relasi peran** (tab Peran, 2026-12): di bawah setiap peran tertulis "Dipakai di:" — jumlah anggota aktif (klik → tab Anggota tersaring peran itu), jadwal mendatang (→ tab Penugasan), petugas di ibadah / event (klik → daftar dengan tautan ke halaman ibadah / event), permintaan bergabung (→ Permintaan Volunteer), akses CKids, petugas pokok doa, dan riwayat (anggota lama & jadwal lampau). "Belum dipakai di mana pun" = aman dihapus.
 - **Menghapus peran** (tab Peran, 2026-12): peran yang masih dipegang anggota aktif atau dipakai di jadwal pelayanan mendatang **tidak bisa dihapus** — pesan menyebut jumlahnya; ganti dulu peran mereka. Peran yang hanya ada di riwayat (anggota lama, jadwal/petugas ibadah & event lampau) **disembunyikan** dari daftar & pilihan, riwayatnya tetap utuh. Membuat peran baru dengan nama yang sama mengaktifkan kembali peran itu. (Dulu muncul error "referensi ke data lain tidak valid".)
 
 ## Koordinator = pemegang otoritas approval

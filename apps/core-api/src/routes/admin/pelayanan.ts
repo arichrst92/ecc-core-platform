@@ -158,6 +158,103 @@ pelayananRouter.get('/:id', async (req, res, next) => {
 
 // ===== Anggota pelayanan (Portal → Pelayanan → detail) =====
 // GET /admin/pelayanan/:id/members?search=&cabangId= → anggota aktif + cabang (dikelompokkan di Portal)
+/**
+ * Relasi tiap peran pelayanan (Portal → detail pelayanan → tab Peran, 2026-12):
+ * anggota aktif / lama, jadwal pelayanan, petugas ibadah & event, permintaan
+ * bergabung, akses CKids, petugas doa — supaya admin tahu dampak mengubah /
+ * menghapus peran. Daftar dibatasi 30 item per jenis.
+ */
+pelayananRouter.get('/:id/role-usage', async (req, res, next) => {
+  await requireAnyMenuP(req, ['pelayanan'], 'read');
+  if (!UUID_PARAM.test(req.params.id)) return next();
+  const pelayananId = req.params.id;
+  const roles = await prisma.pelayananRole.findMany({ where: { pelayananId, isActive: true }, select: { id: true } });
+  const ids = roles.map((r) => r.id);
+  if (!ids.length) return res.json({ success: true, data: {} });
+  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+  const [anggota, jadwal, ibadahPetugas, eventPetugas, joinReq, ckids, doa] = await Promise.all([
+    prisma.jemaatPelayanan.groupBy({ by: ['pelayananRoleId', 'isActive'], where: { pelayananRoleId: { in: ids } }, _count: { _all: true } }),
+    prisma.pelayananScheduleAssignment.findMany({
+      where: { pelayananRoleId: { in: ids } },
+      select: { pelayananRoleId: true, schedule: { select: { tanggal: true, ibadah: { select: { id: true, nama: true } } } } },
+    }),
+    prisma.ibadahPelayananPetugas.findMany({
+      where: { pelayananRoleId: { in: ids } },
+      select: { pelayananRoleId: true, tanggalIbadah: true, ibadahPelayanan: { select: { ibadah: { select: { id: true, nama: true, isActive: true } } } } },
+    }),
+    prisma.eventPelayananPetugas.findMany({
+      where: { pelayananRoleId: { in: ids } },
+      select: { pelayananRoleId: true, eventPelayanan: { select: { event: { select: { id: true, judul: true, tanggalMulai: true } } } } },
+    }),
+    prisma.pelayananJoinRequest.groupBy({ by: ['requestedRoleId', 'status'], where: { requestedRoleId: { in: ids } }, _count: { _all: true } }),
+    prisma.ckidsMenuAccess.findMany({ where: { pelayananRoleId: { in: ids } }, select: { pelayananRoleId: true, menuKey: true } }),
+    prisma.prayerPetugasPelayanan.findMany({ where: { pelayananRoleId: { in: ids } }, select: { pelayananRoleId: true } }),
+  ]);
+  type Item = { id: string; label: string; jumlah: number; info?: string };
+  const out: Record<string, {
+    anggotaAktif: number;
+    anggotaLama: number;
+    jadwalMendatang: number;
+    jadwalLampau: number;
+    ibadah: Item[];
+    event: Item[];
+    permintaanMenunggu: number;
+    ckidsMenu: string[];
+    petugasDoa: boolean;
+  }> = {};
+  for (const id of ids)
+    out[id] = { anggotaAktif: 0, anggotaLama: 0, jadwalMendatang: 0, jadwalLampau: 0, ibadah: [], event: [], permintaanMenunggu: 0, ckidsMenu: [], petugasDoa: false };
+  for (const g of anggota) {
+    const o = out[g.pelayananRoleId];
+    if (o) g.isActive ? (o.anggotaAktif += g._count._all) : (o.anggotaLama += g._count._all);
+  }
+  const ibadahMap = new Map<string, Map<string, Item>>();
+  const addIb = (roleId: string, ib: { id: string; nama: string }, info?: string) => {
+    const m = ibadahMap.get(roleId) ?? new Map<string, Item>();
+    const it = m.get(ib.id) ?? { id: ib.id, label: ib.nama, jumlah: 0 };
+    it.jumlah++;
+    if (info) it.info = info;
+    m.set(ib.id, it);
+    ibadahMap.set(roleId, m);
+  };
+  for (const j of jadwal) {
+    const o = out[j.pelayananRoleId];
+    if (!o) continue;
+    j.schedule.tanggal >= today ? o.jadwalMendatang++ : o.jadwalLampau++;
+  }
+  for (const p of ibadahPetugas) addIb(p.pelayananRoleId, p.ibadahPelayanan.ibadah, p.tanggalIbadah ? undefined : 'susunan tetap');
+  for (const [rid, m] of ibadahMap) {
+    const o = out[rid];
+    if (o) o.ibadah = [...m.values()].sort((a, b) => b.jumlah - a.jumlah).slice(0, 30);
+  }
+  const evMap = new Map<string, Map<string, Item>>();
+  for (const p of eventPetugas) {
+    const ev = p.eventPelayanan.event;
+    const m = evMap.get(p.pelayananRoleId) ?? new Map<string, Item>();
+    const it = m.get(ev.id) ?? { id: ev.id, label: ev.judul, jumlah: 0, info: ev.tanggalMulai.toISOString().slice(0, 10) };
+    it.jumlah++;
+    m.set(ev.id, it);
+    evMap.set(p.pelayananRoleId, m);
+  }
+  for (const [rid, m] of evMap) {
+    const o = out[rid];
+    if (o) o.event = [...m.values()].sort((a, b) => (b.info ?? '').localeCompare(a.info ?? '')).slice(0, 30);
+  }
+  for (const g of joinReq) {
+    const o = g.requestedRoleId ? out[g.requestedRoleId] : undefined;
+    if (o && g.status === 'PENDING') o.permintaanMenunggu += g._count._all;
+  }
+  for (const c of ckids) {
+    const o = c.pelayananRoleId ? out[c.pelayananRoleId] : undefined;
+    if (o) o.ckidsMenu.push(c.menuKey);
+  }
+  for (const d of doa) {
+    const o = d.pelayananRoleId ? out[d.pelayananRoleId] : undefined;
+    if (o) o.petugasDoa = true;
+  }
+  res.json({ success: true, data: out });
+});
+
 pelayananRouter.get('/:id/members', async (req, res, next) => {
   await requireAnyMenuP(req, ['pelayanan'], 'read');
   if (!UUID_PARAM.test(req.params.id)) return next();

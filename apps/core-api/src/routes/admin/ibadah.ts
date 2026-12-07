@@ -15,6 +15,7 @@ import { NotFound, BadRequest, Forbidden, Conflict } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { generateOccurrences } from '../../lib/ibadah-occurrences.js';
 import { generateUniqueKode } from '../../lib/kode-reservasi.js';
+import { awardKidsCheckinPoint } from './reservasi.js';
 import { occupancyPct } from '../../lib/attendance-report.js';
 import { occurrenceStart, reservasiClosesAt } from '../../lib/reservasi-window.js';
 import { cabangKota, todayInTz, tzOr } from '../../lib/tz.js';
@@ -807,9 +808,11 @@ ibadahRouter.post('/:id/checkin', async (req, res) => {
 
   // Idempotent: sudah JOIN → return data tanpa update
   if (existing && existing.status === 'JOIN') {
+    // Ibadah anak (self check-in lalu discan petugas) → point sesuai konfigurasi.
+    const autoPoint = ibadah.isKidsIbadah ? await awardKidsCheckinPoint(existing.id, callerUser.jemaatId, 'SCAN').catch(() => null) : null;
     return res.json({
       success: true,
-      data: { ...existing, jemaat },
+      data: { ...existing, jemaat, autoPoint },
       meta: { alreadyCheckedIn: true, walkIn: false },
     });
   }
@@ -864,9 +867,10 @@ ibadahRouter.post('/:id/checkin', async (req, res) => {
     },
   });
 
+  const autoPoint = ibadah.isKidsIbadah ? await awardKidsCheckinPoint(updated.id, callerUser.jemaatId, 'SCAN').catch(() => null) : null;
   res.json({
     success: true,
-    data: updated,
+    data: { ...updated, autoPoint },
     meta: { alreadyCheckedIn: false, walkIn: !existing },
   });
 });

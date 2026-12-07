@@ -22,6 +22,11 @@ interface Ibadah extends Record<string, unknown> {
   requiresCheckout: boolean;
   isKidsIbadah: boolean;
   allowKidsSelfCheckin?: boolean;
+  /** Point CKids otomatis saat anak check-in (2026-12). */
+  kidsPoint?: number | null;
+  kidsPointScan?: boolean;
+  kidsPointSelf?: boolean;
+  kidsPointPortal?: boolean;
   registrasiTutupMenit?: number | null;
   checkinBukaMenit?: number | null;
   checkinTutupMenit?: number | null;
@@ -256,7 +261,7 @@ export const ibadahResource: ResourceConfig<Ibadah> = {
       type: 'switch',
       defaultValue: false,
       helperText:
-        'Kalau ON: (1) mobile tampil badge "Ibadah Anak" di list, (2) saat check-in auto-generate 6-digit kode jemput untuk parent, (3) point earn di-enable saat check-in.',
+        'Kalau ON: (1) app menampilkan badge "Ibadah Anak", (2) saat check-in kode jemput 6 digit dibuat untuk orang tua, (3) anak bisa mendapat point CKids saat check-in (atur di bawah).',
     },
     {
       name: 'allowKidsSelfCheckin',
@@ -266,6 +271,41 @@ export const ibadahResource: ResourceConfig<Ibadah> = {
       helperText:
         'ON: orang tua / wali bisa check-in anaknya sendiri dari Els App (jam & radius sama dengan self check-in ibadah), kode jemput dibuat otomatis. OFF: check-in anak hanya di meja CKids.',
       showIf: (v) => !!v.isKidsIbadah,
+    },
+    // Point CKids otomatis saat anak check-in (2026-12)
+    {
+      name: 'kidsPoint',
+      label: 'Point otomatis saat anak check-in',
+      type: 'number',
+      placeholder: '2',
+      defaultValue: 2,
+      helperText:
+        'Jumlah point CKids per anak, sekali per ibadah. Kosong / 0 = tanpa point otomatis (petugas meja CKids tetap bisa memberi point manual).',
+      showIf: (v) => !!v.isKidsIbadah,
+    },
+    {
+      name: 'kidsPointScan',
+      label: 'Point saat check-in di meja CKids / scan petugas',
+      type: 'switch',
+      defaultValue: true,
+      helperText: 'Termasuk anak yang sudah self check-in lalu QR-nya discan di CKids stall.',
+      showIf: (v) => !!v.isKidsIbadah && Number(v.kidsPoint || 0) > 0,
+    },
+    {
+      name: 'kidsPointSelf',
+      label: 'Point saat self check-in orang tua di app',
+      type: 'switch',
+      defaultValue: false,
+      helperText:
+        'ON: point langsung masuk saat orang tua self check-in. OFF: orang tua mendapat notifikasi untuk mengambil point di CKids stall (bila point meja CKids ON).',
+      showIf: (v) => !!v.isKidsIbadah && Number(v.kidsPoint || 0) > 0,
+    },
+    {
+      name: 'kidsPointPortal',
+      label: 'Point saat ditandai hadir di Portal',
+      type: 'switch',
+      defaultValue: false,
+      showIf: (v) => !!v.isKidsIbadah && Number(v.kidsPoint || 0) > 0,
     },
     {
       name: 'requiresCheckout',

@@ -589,6 +589,14 @@ model Ibadah {
   // Ibadah anak (2026-11): orang tua / wali boleh self check-in anaknya dari app
   // (kode jemput dibuat otomatis). false = check-in hanya di meja CKids.
   allowKidsSelfCheckin Boolean  @default(true) @map("allow_kids_self_checkin")
+  // Point CKids otomatis saat anak check-in (2026-12). kidsPoint null/0 = tanpa point
+  // otomatis (meja CKids tetap bisa memberi manual). Cara check-in yang memberi point:
+  // Scan = meja CKids / scan petugas, Self = self check-in orang tua di app (tidak
+  // dicentang → notifikasi "ambil point di CKids stall"), Portal = ditandai hadir admin.
+  kidsPoint       Int?     @map("poin_anak")
+  kidsPointScan   Boolean  @default(true) @map("poin_anak_scan")
+  kidsPointSelf   Boolean  @default(false) @map("poin_anak_self")
+  kidsPointPortal Boolean  @default(false) @map("poin_anak_portal")
   // Jendela per ibadah/event (2026-11). NULL = aturan bawaan.
   //   registrasiTutupMenit : batas reservasi/daftar online = mulai − N menit (negatif = N menit SESUDAH mulai). Bawaan 0 (saat mulai).
   //   checkinBukaMenit     : self check-in dibuka N menit sebelum mulai. Bawaan 15.

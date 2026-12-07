@@ -875,8 +875,9 @@ export function EventFormModal({
                       <Baby className="w-4 h-4 text-pink-600" /> Event anak
                     </div>
                     <div className="text-xs text-neutral-500 mt-0.5">
-                      Anak sampai usia 13 tahun (atau tanggungan / tamu anak tanpa tanggal lahir) yang check-in mendapat point CKids
-                      otomatis — sekali per anak per event. Point masuk ke cabang event (event sinode → cabang anak).
+                      Hanya anak sampai usia 13 tahun (atau tanggungan / tamu anak tanpa tanggal lahir) yang bisa didaftarkan — orang tua
+                      mendaftarkan anaknya; peserta di atas usia itu ditolak (juga saat ditambahkan di Portal). Anak yang check-in bisa
+                      mendapat point CKids otomatis — sekali per anak per event. Point masuk ke cabang event (event sinode → cabang anak).
                     </div>
                   </div>
                 </label>

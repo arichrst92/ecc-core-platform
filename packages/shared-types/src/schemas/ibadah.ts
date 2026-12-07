@@ -47,6 +47,19 @@ export type UpdateKategoriIbadahInput = z.infer<typeof updateKategoriIbadahSchem
 // ===== Ibadah =====
 const jamRegex = /^([01]\d|2[0-3]):[0-5]\d$/;     // HH:mm
 
+/** Point CKids otomatis saat anak check-in (ibadah anak, 2026-12). '' / null / 0 = tanpa point otomatis. */
+const kidsPointFields = {
+  kidsPoint: z
+    .preprocess(
+      (v) => (v === '' || (typeof v === 'number' && Number.isNaN(v)) ? null : v),
+      z.union([z.null(), z.coerce.number().int().min(0, 'Point minimal 0').max(1000, 'Point maksimal 1000')]),
+    )
+    .optional(),
+  kidsPointScan: z.boolean().optional(),
+  kidsPointSelf: z.boolean().optional(),
+  kidsPointPortal: z.boolean().optional(),
+};
+
 export const createIbadahSchema = z
   .object({
     cabangId: uuidSchema,
@@ -71,6 +84,7 @@ export const createIbadahSchema = z
     // Modul 27 — flag ibadah anak: mobile tampil badge, checkin auto-gen pickup code
     isKidsIbadah: z.boolean().default(false),
     allowKidsSelfCheckin: z.boolean().default(true),
+    ...kidsPointFields,
     // Jendela reservasi & self check-in (kosong = aturan bawaan)
     ...checkinWindowFields,
     // Rating & ulasan jemaat dari tiket (off = tidak muncul di app)
@@ -114,6 +128,7 @@ export const updateIbadahSchema = z.object({
   requiresCheckout: z.boolean().optional(),
   isKidsIbadah: z.boolean().optional(),
   allowKidsSelfCheckin: z.boolean().optional(),
+  ...kidsPointFields,
   ...checkinWindowFields,
   allowReview: z.boolean().optional(),
   deskripsi: emptyToNull(z.string().trim()),

@@ -364,7 +364,7 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'tip',
-        text: 'Toggle "Ibadah Anak?" dan "Wajib Checkout?" ada di form edit ibadah. Kombinasi keduanya menentukan action apa saja yang enabled untuk ibadah tsb.',
+        text: 'Toggle "Ibadah Anak?" dan "Wajib Checkout?" ada di form edit ibadah. Kombinasi keduanya menentukan action apa saja yang enabled untuk ibadah tsb. Ibadah anak juga punya pengaturan "Point otomatis saat anak check-in" (jumlah point; kosong / 0 = mati) beserta cara check-in yang memberi point: meja CKids / scan petugas, self check-in orang tua di app (OFF → orang tua diminta ambil point di CKids stall), dan ditandai hadir di Portal.',
       },
       {
         kind: 'steps',
@@ -578,7 +578,7 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'tip',
-        text: 'Event anak: di form event centang "Event anak", isi Point reward, lalu pilih cara check-in yang memberi point (scan petugas, self check-in orang tua, ditandai hadir di Portal). Anak ≤ 13 tahun yang check-in mendapat point CKids otomatis sekali per event. Bila self check-in tidak dipilih, orang tua diberi tahu untuk mengambil point ke petugas.',
+        text: 'Event anak: hanya anak sampai usia 13 tahun yang bisa didaftarkan (orang tua mendaftarkan anaknya; dewasa ditolak, juga di Portal). Di form event centang "Event anak", isi Point reward, lalu pilih cara check-in yang memberi point (scan petugas, self check-in orang tua, ditandai hadir di Portal). Anak ≤ 13 tahun yang check-in mendapat point CKids otomatis sekali per event. Bila self check-in tidak dipilih, orang tua diberi tahu untuk mengambil point ke petugas.',
       },
       {
         kind: 'paragraph',

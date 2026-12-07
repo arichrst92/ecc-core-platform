@@ -18,6 +18,8 @@ import { audienceLabel, eventAudienceStatus } from './event-audience.js';
 import { prisma } from '@ecc/database';
 import { ApiError } from './errors.js';
 import { logger } from './logger.js';
+import { KIDS_MAX_AGE, eligibleForKids } from './reservasi-window.js';
+import { DEFAULT_TZ } from './tz.js';
 
 // ------------------------------------------------------------------ murni
 
@@ -100,7 +102,27 @@ export async function assertEventEligible(
     const label = audienceLabel(aud.names)!;
     throw new ApiError(403, 'NOT_ELIGIBLE', notEligibleMessage([label.charAt(0).toLowerCase() + label.slice(1)], who), { requirements: [label] });
   }
+  // Event anak (2026-12): hanya anak ≤ KIDS_MAX_AGE (atau tanggungan / tamu anak
+  // tanpa tanggal lahir). Orang tua tetap bisa mendaftarkan anaknya.
+  const ev = await prisma.event.findUnique({ where: { id: eventId }, select: { isKidsEvent: true, cabang: { select: { timezone: true } } } });
+  if (ev?.isKidsEvent) {
+    const j = await prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { tanggalLahir: true, primaryGuardianId: true, isTamu: true } });
+    const ok =
+      !!j &&
+      eligibleForKids({ tanggalLahir: j.tanggalLahir, isDependent: !!j.primaryGuardianId || j.isTamu }, new Date(), ev.cabang?.timezone || DEFAULT_TZ);
+    if (!ok) {
+      throw new ApiError(
+        403,
+        'NOT_ELIGIBLE',
+        `${who ?? 'Anda'} tidak bisa didaftarkan — ini event anak, khusus anak sampai usia ${KIDS_MAX_AGE} tahun. Orang tua / wali cukup mendaftarkan anaknya.`,
+        { requirements: [KIDS_EVENT_LABEL] },
+      );
+    }
+  }
 }
+
+/** Label syarat event anak (detail event → requirementLabels). */
+export const KIDS_EVENT_LABEL = `Event anak — khusus anak sampai usia ${KIDS_MAX_AGE} tahun`;
 
 /**
  * Pesan untuk jemaat yang belum memenuhi syarat:

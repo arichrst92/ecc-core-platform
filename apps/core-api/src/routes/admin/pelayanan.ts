@@ -138,7 +138,8 @@ pelayananRouter.get('/:id', async (req, res, next) => {
   const item = await prisma.pelayanan.findUnique({
     where: { id: req.params.id },
     include: {
-      roles: { orderBy: { level: 'desc' } },
+      // Peran yang dihapus tapi masih ada di riwayat = nonaktif → tidak ditampilkan.
+      roles: { where: { isActive: true }, orderBy: { level: 'desc' } },
       jemaatPelayanan: {
         where: { isActive: true },
         include: {
@@ -433,10 +434,21 @@ pelayananRouter.get('/role', async (req, res) => {
 pelayananRouter.post('/role', async (req, res) => {
   await requireAnyMenuP(req, ['pelayanan'], 'write');
   const input = createPelayananRoleSchema.parse(req.body);
-  const created = await prisma.pelayananRole.create({
-    data: input,
-    include: { pelayanan: { select: { nama: true } } },
+  // Nama sama dengan peran yang pernah dihapus (disembunyikan) → aktifkan lagi.
+  const archived = await prisma.pelayananRole.findFirst({
+    where: { pelayananId: input.pelayananId, nama: input.nama, isActive: false },
+    select: { id: true },
   });
+  const created = archived
+    ? await prisma.pelayananRole.update({
+        where: { id: archived.id },
+        data: { ...input, isActive: true },
+        include: { pelayanan: { select: { nama: true } } },
+      })
+    : await prisma.pelayananRole.create({
+        data: input,
+        include: { pelayanan: { select: { nama: true } } },
+      });
   audit(req, {
     action: 'CREATE',
     resource: 'pelayanan_role',
@@ -474,7 +486,47 @@ pelayananRouter.delete('/role/:id', async (req, res) => {
     include: { pelayanan: { select: { nama: true } } },
   });
   if (!before) throw NotFound('Pelayanan role tidak ditemukan');
-  await prisma.pelayananRole.delete({ where: { id: req.params.id } });
+  const id = before.id;
+  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+  // Masih dipegang anggota aktif / dijadwalkan ke depan → harus dipindah dulu.
+  const [aktif, jadwalDepan] = await Promise.all([
+    prisma.jemaatPelayanan.count({ where: { pelayananRoleId: id, isActive: true, jemaat: { isActive: true } } }),
+    prisma.pelayananScheduleAssignment.count({ where: { pelayananRoleId: id, schedule: { tanggal: { gte: today } } } }),
+  ]);
+  if (aktif > 0 || jadwalDepan > 0) {
+    const sebab = [aktif ? `dipegang ${aktif} anggota aktif` : '', jadwalDepan ? `dipakai di ${jadwalDepan} jadwal pelayanan yang akan datang` : '']
+      .filter(Boolean)
+      .join(' dan ');
+    throw Conflict(
+      `Peran "${before.nama}" belum bisa dihapus karena masih ${sebab}. Ganti dulu peran mereka ke peran lain (tab Anggota${jadwalDepan ? ' / Jadwal' : ''}), lalu hapus lagi.`,
+    );
+  }
+  // Hanya ada di riwayat (anggota lama, jadwal/petugas ibadah & event lampau) →
+  // peran disembunyikan (nonaktif) supaya riwayat tetap utuh.
+  const [riwayatAnggota, petugasIbadah, petugasEvent, jadwalLama] = await Promise.all([
+    prisma.jemaatPelayanan.count({ where: { pelayananRoleId: id } }),
+    prisma.ibadahPelayananPetugas.count({ where: { pelayananRoleId: id } }),
+    prisma.eventPelayananPetugas.count({ where: { pelayananRoleId: id } }),
+    prisma.pelayananScheduleAssignment.count({ where: { pelayananRoleId: id } }),
+  ]);
+  if (riwayatAnggota + petugasIbadah + petugasEvent + jadwalLama > 0) {
+    await prisma.pelayananRole.update({ where: { id }, data: { isActive: false } });
+    audit(req, {
+      action: 'UPDATE',
+      resource: 'pelayanan_role',
+      resourceId: id,
+      resourceLabel: `${before.pelayanan.nama}:${before.nama} (dihapus — disembunyikan karena ada di riwayat)`,
+      before,
+      metadata: { kind: 'pelayanan-role-archive', riwayatAnggota, petugasIbadah, petugasEvent, jadwalLama },
+    });
+    res.json({
+      success: true,
+      data: { id, archived: true },
+      message: `Peran "${before.nama}" dihapus dari daftar. Riwayat lama yang memakai peran ini tetap tersimpan.`,
+    });
+    return;
+  }
+  await prisma.pelayananRole.delete({ where: { id } });
   audit(req, {
     action: 'DELETE',
     resource: 'pelayanan_role',

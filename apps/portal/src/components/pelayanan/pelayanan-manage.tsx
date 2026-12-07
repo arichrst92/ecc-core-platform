@@ -125,8 +125,9 @@ export function RoleManager({
   });
   const del = useMutation({
     mutationFn: async (r: PelayananRole) => apiClient.delete(`/admin/pelayanan/role/${r.id}`),
-    onSuccess: () => {
-      toast.success('Peran dihapus');
+    onSuccess: (res) => {
+      // Peran yang ada di riwayat → disembunyikan (server mengirim pesan).
+      toast.success((res?.data as { message?: string } | undefined)?.message ?? 'Peran dihapus');
       setDeleting(null);
       onChanged();
     },

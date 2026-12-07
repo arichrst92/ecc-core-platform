@@ -1,6 +1,6 @@
 import { invalidatePenggembalaanCache, resolvePenggembalaan } from '../../lib/penggembalaan.js';
 import { Router } from 'express';
-import { prisma } from '@ecc/database';
+import { Prisma, prisma } from '@ecc/database';
 import { requireAnyMenuP } from '../../middleware/require-menu.js';
 import {
   createPelayananSchema,
@@ -253,6 +253,78 @@ pelayananRouter.get('/:id/role-usage', async (req, res, next) => {
     if (o) o.petugasDoa = true;
   }
   res.json({ success: true, data: out });
+});
+
+/**
+ * Relasi tiap kategori & tugas petugas (Portal → tab Tugas petugas, 2026-12):
+ * petugas ibadah / event yang memakai kategori / tugas itu (kolom `tugas` JSON
+ * pada susunan petugas). Daftar ibadah / event dibatasi 30 per kategori / tugas.
+ */
+pelayananRouter.get('/:id/tugas-usage', async (req, res, next) => {
+  await requireAnyMenuP(req, ['pelayanan'], 'read');
+  if (!UUID_PARAM.test(req.params.id)) return next();
+  const pelayananId = req.params.id;
+  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+  const [ib, ev] = await Promise.all([
+    prisma.ibadahPelayananPetugas.findMany({
+      where: { ibadahPelayanan: { pelayananId }, tugas: { not: Prisma.AnyNull } },
+      select: { jemaatId: true, tanggalIbadah: true, tugas: true, ibadahPelayanan: { select: { ibadah: { select: { id: true, nama: true } } } } },
+    }),
+    prisma.eventPelayananPetugas.findMany({
+      where: { eventPelayanan: { pelayananId }, tugas: { not: Prisma.AnyNull } },
+      select: { jemaatId: true, tugas: true, eventPelayanan: { select: { event: { select: { id: true, judul: true, tanggalMulai: true } } } } },
+    }),
+  ]);
+  type Item = { id: string; label: string; jumlah: number; info?: string };
+  type Usage = { petugas: Set<string>; mendatang: number; ibadah: Map<string, Item>; event: Map<string, Item> };
+  const kat = new Map<string, Usage>();
+  const tug = new Map<string, Usage>();
+  const get = (m: Map<string, Usage>, k: string) => {
+    const u = m.get(k) ?? { petugas: new Set<string>(), mendatang: 0, ibadah: new Map(), event: new Map() };
+    m.set(k, u);
+    return u;
+  };
+  const entries = (t: unknown) =>
+    (Array.isArray(t) ? t : []).filter((x): x is { kategoriId?: string; tugasId?: string | null } => !!x && typeof x === 'object');
+  const add = (u: Usage, kind: 'ibadah' | 'event', id: string, label: string, jemaatId: string, upcoming: boolean, info?: string) => {
+    u.petugas.add(jemaatId);
+    if (upcoming) u.mendatang++;
+    const m = u[kind];
+    const it = m.get(id) ?? { id, label, jumlah: 0, ...(info ? { info } : {}) };
+    it.jumlah++;
+    m.set(id, it);
+  };
+  for (const r of ib) {
+    const x = r.ibadahPelayanan.ibadah;
+    // susunan tetap (tanpa tanggal) = berlaku terus → dihitung mendatang.
+    const upcoming = !r.tanggalIbadah || r.tanggalIbadah >= today;
+    for (const e of entries(r.tugas)) {
+      if (e.kategoriId) add(get(kat, e.kategoriId), 'ibadah', x.id, x.nama, r.jemaatId, upcoming, r.tanggalIbadah ? undefined : 'susunan tetap');
+      if (e.tugasId) add(get(tug, e.tugasId), 'ibadah', x.id, x.nama, r.jemaatId, upcoming, r.tanggalIbadah ? undefined : 'susunan tetap');
+    }
+  }
+  for (const r of ev) {
+    const x = r.eventPelayanan.event;
+    const upcoming = x.tanggalMulai >= today;
+    const info = x.tanggalMulai.toISOString().slice(0, 10);
+    for (const e of entries(r.tugas)) {
+      if (e.kategoriId) add(get(kat, e.kategoriId), 'event', x.id, x.judul, r.jemaatId, upcoming, info);
+      if (e.tugasId) add(get(tug, e.tugasId), 'event', x.id, x.judul, r.jemaatId, upcoming, info);
+    }
+  }
+  const out = (m: Map<string, Usage>) =>
+    Object.fromEntries(
+      [...m].map(([k, u]) => [
+        k,
+        {
+          petugas: u.petugas.size,
+          mendatang: u.mendatang,
+          ibadah: [...u.ibadah.values()].sort((a, b) => b.jumlah - a.jumlah).slice(0, 30),
+          event: [...u.event.values()].sort((a, b) => (b.info ?? '').localeCompare(a.info ?? '')).slice(0, 30),
+        },
+      ]),
+    );
+  res.json({ success: true, data: { kategori: out(kat), tugas: out(tug) } });
 });
 
 pelayananRouter.get('/:id/members', async (req, res, next) => {

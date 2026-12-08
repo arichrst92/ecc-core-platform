@@ -239,6 +239,46 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
   const methods = Object.fromEntries(CHECKIN_METHODS.map((m) => [m, hadir.filter((r) => r.methodKey === m).length])) as Record<CheckinMethod, number>;
   const rv = buildReviewReport(await eventReviews([eventId]), (r) => r.eventId);
 
+  // Pelayanan yang bertugas + petugas (peran & tugas) — 2026-12.
+  const links = await prisma.eventPelayanan.findMany({
+    where: { eventId },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      pelayanan: { select: { nama: true } },
+      petugas: {
+        select: {
+          canScanAttendance: true,
+          catatan: true,
+          tugas: true,
+          jemaat: { select: { namaLengkap: true, noHp: true, noHpKontak: true } },
+          pelayananRole: { select: { nama: true, level: true } },
+        },
+      },
+    },
+  });
+  const tugasOf = (t: unknown) =>
+    (Array.isArray(t) ? t : [])
+      .filter((x): x is { kategori?: string; tugas?: string | null } => !!x && typeof x === 'object')
+      .map((x) => (x.tugas ? `${x.kategori ?? ''} › ${x.tugas}` : (x.kategori ?? '')))
+      .filter(Boolean)
+      .join(', ');
+  const pelayanan = links
+    .map((l) => ({
+      nama: l.pelayanan.nama,
+      petugas: l.petugas
+        .map((p) => ({
+          nama: p.jemaat.namaLengkap,
+          noHp: p.jemaat.noHp ?? p.jemaat.noHpKontak ?? '',
+          peran: p.pelayananRole.nama,
+          level: p.pelayananRole.level,
+          tugas: tugasOf(p.tugas),
+          scan: p.canScanAttendance,
+          catatan: p.catatan ?? '',
+        }))
+        .sort((a, b) => b.level - a.level || a.nama.localeCompare(b.nama, 'id')),
+    }))
+    .sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+
   return {
     ev,
     tz,
@@ -250,6 +290,7 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
     nominalHidden: false as boolean,
     rows,
     reviews: { overall: rv.overall, perItem: [], comments: rv.comments.map((c) => ({ ...c, label: ev.judul })) },
+    pelayanan,
     summary: {
       terdaftar: active.length,
       hadir: hadir.length,
@@ -433,6 +474,18 @@ export async function sendEventExport(req: Request, res: Response, eventId: stri
         [`PASTOR: ${g.pastor}`, `Total ${g.total}`, `Jemaat ${g.jemaat}`, `New Comer ${g.newComer}`, `Visitor ${g.visitor}`, `Hadir ${g.hadir}`],
         ...eventPesertaCsvLines(d, g.rows),
       ]),
+      ...(d.pelayanan.length
+        ? [
+            [],
+            ['PELAYANAN YANG BERTUGAS'],
+            ['Pelayanan', 'No', 'Nama', 'No HP', 'Peran', 'Tugas', 'Bisa scan check-in', 'Catatan'],
+            ...d.pelayanan.flatMap((pl) =>
+              pl.petugas.length
+                ? pl.petugas.map((p, i) => [pl.nama, i + 1, p.nama, p.noHp, p.peran, p.tugas || 'Belum diatur', p.scan ? 'Ya' : '', p.catatan])
+                : [[pl.nama, '', 'Belum ada petugas', '', '', '', '', '']],
+            ),
+          ]
+        : []),
       ...(d.reviews.comments.length
         ? [[], ['ULASAN', 'Rating', 'Nama', 'Komentar'], ...d.reviews.comments.map((c) => ['', c.rating, c.nama, c.komentar ?? ''])]
         : []),
@@ -685,6 +738,30 @@ ${
         )
         .join('')
     : `<p class="muted">${d.filterLabels.length ? 'Tidak ada peserta yang cocok dengan filter.' : 'Belum ada peserta.'}</p>`
+}
+${
+  d.pelayanan.length
+    ? `<h2>${xi('heartHandshake', 13, '#C2410C')} Pelayanan yang bertugas (${nf(d.pelayanan.length)} pelayanan · ${nf(d.pelayanan.reduce((a, p) => a + p.petugas.length, 0))} petugas)</h2>
+${d.pelayanan
+  .map(
+    (pl) => `<div class="grp"><div class="grp-h"><span class="grp-n">${xi('heartHandshake', 11, '#9A3412')} ${esc(pl.nama)}</span><span class="gc">${nf(pl.petugas.length)} petugas</span>${
+      pl.petugas.some((p) => p.scan) ? `<span class="gc ok2">${nf(pl.petugas.filter((p) => p.scan).length)} bisa scan</span>` : ''
+    }</div>
+${
+  pl.petugas.length
+    ? `<table><thead><tr><th>#</th><th>Petugas</th><th>Peran</th><th>Tugas</th><th>Scan check-in</th><th>Catatan</th></tr></thead><tbody>${pl.petugas
+        .map(
+          (p, i) =>
+            `<tr><td class="no">${i + 1}</td><td><div class="nm">${esc(p.nama)}</div>${p.noHp ? `<div class="sub">${contactHtml(p.noHp, '', p.nama)}</div>` : ''}</td><td>${esc(p.peran)}</td><td>${
+              p.tugas ? esc(p.tugas) : '<span class="sub">Belum diatur</span>'
+            }</td><td>${p.scan ? `<span class="ok">${xi('check', 10, '#15803D')} Ya</span>` : '<span class="sub">—</span>'}</td><td class="sub">${esc(p.catatan)}</td></tr>`,
+        )
+        .join('')}</tbody></table>`
+    : '<p class="muted">Belum ada petugas.</p>'
+}</div>`,
+  )
+  .join('')}`
+    : ''
 }
 ${reviews}
 <div class="footer-row">

@@ -491,7 +491,13 @@ export default function EventDetailPage() {
               {/* Laporan event ini: ringkasan + daftar lengkap peserta (PDF / Excel). */}
               <ExportButtons
                 endpoint={`/admin/event/${e.id}/export`}
-                params={{}}
+                // Export mengikuti filter tab Peserta (status, tamu, pastor, cari) — 2026-12.
+                params={{
+                  status: filterStatus !== 'all' ? filterStatus : undefined,
+                  tamu: tamuFilter !== 'none' ? tamuFilter : undefined,
+                  pastor: pastorFilter || undefined,
+                  q: pesertaSearch.trim() || undefined,
+                }}
                 filename={`event-${e.judul.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'event'}`}
               />
               <DuplicateEventButton eventId={e.id} judul={e.judul} variant="button" />

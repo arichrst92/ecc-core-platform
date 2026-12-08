@@ -21,6 +21,7 @@ import { buildEventVisual } from './event-visual.js';
 import { eventVisualHtml } from './visual-html.js';
 import { VISUAL_CSS } from './visual-svg.js';
 import { ideaLogoSvg } from './idea-logo.js';
+import { GROUP_TABLE_CSS, groupPastorFoto, homecellCellHtml, jemaatZonaSelect, pastorAvatarsHtml, zonaPastorOf } from './zona-pastor.js';
 
 const STATUS_LABEL: Record<string, string> = {
   DAFTAR: 'Terdaftar',
@@ -55,10 +56,7 @@ export function exportFilterFromQuery(q: Record<string, unknown>): EventExportFi
   return { status: str(q.status), tamu: str(q.tamu), pastor: str(q.pastor), q: str(q.q) };
 }
 
-const zonaPastorSelect = {
-  nama: true,
-  pastors: { orderBy: { createdAt: 'asc' as const }, select: { jemaat: { select: { namaLengkap: true, isActive: true } } } },
-} as const;
+
 
 export async function eventExportData(eventId: string, filter: EventExportFilter = {}) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(eventId)) throw NotFound('Event tidak ditemukan');
@@ -111,10 +109,8 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
           isTamu: true,
           tamuKategori: true,
           cabang: { select: { nama: true } },
-          // Pastor zona (sama dengan tab Peserta di Portal): zona homecell aktif / zona yang dipimpin.
-          homecellMembership: { where: { isActive: true }, select: { homecell: { select: { area: { select: zonaPastorSelect } } } } },
-          homecellPic: { where: { isActive: true }, select: { area: { select: zonaPastorSelect } } },
-          areaPic: { where: { isActive: true }, select: zonaPastorSelect },
+          // Pastor zona, homecell & leader (sama dengan tab Peserta di Portal).
+          ...jemaatZonaSelect,
         },
       },
     },
@@ -153,17 +149,14 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
           : p.checkinMethod === 'WALK_IN'
             ? 'Walk-in'
             : '';
-      const zonas = [
-        ...p.jemaat.homecellMembership.map((m) => m.homecell.area),
-        ...p.jemaat.homecellPic.map((h) => h.area),
-        ...p.jemaat.areaPic,
-      ].filter((z): z is NonNullable<typeof z> => !!z);
-      const pastors = [...new Set(zonas.flatMap((z) => z.pastors.filter((x) => x.jemaat.isActive).map((x) => x.jemaat.namaLengkap)))].sort((a, b) =>
-        a.localeCompare(b, 'id'),
-      );
+      const zp = zonaPastorOf(p.jemaat);
+      const pastors = zp.pastors;
       return {
         pastors,
-        zona: [...new Set(zonas.map((z) => z.nama))],
+        zona: zp.zona,
+        homecell: zp.homecell,
+        leader: zp.leader,
+        pastorFoto: zp.pastorFoto,
         // Kategori tamu: tanpa kategori = Visitor (sama dengan laporan).
         tamuKat: (p.jemaat.isTamu ? (p.jemaat.tamuKategori === 'NEW_COMER' ? 'NEW_COMER' : 'VISITOR') : null) as 'NEW_COMER' | 'VISITOR' | null,
         nama: p.jemaat.namaLengkap,
@@ -222,6 +215,7 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
     .sort((a, b) => (a[0] === NO_PASTOR_LABEL ? 1 : b[0] === NO_PASTOR_LABEL ? -1 : a[0].localeCompare(b[0], 'id')))
     .map(([pastor, list]) => ({
       pastor,
+      pastorNames: list[0]?.pastors ?? [],
       rows: list,
       total: list.length,
       jemaat: list.filter((r) => !r.isTamu).length,
@@ -353,7 +347,7 @@ const KAT_TEXT = (r: { isTamu: boolean; tamuKat: string | null }) => (!r.isTamu 
 
 export function eventPesertaCsvLines(d: ExportData, rows: ExportData['rows'] = d.rows): unknown[][] {
   return [
-    ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Keterangan', 'Status', 'Terdaftar', 'Hadir', 'Cara check-in', 'Petugas', ...(d.paid ? ['Pembayaran', 'Nominal terverifikasi', 'Nominal menunggu'] : []), 'Catatan'],
+    ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Keterangan', 'Status', 'Terdaftar', 'Hadir', 'Cara check-in', 'Petugas', ...(d.paid ? ['Pembayaran', 'Nominal terverifikasi', 'Nominal menunggu'] : []), 'Catatan'],
     ...rows.map((r, i) => [
       i + 1,
       r.nama,
@@ -364,6 +358,8 @@ export function eventPesertaCsvLines(d: ExportData, rows: ExportData['rows'] = d
       KAT_TEXT(r),
       r.pastors.join(', ') || NO_PASTOR_LABEL,
       r.zona.join(', '),
+      r.homecell.join(', '),
+      r.leader.join(', '),
       r.keterangan,
       r.statusLabel,
       dt(r.daftar, d.tz),
@@ -612,6 +608,7 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
       return `<tr>
   <td class="no">${i + 1}</td>
   <td><div class="nm">${esc(r.nama)}</div><div class="sub">${esc(r.kode)}${r.cabang ? ` · ${esc(r.cabang)}` : ''}${r.zona.length ? ` · Zona ${esc(r.zona.join(', '))}` : ''}</div>${r.keterangan ? `<div class="tag ${r.isTamu ? 'tamu' : ''}">${esc(r.keterangan)}</div>` : ''}</td>
+  <td>${homecellCellHtml(r)}</td>
   <td>${contactHtml(r.noHp, r.email, r.nama)}</td>
   <td><span class="bd" style="background:${bg};color:${fg}">${esc(r.statusLabel)}</span><div class="sub">Daftar ${esc(dtf(r.daftar))}</div></td>
   <td>${r.hadirAt ? `<div class="ok">${xi('check', 10, '#15803D')} ${esc(dtf(r.hadirAt))}</div><div class="sub">${esc(r.metode)}${r.petugas ? ` · ${esc(r.petugas)}` : ''}</div>` : '<span class="sub">—</span>'}</td>
@@ -677,6 +674,7 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
   a.lnk { color: #171717; text-decoration: none; } a.lnk.wa { color: #15803D; font-weight: 600; }
   .muted { color: #737373; }
   table.rekap { margin-bottom: 4px; } table.rekap td.r, table.rekap th.r { text-align: right; } table.rekap tr.tot td { font-weight: 800; background: #FFF7ED; }
+  ${GROUP_TABLE_CSS}
   .grp { margin-bottom: 10px; page-break-inside: auto; }
   .grp-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 2px; page-break-after: avoid; }
   .grp-n { font-size: 11px; font-weight: 800; color: #9A3412; display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; }
@@ -716,7 +714,7 @@ ${d.filterLabels.length ? `<div class="filters">Disaring: ${d.filterLabels.map((
 ${panels}
 ${visualHtml ? `<h2>${xi('chart', 13, '#C2410C')} Visualisasi Daftar &amp; Absen</h2>${visualHtml}` : ''}
 <h2>${xi('users', 13, '#C2410C')} Rekap per pastor zona</h2>
-<table class="rekap">
+<table class="rekap fx"><colgroup><col style="width:37%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/></colgroup>
 <thead><tr><th>Pastor</th><th class="r">Total</th><th class="r">Jemaat</th><th class="r">New Comer</th><th class="r">Visitor</th><th class="r">Hadir</th><th class="r">Batal</th></tr></thead>
 <tbody>${d.groups
   .map((g) => `<tr><td><b>${esc(g.pastor)}</b></td><td class="r"><b>${nf(g.total)}</b></td><td class="r">${nf(g.jemaat)}</td><td class="r">${nf(g.newComer)}</td><td class="r">${nf(g.visitor)}</td><td class="r">${nf(g.hadir)}</td><td class="r">${nf(g.batal)}</td></tr>`)
@@ -727,12 +725,16 @@ ${
   d.groups.length
     ? d.groups
         .map(
-          (g) => `<div class="grp"><div class="grp-h"><span class="grp-n">${xi('userCheck', 11, '#9A3412')} ${esc(g.pastor)}</span>
+          (g) => `<div class="grp"><div class="grp-h">${g.pastorNames.length ? `<span class="pavs">${pastorAvatarsHtml(g.pastorNames, groupPastorFoto(g.rows), apiBase)}</span>` : ''}<span class="grp-n">${g.pastorNames.length ? '' : xi('userCheck', 11, '#9A3412')} ${esc(g.pastor)}</span>
 <span class="gc">Total <b>${nf(g.total)}</b></span><span class="gc">Jemaat <b>${nf(g.jemaat)}</b></span><span class="gc nc">New Comer <b>${nf(g.newComer)}</b></span><span class="gc vs">Visitor <b>${nf(g.visitor)}</b></span>${
             d.ev.butuhKehadiran ? `<span class="gc ok2">Hadir <b>${nf(g.hadir)}</b></span>` : ''
           }</div>
-<table>
-<thead><tr><th>#</th><th>Peserta</th><th>Kontak</th><th>Status</th><th>Check-in</th>${d.paid ? '<th>Pembayaran</th>' : ''}<th>Catatan</th></tr></thead>
+<table class="fx">${
+  d.paid
+    ? '<colgroup><col style="width:3.5%"/><col style="width:19%"/><col style="width:15%"/><col style="width:14%"/><col style="width:11%"/><col style="width:13%"/><col style="width:11%"/><col style="width:13.5%"/></colgroup>'
+    : '<colgroup><col style="width:3.5%"/><col style="width:21%"/><col style="width:17%"/><col style="width:15%"/><col style="width:12%"/><col style="width:14%"/><col style="width:17.5%"/></colgroup>'
+}
+<thead><tr><th>#</th><th>Peserta</th><th>Homecell</th><th>Kontak</th><th>Status</th><th>Check-in</th>${d.paid ? '<th>Pembayaran</th>' : ''}<th>Catatan</th></tr></thead>
 <tbody>${rowsHtmlOf(g.rows)}</tbody>
 </table></div>`,
         )
@@ -749,7 +751,7 @@ ${d.pelayanan
     }</div>
 ${
   pl.petugas.length
-    ? `<table><thead><tr><th>#</th><th>Petugas</th><th>Peran</th><th>Tugas</th><th>Scan check-in</th><th>Catatan</th></tr></thead><tbody>${pl.petugas
+    ? `<table class="fx"><colgroup><col style="width:4%"/><col style="width:24%"/><col style="width:15%"/><col style="width:32%"/><col style="width:10%"/><col style="width:15%"/></colgroup><thead><tr><th>#</th><th>Petugas</th><th>Peran</th><th>Tugas</th><th>Scan check-in</th><th>Catatan</th></tr></thead><tbody>${pl.petugas
         .map(
           (p, i) =>
             `<tr><td class="no">${i + 1}</td><td><div class="nm">${esc(p.nama)}</div>${p.noHp ? `<div class="sub">${contactHtml(p.noHp, '', p.nama)}</div>` : ''}</td><td>${esc(p.peran)}</td><td>${

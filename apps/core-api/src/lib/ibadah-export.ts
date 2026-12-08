@@ -14,7 +14,7 @@ import { jamWithZone, tzOr } from './tz.js';
 import { xi, type ExportIcon } from './export-icons.js';
 import { ideaLogoSvg } from './idea-logo.js';
 import { contactHtml } from './event-export.js';
-import { NO_PASTOR, NO_PASTOR_LABEL, jemaatZonaSelect, pastorGroupKey, zonaPastorOf } from './zona-pastor.js';
+import { GROUP_TABLE_CSS, NO_PASTOR, NO_PASTOR_LABEL, groupPastorFoto, homecellCellHtml, jemaatZonaSelect, pastorAvatarsHtml, pastorGroupKey, zonaPastorOf } from './zona-pastor.js';
 
 const STATUS_LABEL: Record<string, string> = { RESERVE: 'Reservasi (belum datang)', JOIN: 'Hadir', CANCEL: 'Batal' };
 const STATUS_STYLE: Record<string, [string, string]> = {
@@ -113,6 +113,9 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
           : '',
         pastors: zp.pastors,
         zona: zp.zona,
+        homecell: zp.homecell,
+        leader: zp.leader,
+        pastorFoto: zp.pastorFoto,
         status: r.status,
         statusLabel: STATUS_LABEL[r.status] ?? r.status,
         reservedAt: r.reservedAt,
@@ -139,6 +142,7 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
     .sort((a, b) => (a[0] === NO_PASTOR_LABEL ? 1 : b[0] === NO_PASTOR_LABEL ? -1 : a[0].localeCompare(b[0], 'id')))
     .map(([pastor, list]) => ({
       pastor,
+      pastorNames: list[0]?.pastors ?? [],
       rows: list,
       total: list.length,
       jemaat: list.filter((r) => !r.isTamu).length,
@@ -231,7 +235,7 @@ export async function sendIbadahExport(req: Request, res: Response, where: Prism
   const dt = (x: Date | null) => (x ? x.toLocaleString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: d.tz }) : '');
   if (format === 'csv' || format === 'excel' || format === 'xlsx') {
     const s = d.summary;
-    const head = ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Keterangan', 'Status', 'Jam hadir', 'Cara check-in', 'Petugas', ...(d.ib.isKidsIbadah ? ['Jemput / checkout'] : []), 'Catatan'];
+    const head = ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Keterangan', 'Status', 'Jam hadir', 'Cara check-in', 'Petugas', ...(d.ib.isKidsIbadah ? ['Jemput / checkout'] : []), 'Catatan'];
     const line = (r: D['rows'][number], i: number) => [
       i + 1,
       r.nama,
@@ -242,6 +246,8 @@ export async function sendIbadahExport(req: Request, res: Response, where: Prism
       r.kategori,
       r.pastors.join(', ') || NO_PASTOR_LABEL,
       r.zona.join(', '),
+      r.homecell.join(', '),
+      r.leader.join(', '),
       r.keterangan,
       r.statusLabel,
       dt(r.hadirAt),
@@ -286,6 +292,7 @@ export async function sendIbadahExport(req: Request, res: Response, where: Prism
 }
 
 function renderIbadahPdf(req: Request, d: D): string {
+  const apiBase = (process.env.PUBLIC_API_URL ?? `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   const { ib, tz, summary: s } = d;
   const nf = (n: number) => n.toLocaleString('id-ID');
   const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
@@ -319,6 +326,7 @@ function renderIbadahPdf(req: Request, d: D): string {
 <td><div class="nm">${esc(r.nama)}</div><div class="sub">${esc(r.kode)}${r.cabang ? ` · ${esc(r.cabang)}` : ''}${r.zona.length ? ` · Zona ${esc(r.zona.join(', '))}` : ''}</div>${
           r.keterangan ? `<div class="tag tamu">${esc(r.keterangan)}</div>` : ''
         }</td>
+<td>${homecellCellHtml(r)}</td>
 <td>${contactHtml(r.noHp, r.email, r.nama)}</td>
 <td><span class="bd" style="background:${bg};color:${fg}">${esc(r.statusLabel)}</span></td>
 <td>${r.hadirAt ? `<div class="ok">${xi('check', 10, '#15803D')} ${esc(dtf(r.hadirAt))}</div><div class="sub">${esc(r.metode)}${r.petugas ? ` · ${esc(r.petugas)}` : ''}</div>` : '<span class="sub">—</span>'}${
@@ -328,7 +336,7 @@ function renderIbadahPdf(req: Request, d: D): string {
       })
       .join('');
   const sum = (k: 'jemaat' | 'newComer' | 'visitor' | 'hadir' | 'batal') => d.groups.reduce((a, g) => a + g[k], 0);
-  const rekap = `<table class="rekap"><thead><tr><th>Pastor</th><th class="r">Total</th><th class="r">Jemaat</th><th class="r">New Comer</th><th class="r">Visitor</th><th class="r">Hadir</th><th class="r">Batal</th></tr></thead><tbody>${d.groups
+  const rekap = `<table class="rekap fx"><colgroup><col style="width:37%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/></colgroup><thead><tr><th>Pastor</th><th class="r">Total</th><th class="r">Jemaat</th><th class="r">New Comer</th><th class="r">Visitor</th><th class="r">Hadir</th><th class="r">Batal</th></tr></thead><tbody>${d.groups
     .map(
       (g) =>
         `<tr><td><b>${esc(g.pastor)}</b></td><td class="r"><b>${nf(g.total)}</b></td><td class="r">${nf(g.jemaat)}</td><td class="r">${nf(g.newComer)}</td><td class="r">${nf(g.visitor)}</td><td class="r">${nf(g.hadir)}</td><td class="r">${nf(g.batal)}</td></tr>`,
@@ -337,9 +345,9 @@ function renderIbadahPdf(req: Request, d: D): string {
   const groupsHtml = d.groups.length
     ? d.groups
         .map(
-          (g) => `<div class="grp"><div class="grp-h"><span class="grp-n">${xi('userCheck', 11, '#9A3412')} ${esc(g.pastor)}</span>
+          (g) => `<div class="grp"><div class="grp-h">${g.pastorNames.length ? `<span class="pavs">${pastorAvatarsHtml(g.pastorNames, groupPastorFoto(g.rows), apiBase)}</span>` : ''}<span class="grp-n">${g.pastorNames.length ? '' : xi('userCheck', 11, '#9A3412')} ${esc(g.pastor)}</span>
 <span class="gc">Total <b>${nf(g.total)}</b></span><span class="gc">Jemaat <b>${nf(g.jemaat)}</b></span><span class="gc nc">New Comer <b>${nf(g.newComer)}</b></span><span class="gc vs">Visitor <b>${nf(g.visitor)}</b></span><span class="gc ok2">Hadir <b>${nf(g.hadir)}</b></span></div>
-<table><thead><tr><th>#</th><th>Jemaat</th><th>Kontak</th><th>Status</th><th>Check-in</th><th>Catatan</th></tr></thead><tbody>${rowsHtml(g.rows)}</tbody></table></div>`,
+<table class="fx"><colgroup><col style="width:3.5%"/><col style="width:22%"/><col style="width:18%"/><col style="width:16%"/><col style="width:12%"/><col style="width:14%"/><col style="width:14.5%"/></colgroup><thead><tr><th>#</th><th>Jemaat</th><th>Homecell</th><th>Kontak</th><th>Status</th><th>Check-in</th><th>Catatan</th></tr></thead><tbody>${rowsHtml(g.rows)}</tbody></table></div>`,
         )
         .join('')
     : `<p class="muted">${d.filterLabels.length ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada reservasi / kehadiran.'}</p>`;
@@ -351,7 +359,7 @@ ${d.pelayanan
       pl.petugas.some((p) => p.scan) ? `<span class="gc ok2">${nf(pl.petugas.filter((p) => p.scan).length)} bisa scan</span>` : ''
     }</div>${
       pl.petugas.length
-        ? `<table><thead><tr><th>#</th><th>Petugas</th><th>Peran</th><th>Tugas</th><th>Scan check-in</th><th>Catatan</th></tr></thead><tbody>${pl.petugas
+        ? `<table class="fx"><colgroup><col style="width:4%"/><col style="width:24%"/><col style="width:15%"/><col style="width:32%"/><col style="width:10%"/><col style="width:15%"/></colgroup><thead><tr><th>#</th><th>Petugas</th><th>Peran</th><th>Tugas</th><th>Scan check-in</th><th>Catatan</th></tr></thead><tbody>${pl.petugas
             .map(
               (p, i) =>
                 `<tr><td class="no">${i + 1}</td><td><div class="nm">${esc(p.nama)}</div>${p.noHp ? `<div class="sub">${contactHtml(p.noHp, '', p.nama)}</div>` : ''}</td><td>${esc(p.peran)}</td><td>${
@@ -402,6 +410,7 @@ ${d.pelayanan
   a.lnk { color: #171717; text-decoration: none; } a.lnk.wa { color: #15803D; font-weight: 600; }
   .muted { color: #737373; }
   table.rekap td.r, table.rekap th.r { text-align: right; } table.rekap tr.tot td { font-weight: 800; background: #FFF7ED; }
+  ${GROUP_TABLE_CSS}
   .grp { margin-bottom: 10px; } .grp-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 2px; page-break-after: avoid; }
   .grp-n { font-size: 11px; font-weight: 800; color: #9A3412; display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; }
   .gc { font-size: 9px; padding: 1px 8px; border-radius: 999px; background: #F5F5F5; color: #404040; } .gc.nc { background: #DCFCE7; color: #166534; } .gc.vs { background: #E0F2FE; color: #075985; } .gc.ok2 { background: #ECFDF5; color: #15803D; }

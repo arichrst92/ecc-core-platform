@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { RulesList, type Rule } from '@/components/event/event-rules-panel';
 import { ScanAccessCard } from '@/components/event/scan-access-card';
+import { ExportButtons } from '@/components/report/report-ui';
 import toast from 'react-hot-toast';
 import { apiClient } from '@/lib/api-client';
 import { ConfirmDelete } from '@/components/crud/confirm-delete';
@@ -46,9 +47,20 @@ interface ReservasiItem {
   catatan: string | null;
   guestSource?: string | null;
   checkinMethod?: string | null;
-  jemaat: { id: string; namaLengkap: string; fotoUrl: string | null; noHp: string | null; isTamu?: boolean; tamuKategori?: string | null };
+  jemaat: {
+    id: string;
+    namaLengkap: string;
+    fotoUrl: string | null;
+    noHp: string | null;
+    isTamu?: boolean;
+    tamuKategori?: string | null;
+    /** Pastor zona (server ≥ 2026-12); [] = belum ada pastor. */
+    zona?: string[];
+    zonePastors?: string[];
+  };
   ibadah: { id: string; nama: string };
 }
+const NO_PASTOR = '__none__';
 
 type TamuFilter = '' | 'all' | 'NEW_COMER' | 'VISITOR';
 type OccStatus = 'AKAN' | 'BERLANGSUNG' | 'SELESAI' | 'DIBATALKAN' | 'TIDAK_DIJADWALKAN';
@@ -131,6 +143,9 @@ interface KehadiranSummary {
   newComer?: number;
   visitor?: number;
   batal: number;
+  /** Pilihan saring pastor zona (hanya bila tanggal dipilih). */
+  pastors?: { nama: string; jumlah: number }[] | null;
+  tanpaPastor?: number;
 }
 
 /** Hari ini menurut jam perangkat admin (cabang mana pun), YYYY-MM-DD. */
@@ -162,6 +177,7 @@ export default function KehadiranPage() {
   const [filterIbadahId, setFilterIbadahId] = usePersistentState('kehadiran:filterIbadahId', '');
   const [filterTanggal, setFilterTanggal] = usePersistentState('kehadiran:filterTanggal', '');
   const [filterTamu, setFilterTamu] = usePersistentState<TamuFilter>('kehadiran:filterTamu', '');
+  const [filterPastor, setFilterPastor] = usePersistentState('kehadiran:filterPastor', '');
   // Sekali per tab: pilih otomatis ibadah terdekat. "Semua ibadah" mematikannya.
   const [autoPick, setAutoPick] = usePersistentState('kehadiran:autoPick', true);
   const [search, setSearch] = usePersistentState('kehadiran:search', '');
@@ -187,6 +203,7 @@ export default function KehadiranPage() {
     if (tg && /^\d{4}-\d{2}-\d{2}$/.test(tg)) setFilterTanggal(tg);
     setFilterStatus('');
     setFilterTamu('');
+    setFilterPastor('');
     setSearch('');
     setPage(1);
     setAutoPick(false);
@@ -195,13 +212,14 @@ export default function KehadiranPage() {
   }, [sp]);
 
   const listQ = useQuery({
-    queryKey: ['reservasi', { page, filterStatus, filterIbadahId, filterTanggal, filterTamu, debouncedSearch }],
+    queryKey: ['reservasi', { page, filterStatus, filterIbadahId, filterTanggal, filterTamu, filterPastor, debouncedSearch }],
     queryFn: async () => {
       const params: Record<string, string | number> = { page, limit: 25 };
       if (filterStatus) params.status = filterStatus;
       if (filterIbadahId) params.ibadahId = filterIbadahId;
       if (filterTanggal) params.tanggal = filterTanggal;
       if (filterTamu) params.tamu = filterTamu;
+      if (filterPastor) params.pastor = filterPastor;
       if (debouncedSearch) params.search = debouncedSearch;
       const res = await apiClient.get<{
         data: ReservasiItem[];
@@ -306,6 +324,7 @@ export default function KehadiranPage() {
   function resetFilter() {
     setFilterStatus('');
     setFilterTamu('');
+    setFilterPastor('');
     setSearch('');
     setPage(1);
   }
@@ -361,10 +380,29 @@ export default function KehadiranPage() {
   return (
     <div>
       <div className="mb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-bold text-neutral-900 flex items-center gap-2">
           <Ticket className="w-6 h-6" />
           Kehadiran Ibadah
         </h1>
+        {/* Export satu pertemuan — mengikuti filter di bawah (2026-12). */}
+        {filterIbadahId && filterTanggal ? (
+          <ExportButtons
+            endpoint="/admin/reservasi/export"
+            params={{
+              ibadahId: filterIbadahId,
+              tanggal: filterTanggal,
+              status: filterStatus || undefined,
+              tamu: filterTamu || undefined,
+              pastor: filterPastor || undefined,
+              search: debouncedSearch || undefined,
+            }}
+            filename={`kehadiran-${filterTanggal}`}
+          />
+        ) : (
+          <span className="text-xs text-neutral-400 self-center">Pilih ibadah &amp; tanggal untuk export PDF / Excel</span>
+        )}
+        </div>
         <p className="text-neutral-500 mt-1 text-sm">
           Pilih ibadah yang dituju, lalu catat kehadiran. Status: <strong>Reservasi</strong> (sudah reservasi, belum datang) →{' '}
           <strong>Hadir</strong>, atau <strong>Batal</strong>.
@@ -624,7 +662,28 @@ export default function KehadiranPage() {
             <option value="VISITOR">Visitor</option>
           </select>
         </div>
-        {(filterStatus || filterTamu || search) && (
+        {summaryQ.data?.pastors ? (
+          <div>
+            <label className="block text-xs font-medium text-neutral-600 mb-1">Pastor zona</label>
+            <select
+              value={filterPastor}
+              onChange={(e) => {
+                setFilterPastor(e.target.value);
+                setPage(1);
+              }}
+              className="px-3 py-1.5 border border-neutral-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500 bg-white max-w-[16rem]"
+            >
+              <option value="">Semua pastor</option>
+              {summaryQ.data.pastors.map((p) => (
+                <option key={p.nama} value={p.nama}>
+                  {p.nama} ({p.jumlah})
+                </option>
+              ))}
+              {summaryQ.data.tanpaPastor ? <option value={NO_PASTOR}>Belum ada pastor ({summaryQ.data.tanpaPastor})</option> : null}
+            </select>
+          </div>
+        ) : null}
+        {(filterStatus || filterTamu || filterPastor || search) && (
           <button
             onClick={resetFilter}
             className="flex items-center gap-1 text-xs text-neutral-600 hover:text-neutral-900 px-2 py-1.5"
@@ -701,6 +760,18 @@ export default function KehadiranPage() {
                       {r.jemaat.noHp && (
                         <div className="text-xs text-neutral-500">{r.jemaat.noHp}</div>
                       )}
+                      {r.jemaat.zonePastors !== undefined ? (
+                        r.jemaat.zonePastors.length ? (
+                          <div className="text-xs text-neutral-500">
+                            Zone pastor: <span className="text-neutral-800 font-medium">{r.jemaat.zonePastors.join(', ')}</span>
+                            {r.jemaat.zona?.length ? <span> ({r.jemaat.zona.join(', ')})</span> : null}
+                          </div>
+                        ) : (
+                          <span className="inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-red-50 text-red-700 border border-red-200">
+                            Belum ada pastor{r.jemaat.zona?.length ? ` · ${r.jemaat.zona.join(', ')}` : ''}
+                          </span>
+                        )
+                      ) : null}
                     </td>
                     <td className="px-4 py-2.5">
                       <Link

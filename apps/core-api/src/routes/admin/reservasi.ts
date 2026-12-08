@@ -27,6 +27,8 @@ import {
   resolveGuardianJemaatIds,
 } from '../../lib/notification.js';
 import { ibadahPanel, upcomingIbadah } from '../../lib/ibadah-panel.js';
+import { jemaatPastorWhere, jemaatZonaSelect, zonaPastorOf } from '../../lib/zona-pastor.js';
+import { sendIbadahExport } from '../../lib/ibadah-export.js';
 
 export const reservasiRouter = Router();
 
@@ -63,6 +65,12 @@ function reservasiWhere(req: { query: Record<string, unknown> }, search?: string
           : null;
     where.AND = [isGuest, ...(kat ? [kat] : [])];
   }
+  // ?pastor=<nama pastor zona> | __none__ (belum ada pastor) — 2026-12.
+  const pastor = typeof req.query.pastor === 'string' ? req.query.pastor.trim().slice(0, 120) : '';
+  if (pastor) {
+    const and = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+    where.AND = [...and, { jemaat: jemaatPastorWhere(pastor) }];
+  }
   const q = search?.trim();
   if (q) {
     where.OR = [
@@ -93,7 +101,7 @@ reservasiRouter.get('/', kRead, async (req, res) => {
       take: q.limit,
       orderBy: [{ tanggalIbadah: 'desc' }, { reservedAt: 'desc' }],
       include: {
-        jemaat: { select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true, isTamu: true, tamuKategori: true } },
+        jemaat: { select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true, isTamu: true, tamuKategori: true, ...jemaatZonaSelect } },
         ibadah: { select: { id: true, nama: true } },
       },
     }),
@@ -102,7 +110,12 @@ reservasiRouter.get('/', kRead, async (req, res) => {
 
   res.json({
     success: true,
-    data,
+    // Pastor zona per baris (sama dengan detail event); data zona mentah tidak dikirim.
+    data: data.map((r) => {
+      const { homecellMembership, homecellPic, areaPic, ...jemaat } = r.jemaat;
+      const zp = zonaPastorOf({ homecellMembership, homecellPic, areaPic });
+      return { ...r, jemaat: { ...jemaat, zona: zp.zona, zonePastors: zp.pastors } };
+    }),
     meta: { page: q.page, limit: q.limit, total, totalPages: Math.ceil(total / q.limit) },
   });
 });
@@ -115,6 +128,15 @@ reservasiRouter.get('/upcoming', kRead, async (req, res) => {
 // GET /admin/reservasi/panel?ibadahId=&tanggal=
 reservasiRouter.get('/panel', kRead, async (req, res) => {
   res.json({ success: true, data: await ibadahPanel(String(req.query.ibadahId ?? ''), String(req.query.tanggal ?? '')) });
+});
+
+// ===== Export satu pertemuan (halaman Kehadiran, 2026-12) =====
+// GET /admin/reservasi/export?ibadahId=&tanggal=&format=pdf|csv[&status&tamu&pastor&search]
+// Sama dengan export detail event: ikut filter, dikelompokkan per pastor zona,
+// rekap Jemaat / New Comer / Visitor, + pelayanan yang bertugas (peran & tugas).
+reservasiRouter.get('/export', kRead, async (req, res) => {
+  const format = (typeof req.query.format === 'string' ? req.query.format : 'pdf').toLowerCase();
+  await sendIbadahExport(req, res, reservasiWhere(req, typeof req.query.search === 'string' ? req.query.search : undefined), format);
 });
 
 // ===== Ringkasan (halaman Kehadiran) =====
@@ -132,6 +154,23 @@ reservasiRouter.get('/summary', kRead, async (req, res) => {
     prisma.reservasi.count({ where: tamuWhere }),
     prisma.reservasi.count({ where: { AND: [tamuWhere, { jemaat: { tamuKategori: 'NEW_COMER' } }] } }),
   ]);
+  // Pilihan saring pastor (hanya bila tanggal dipilih — jumlahnya terbatas).
+  let pastorOpts: { nama: string; jumlah: number }[] | null = null;
+  let tanpaPastor = 0;
+  if (typeof req.query.tanggal === 'string' && req.query.tanggal) {
+    const rows = await prisma.reservasi.findMany({
+      where: { AND: [where, { status: { not: 'CANCEL' } }] },
+      select: { jemaat: { select: jemaatZonaSelect } },
+      take: 5000,
+    });
+    const m = new Map<string, number>();
+    for (const r of rows) {
+      const ps = zonaPastorOf(r.jemaat).pastors;
+      if (!ps.length) tanpaPastor++;
+      for (const x of ps) m.set(x, (m.get(x) ?? 0) + 1);
+    }
+    pastorOpts = [...m.entries()].map(([nama, jumlah]) => ({ nama, jumlah })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+  }
   const n = (s: string) => byStatus.find((b) => b.status === s)?._count._all ?? 0;
   const reserve = n('RESERVE');
   const join = n('JOIN');
@@ -147,6 +186,8 @@ reservasiRouter.get('/summary', kRead, async (req, res) => {
       newComer: newComerHadir, // tamu hadir kategori New Comer
       visitor: tamuHadir - newComerHadir, // sisanya (termasuk belum ditentukan) = Visitor
       batal: cancel,
+      pastors: pastorOpts,
+      tanpaPastor,
     },
   });
 });

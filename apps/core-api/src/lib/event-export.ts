@@ -323,7 +323,7 @@ const dt = (d: Date | null, tz: string, withDate = true) =>
     : '';
 
 /** No HP → WhatsApp & email → mailto, sapaan "Hi, <nama>". */
-function contactHtml(noHp: string, email: string, nama: string): string {
+export function contactHtml(noHp: string, email: string, nama: string): string {
   const hi = `Hi, ${nama.trim()}`;
   let d = noHp.replace(/\D/g, '');
   if (d.startsWith('0')) d = `62${d.slice(1)}`;

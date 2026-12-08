@@ -266,7 +266,7 @@ async function computeForecastData(input: ForecastInput) {
   const prof = activeIds.length
     ? await prisma.jemaat.findMany({
         where: { id: { in: activeIds } },
-        select: { id: true, tanggalLahir: true, sudahBaptisAir: true },
+        select: { id: true, tanggalLahir: true },
       })
     : [];
   const ageOf = (d: Date | null) => {
@@ -314,7 +314,6 @@ async function computeForecastData(input: ForecastInput) {
   const keterlibatan = [
     { key: 'homecell', label: 'Ikut homecell', persen: pct(inHc.size, activeIds.length) },
     { key: 'pelayanan', label: 'Melayani di pelayanan', persen: pct(pelMembers.length, activeIds.length) },
-    { key: 'baptis', label: 'Sudah baptis air', persen: pct(prof.filter((p) => p.sudahBaptisAir).length, activeIds.length) },
     { key: 'hadir2', label: 'Hadir ibadah ≥ 2× sebulan', persen: pct(hadir2.filter((r) => r._count._all >= 2).length, activeIds.length) },
   ];
 

@@ -76,6 +76,7 @@ import {
 import { lockGrupSesi, normGrupSesi, sesiConflict, sesiError, sesiMessage } from '../../lib/event-sesi.js';
 import { createWalkInParticipation, walkInAllowed } from '../../lib/event-walkin.js';
 import { buildEventVisual } from '../../lib/event-visual.js';
+import { buildEventAnalisa } from '../../lib/event-analisa.js';
 import { buildEventRules } from '../../lib/event-rules-text.js';
 import {
   assertEventEligible,
@@ -1799,6 +1800,11 @@ async function assertCanViewEventScan(req: import('express').Request, event: { i
 // Aturan event dalam bahasa sederhana (Portal → detail event → tab Peserta).
 eventRouter.get('/:id/aturan', W('read'), async (req, res) => {
   res.json({ success: true, data: await buildEventRules(req.params.id) });
+});
+
+// Analisa (Portal → detail event, 2026-12): temuan & saran berbahasa sederhana.
+eventRouter.get('/:id/analisa', W('read'), async (req, res) => {
+  res.json({ success: true, data: await buildEventAnalisa(req.params.id) });
 });
 
 // Visualisasi Daftar & Absen (Portal → detail event): grafik pendaftaran harian,

@@ -14,6 +14,9 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { EventAnalisaTab } from '@/components/event/event-analisa-tab';
+import { EventDampakTab } from '@/components/event/event-dampak-tab';
+import { EventLiveTab } from '@/components/event/event-live-tab';
+import { EventRecapTab } from '@/components/event/event-recap-tab';
 import {
   ArrowLeft,
   Megaphone,
@@ -35,7 +38,7 @@ import {
   AlertTriangle,
   UserPlus,
   Camera,
-  Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3, Lock, Sparkles,
+  Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3, Lock, Sparkles, Sprout, Radio,
 } from 'lucide-react';
 import { EventVisualTab } from '@/components/event/event-visual-tab';
 import { EventRulesPanel } from '@/components/event/event-rules-panel';
@@ -177,7 +180,7 @@ export default function EventDetailPage() {
   // Hook HARUS sebelum early return (loading / tidak ditemukan) — React #310.
   const [pesertaSearch, setPesertaSearch] = useState('');
   // Tab bagian detail (Peserta / Pembayaran / Pelayanan / Ulasan) — supaya halaman tidak memanjang.
-  const [tab, setTab] = useState<'peserta' | 'pembayaran' | 'pelayanan' | 'formulir' | 'ulasan' | 'visual' | 'analisa'>('peserta');
+  const [tab, setTab] = useState<'peserta' | 'pembayaran' | 'pelayanan' | 'formulir' | 'ulasan' | 'visual' | 'analisa' | 'dampak' | 'live' | 'recap'>('peserta');
   // Saring tamu (kotak "Tamu" di ringkasan): semua tamu / New Comer / Visitor.
   const [tamuFilter, setTamuFilter] = useState<'none' | 'all' | 'NEW_COMER' | 'VISITOR'>('none');
   // Saring zone pastor: '' = semua, NO_PASTOR = belum ada pastor, selain itu nama pastor (2026-12).
@@ -586,6 +589,9 @@ export default function EventDetailPage() {
           { key: 'ulasan', label: 'Ulasan', Icon: Star, show: true },
           { key: 'visual', label: 'Visualisasi Daftar & Absen', Icon: BarChart3, show: true },
           { key: 'analisa', label: 'Analisa', Icon: Sparkles, show: true },
+          { key: 'dampak', label: 'Dampak', Icon: Sprout, show: true },
+          { key: 'live', label: 'Live', Icon: Radio, show: e.butuhKehadiran },
+          { key: 'recap', label: 'Recap', Icon: ImageIcon, show: true },
         ];
         return (
           <div className="sticky top-0 z-20 -mx-3 sm:mx-0 px-3 sm:px-0 bg-neutral-50/95 backdrop-blur border-b border-neutral-200 mb-4 flex gap-1 overflow-x-auto" role="tablist">
@@ -975,6 +981,9 @@ export default function EventDetailPage() {
 
       {tab === 'visual' ? <EventVisualTab eventId={eventId} /> : null}
       {tab === 'analisa' ? <EventAnalisaTab eventId={eventId} /> : null}
+      {tab === 'dampak' ? <EventDampakTab eventId={eventId} /> : null}
+      {tab === 'live' ? <EventLiveTab eventId={eventId} /> : null}
+      {tab === 'recap' ? <EventRecapTab eventId={eventId} /> : null}
 
       {tab === 'ulasan' ? (
         <div className="[&>section:first-child]:mt-0">

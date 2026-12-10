@@ -77,6 +77,7 @@ import { lockGrupSesi, normGrupSesi, sesiConflict, sesiError, sesiMessage } from
 import { createWalkInParticipation, walkInAllowed } from '../../lib/event-walkin.js';
 import { buildEventVisual } from '../../lib/event-visual.js';
 import { buildEventAnalisa } from '../../lib/event-analisa.js';
+import { buildEventDampak, buildEventLive, buildEventRecap } from '../../lib/event-impact.js';
 import { buildEventRules } from '../../lib/event-rules-text.js';
 import {
   assertEventEligible,
@@ -1800,6 +1801,17 @@ async function assertCanViewEventScan(req: import('express').Request, event: { i
 // Aturan event dalam bahasa sederhana (Portal → detail event → tab Peserta).
 eventRouter.get('/:id/aturan', W('read'), async (req, res) => {
   res.json({ success: true, data: await buildEventRules(req.params.id) });
+});
+
+// Dampak / Live / Recap (Portal → detail event, 2026-12).
+eventRouter.get('/:id/dampak', W('read'), async (req, res) => {
+  res.json({ success: true, data: await buildEventDampak(req.params.id) });
+});
+eventRouter.get('/:id/live', W('read'), async (req, res) => {
+  res.json({ success: true, data: await buildEventLive(req.params.id) });
+});
+eventRouter.get('/:id/recap', W('read'), async (req, res) => {
+  res.json({ success: true, data: await buildEventRecap(req.params.id) });
 });
 
 // Analisa (Portal → detail event, 2026-12): temuan & saran berbahasa sederhana.

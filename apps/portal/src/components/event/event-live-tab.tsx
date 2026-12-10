@@ -1,0 +1,244 @@
+'use client';
+
+/**
+ * Tab "Live" detail event (2026-12): layar hari H — angka hadir bergerak, check-in
+ * terbaru muncul satu per satu (tamu disambut), ritme check-in 60 menit terakhir.
+ * Bisa layar penuh untuk TV / proyektor. Data: GET /admin/event/:id/live (tiap 8 detik).
+ */
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { EyeOff, Eye, Loader2, Maximize2, Minimize2, Radio, Sparkles, UserPlus, Users } from 'lucide-react';
+import { apiClient } from '@/lib/api-client';
+
+interface Live {
+  event: { judul: string; jam: string; lokasi: string | null; mulai: string; selesai: string; butuhKehadiran: boolean };
+  hadir: number;
+  aktif: number;
+  kuota: number | null;
+  tamuHadir: number;
+  newComerHadir: number;
+  visitorHadir: number;
+  limaBelasMenit: number;
+  perLimaMenit: number[];
+  terbaru: { id: string; nama: string; fotoUrl: string | null; kategori: 'JEMAAT' | 'NEW_COMER' | 'VISITOR'; jam: string; metode: string | null }[];
+  serverTime: string;
+}
+
+const apiBase = process.env.NEXT_PUBLIC_CORE_API_URL ?? '';
+const initials = (n: string) =>
+  n
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
+
+/** Angka yang "berjalan" naik ke nilai baru. */
+function Count({ value }: { value: number }) {
+  const [v, setV] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    if (start === value) return;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 900);
+      setV(Math.round(start + (value - start) * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(step);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{v.toLocaleString('id-ID')}</>;
+}
+
+export function EventLiveTab({ eventId }: { eventId: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const [hideNames, setHideNames] = useState(false);
+  const seen = useRef<Set<string>>(new Set());
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const q = useQuery({
+    queryKey: ['event', eventId, 'live'],
+    queryFn: async () => (await apiClient.get<{ data: Live }>(`/admin/event/${eventId}/live`)).data.data,
+    refetchInterval: 8_000,
+    refetchIntervalInBackground: true,
+  });
+  useEffect(() => {
+    const onFs = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+  // Tandai check-in baru (sorot sebentar).
+  useEffect(() => {
+    const list = q.data?.terbaru ?? [];
+    const keyOf = (x: Live['terbaru'][number]) => `${x.id}:${x.jam}`;
+    if (seen.current.size === 0) {
+      list.forEach((x) => seen.current.add(keyOf(x)));
+      return;
+    }
+    const baru = list.filter((x) => !seen.current.has(keyOf(x))).map(keyOf);
+    if (!baru.length) return;
+    baru.forEach((k) => seen.current.add(k));
+    setFresh(new Set(baru));
+    const t = setTimeout(() => setFresh(new Set()), 6000);
+    return () => clearTimeout(t);
+  }, [q.data]);
+
+  if (q.isLoading) return <Loader2 className="w-5 h-5 animate-spin text-neutral-400 mx-auto my-10" />;
+  if (q.isError || !q.data) return <p className="text-sm text-red-600 py-6 text-center">Data live belum bisa dimuat.</p>;
+  const d = q.data;
+  const target = d.kuota ?? d.aktif;
+  const persen = target ? Math.min(100, Math.round((d.hadir / target) * 100)) : 0;
+  const max = Math.max(1, ...d.perLimaMenit);
+  const now = Date.parse(d.serverTime);
+  const status = now < Date.parse(d.event.mulai) ? 'Belum mulai' : now > Date.parse(d.event.selesai) ? 'Sudah selesai' : 'Sedang berlangsung';
+  const tamuBaru = d.terbaru.find((x) => x.kategori !== 'JEMAAT' && fresh.has(`${x.id}:${x.jam}`));
+  const R = 54;
+  const C = 2 * Math.PI * R;
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void box.current?.requestFullscreen?.();
+  };
+
+  return (
+    <div
+      ref={box}
+      className={`rounded-2xl bg-gradient-to-br from-neutral-900 via-neutral-900 to-brand-900 text-white p-4 sm:p-6 ${full ? 'h-screen overflow-auto flex flex-col' : ''}`}
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-red-500/20 text-red-300">
+          <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" /> LIVE · {status}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className={`font-bold truncate ${full ? 'text-3xl' : 'text-lg'}`}>{d.event.judul}</div>
+          <div className="text-xs text-white/60">
+            {d.event.jam}
+            {d.event.lokasi ? ` · ${d.event.lokasi}` : ''}
+          </div>
+        </div>
+        <button onClick={() => setHideNames((x) => !x)} className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
+          {hideNames ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />} {hideNames ? 'Tampilkan nama' : 'Sembunyikan nama'}
+        </button>
+        <button onClick={toggleFull} className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 font-semibold">
+          {full ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />} {full ? 'Keluar layar penuh' : 'Layar penuh (TV)'}
+        </button>
+      </div>
+
+      {tamuBaru ? (
+        <div className="mt-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-3 flex items-center gap-3 animate-pulse">
+          <Sparkles className="w-6 h-6" />
+          <div className={`font-bold ${full ? 'text-2xl' : 'text-base'}`}>
+            Selamat datang{hideNames ? '' : `, ${tamuBaru.nama.split(' ')[0]}`}! {tamuBaru.kategori === 'NEW_COMER' ? 'Senang Anda pertama kali bersama kami 🎉'.replace(' 🎉', '') : 'Terima kasih sudah datang'}
+          </div>
+        </div>
+      ) : null}
+
+      <div className={`mt-5 grid gap-4 ${full ? 'lg:grid-cols-[auto_1fr] flex-1' : 'lg:grid-cols-[auto_1fr]'}`}>
+        {/* Ring kehadiran */}
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-white/5 p-5">
+          <svg width={full ? 260 : 180} height={full ? 260 : 180} viewBox="0 0 140 140">
+            <circle cx="70" cy="70" r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="12" />
+            <circle
+              cx="70"
+              cy="70"
+              r={R}
+              fill="none"
+              stroke="url(#lg)"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={`${(persen / 100) * C} ${C}`}
+              transform="rotate(-90 70 70)"
+              style={{ transition: 'stroke-dasharray 1s ease' }}
+            />
+            <defs>
+              <linearGradient id="lg" x1="0" x2="1">
+                <stop offset="0" stopColor="#FB923C" />
+                <stop offset="1" stopColor="#F97316" />
+              </linearGradient>
+            </defs>
+            <text x="70" y="70" textAnchor="middle" fill="#fff" fontSize="30" fontWeight="800">
+              <Count value={d.hadir} />
+            </text>
+            <text x="70" y="90" textAnchor="middle" fill="rgba(255,255,255,.65)" fontSize="10">
+              hadir dari {target.toLocaleString('id-ID')}
+            </text>
+          </svg>
+          <div className="mt-2 text-xs text-white/60">{d.kuota ? 'dari kuota' : 'dari yang terdaftar'} · {persen}%</div>
+        </div>
+
+        <div className="space-y-4 min-w-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { l: 'Hadir', v: d.hadir, i: Users, c: 'from-brand-500 to-brand-700' },
+              { l: 'New Comer', v: d.newComerHadir, i: Sparkles, c: 'from-emerald-500 to-emerald-700' },
+              { l: 'Visitor', v: d.visitorHadir, i: UserPlus, c: 'from-sky-500 to-sky-700' },
+              { l: '15 menit terakhir', v: d.limaBelasMenit, i: Radio, c: 'from-violet-500 to-violet-700' },
+            ].map((x) => (
+              <div key={x.l} className="rounded-2xl bg-white/5 p-3">
+                <span className={`w-8 h-8 rounded-lg bg-gradient-to-br ${x.c} flex items-center justify-center`}>
+                  <x.i className="w-4 h-4" />
+                </span>
+                <div className={`font-extrabold mt-2 ${full ? 'text-4xl' : 'text-2xl'}`}>
+                  <Count value={x.v} />
+                </div>
+                <div className="text-xs text-white/60">{x.l}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-2xl bg-white/5 p-3">
+            <div className="text-xs text-white/60 mb-2">Ritme check-in · 60 menit terakhir (per 5 menit)</div>
+            <div className="flex items-end gap-1 h-20">
+              {d.perLimaMenit.map((n, i) => (
+                <div key={i} className="flex-1 flex flex-col items-center justify-end h-full">
+                  <div
+                    className="w-full rounded-t-md bg-gradient-to-t from-brand-600 to-brand-400"
+                    style={{ height: `${Math.max(4, (n / max) * 100)}%`, opacity: n ? 1 : 0.25, transition: 'height .6s ease' }}
+                    title={`${n} check-in`}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white/5 p-3">
+            <div className="text-xs text-white/60 mb-2">Baru saja check-in</div>
+            {d.terbaru.length ? (
+              <ul className={`grid gap-2 ${full ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                {d.terbaru.slice(0, full ? 18 : 10).map((x) => {
+                  const isNew = fresh.has(`${x.id}:${x.jam}`);
+                  return (
+                    <li
+                      key={`${x.id}:${x.jam}`}
+                      className={`flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors ${isNew ? 'bg-brand-500/30 ring-1 ring-brand-400' : 'bg-white/5'}`}
+                    >
+                      {x.fotoUrl && !hideNames ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={/^https?:/.test(x.fotoUrl) ? x.fotoUrl : `${apiBase}${x.fotoUrl}`} alt="" className="w-8 h-8 rounded-full object-cover" />
+                      ) : (
+                        <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center text-[11px] font-bold">{initials(x.nama)}</span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold truncate">{hideNames ? initials(x.nama) : x.nama}</div>
+                        <div className="text-[10px] text-white/55">
+                          {new Date(x.jam).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                          {x.kategori !== 'JEMAAT' ? (x.kategori === 'NEW_COMER' ? ' · New Comer' : ' · Visitor') : ''}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-white/50">{d.event.butuhKehadiran ? 'Belum ada yang check-in.' : 'Event ini tidak mencatat kehadiran.'}</p>
+            )}
+          </div>
+        </div>
+      </div>
+      <p className="mt-3 text-[10px] text-white/40">Diperbarui otomatis tiap 8 detik.</p>
+    </div>
+  );
+}

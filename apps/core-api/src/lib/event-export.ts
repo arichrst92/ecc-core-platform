@@ -123,10 +123,19 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
     userIds.length
       ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, jemaat: { select: { namaLengkap: true } } } })
       : [],
-    inviterIds.length ? prisma.jemaat.findMany({ where: { id: { in: inviterIds } }, select: { id: true, namaLengkap: true } }) : [],
+    inviterIds.length
+      ? prisma.jemaat.findMany({ where: { id: { in: inviterIds } }, select: { id: true, namaLengkap: true, ...jemaatZonaSelect } })
+      : [],
   ]);
   const petugasBy = new Map(users.map((u) => [u.id, u.jemaat?.namaLengkap ?? null]));
   const inviterBy = new Map(inviters.map((j) => [j.id, j.namaLengkap]));
+  // Pengajak tamu: homecell, leader, zona (2026-12).
+  const pengajakBy = new Map(
+    inviters.map((j) => {
+      const zp = zonaPastorOf(j);
+      return [j.id, { nama: j.namaLengkap, homecell: zp.homecell, leader: zp.leader, zona: zp.zona }];
+    }),
+  );
 
   const paid = ev.tipeBayar !== 'GRATIS';
   const rows = parts
@@ -154,6 +163,7 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
       return {
         pastors,
         zona: zp.zona,
+        pengajak: p.invitedByJemaatId ? (pengajakBy.get(p.invitedByJemaatId) ?? null) : null,
         homecell: zp.homecell,
         leader: zp.leader,
         pastorFoto: zp.pastorFoto,
@@ -225,6 +235,26 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
       batal: list.filter((r) => r.status === 'BATAL').length,
     }));
 
+  // Daftar peserta dikelompokkan per kategori: Jemaat → New Comer → Visitor (2026-12).
+  const kategoriGroups = (
+    [
+      ['Jemaat', (r: (typeof filtered)[number]) => !r.isTamu],
+      ['New Comer', (r: (typeof filtered)[number]) => r.tamuKat === 'NEW_COMER'],
+      ['Visitor', (r: (typeof filtered)[number]) => r.tamuKat === 'VISITOR'],
+    ] as const
+  )
+    .map(([label, fn]) => {
+      const list = filtered.filter(fn);
+      return {
+        label,
+        rows: list,
+        total: list.length,
+        hadir: list.filter((r) => r.status === 'HADIR').length,
+        batal: list.filter((r) => r.status === 'BATAL').length,
+      };
+    })
+    .filter((g) => g.total > 0);
+
   const allRows = rows;
   {
     const rows = filtered;
@@ -280,6 +310,7 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
     filterLabels,
     totalSemua: allRows.length,
     groups,
+    kategoriGroups,
     /** Event sukarela & tanpa Role Access "Lihat Nominal Pemberian Sukarela" → nominal per orang disembunyikan. */
     nominalHidden: false as boolean,
     rows,
@@ -347,7 +378,7 @@ const KAT_TEXT = (r: { isTamu: boolean; tamuKat: string | null }) => (!r.isTamu 
 
 export function eventPesertaCsvLines(d: ExportData, rows: ExportData['rows'] = d.rows): unknown[][] {
   return [
-    ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Keterangan', 'Status', 'Terdaftar', 'Hadir', 'Cara check-in', 'Petugas', ...(d.paid ? ['Pembayaran', 'Nominal terverifikasi', 'Nominal menunggu'] : []), 'Catatan'],
+    ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Keterangan', 'Status', 'Terdaftar', 'Hadir', 'Cara check-in', 'Petugas', ...(d.paid ? ['Pembayaran', 'Nominal terverifikasi', 'Nominal menunggu'] : []), 'Catatan'],
     ...rows.map((r, i) => [
       i + 1,
       r.nama,
@@ -360,6 +391,10 @@ export function eventPesertaCsvLines(d: ExportData, rows: ExportData['rows'] = d
       r.zona.join(', '),
       r.homecell.join(', '),
       r.leader.join(', '),
+      r.pengajak?.nama ?? '',
+      r.pengajak?.homecell.join(', ') ?? '',
+      r.pengajak?.leader.join(', ') ?? '',
+      r.pengajak?.zona.join(', ') ?? '',
       r.keterangan,
       r.statusLabel,
       dt(r.daftar, d.tz),
@@ -465,9 +500,9 @@ export async function sendEventExport(req: Request, res: Response, eventId: stri
         d.groups.reduce((a, g) => a + g.hadir, 0),
         d.groups.reduce((a, g) => a + g.batal, 0),
       ],
-      ...d.groups.flatMap((g) => [
+      ...d.kategoriGroups.flatMap((g) => [
         [],
-        [`PASTOR: ${g.pastor}`, `Total ${g.total}`, `Jemaat ${g.jemaat}`, `New Comer ${g.newComer}`, `Visitor ${g.visitor}`, `Hadir ${g.hadir}`],
+        [g.label.toUpperCase(), `Total ${g.total}`, `Hadir ${g.hadir}`, `Batal ${g.batal}`],
         ...eventPesertaCsvLines(d, g.rows),
       ]),
       ...(d.pelayanan.length
@@ -608,7 +643,13 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
       return `<tr>
   <td class="no">${i + 1}</td>
   <td><div class="nm">${esc(r.nama)}</div><div class="sub">${esc(r.kode)}${r.cabang ? ` · ${esc(r.cabang)}` : ''}${r.zona.length ? ` · Zona ${esc(r.zona.join(', '))}` : ''}</div>${r.keterangan ? `<div class="tag ${r.isTamu ? 'tamu' : ''}">${esc(r.keterangan)}</div>` : ''}</td>
-  <td>${homecellCellHtml(r)}</td>
+  <td>${r.isTamu && !r.homecell.length && r.pengajak ? '' : homecellCellHtml(r)}${
+    r.pengajak
+      ? `<div class="ajak"><b>Diajak ${esc(r.pengajak.nama)}</b>${r.pengajak.homecell.length ? `<div>HC ${esc(r.pengajak.homecell.join(', '))}</div>` : '<div>Belum ikut homecell</div>'}${
+          r.pengajak.leader.length ? `<div>Leader ${esc(r.pengajak.leader.join(', '))}</div>` : ''
+        }${r.pengajak.zona.length ? `<div>Zona ${esc(r.pengajak.zona.join(', '))}</div>` : ''}</div>`
+      : ''
+  }</td>
   <td>${contactHtml(r.noHp, r.email, r.nama)}</td>
   <td><span class="bd" style="background:${bg};color:${fg}">${esc(r.statusLabel)}</span><div class="sub">Daftar ${esc(dtf(r.daftar))}</div></td>
   <td>${r.hadirAt ? `<div class="ok">${xi('check', 10, '#15803D')} ${esc(dtf(r.hadirAt))}</div><div class="sub">${esc(r.metode)}${r.petugas ? ` · ${esc(r.petugas)}` : ''}</div>` : '<span class="sub">—</span>'}</td>
@@ -675,6 +716,7 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
   .muted { color: #737373; }
   table.rekap { margin-bottom: 4px; } table.rekap td.r, table.rekap th.r { text-align: right; } table.rekap tr.tot td { font-weight: 800; background: #FFF7ED; }
   ${GROUP_TABLE_CSS}
+  .ajak { margin-top: 3px; padding: 3px 5px; border-radius: 6px; background: #F5F3FF; color: #5B21B6; font-size: 8.5px; line-height: 1.35; } .ajak b { color: #4C1D95; }
   .grp { margin-bottom: 10px; page-break-inside: auto; }
   .grp-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 2px; page-break-after: avoid; }
   .grp-n { font-size: 11px; font-weight: 800; color: #9A3412; display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; }
@@ -717,18 +759,18 @@ ${visualHtml ? `<h2>${xi('chart', 13, '#C2410C')} Visualisasi Daftar &amp; Absen
 <table class="rekap fx"><colgroup><col style="width:37%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/><col style="width:9%"/></colgroup>
 <thead><tr><th>Pastor</th><th class="r">Total</th><th class="r">Jemaat</th><th class="r">New Comer</th><th class="r">Visitor</th><th class="r">Hadir</th><th class="r">Batal</th></tr></thead>
 <tbody>${d.groups
-  .map((g) => `<tr><td><b>${esc(g.pastor)}</b></td><td class="r"><b>${nf(g.total)}</b></td><td class="r">${nf(g.jemaat)}</td><td class="r">${nf(g.newComer)}</td><td class="r">${nf(g.visitor)}</td><td class="r">${nf(g.hadir)}</td><td class="r">${nf(g.batal)}</td></tr>`)
+  .map((g) => `<tr><td>${g.pastorNames.length ? `<span class="pavs">${pastorAvatarsHtml(g.pastorNames, groupPastorFoto(g.rows), apiBase)}</span>` : ''}<b>${esc(g.pastor)}</b></td><td class="r"><b>${nf(g.total)}</b></td><td class="r">${nf(g.jemaat)}</td><td class="r">${nf(g.newComer)}</td><td class="r">${nf(g.visitor)}</td><td class="r">${nf(g.hadir)}</td><td class="r">${nf(g.batal)}</td></tr>`)
   .join('')}<tr class="tot"><td>Total</td><td class="r">${nf(d.rows.length)}</td><td class="r">${nf(d.groups.reduce((a, g) => a + g.jemaat, 0))}</td><td class="r">${nf(d.groups.reduce((a, g) => a + g.newComer, 0))}</td><td class="r">${nf(d.groups.reduce((a, g) => a + g.visitor, 0))}</td><td class="r">${nf(d.groups.reduce((a, g) => a + g.hadir, 0))}</td><td class="r">${nf(d.groups.reduce((a, g) => a + g.batal, 0))}</td></tr></tbody>
 </table>
-<h2>${xi('users', 13, '#C2410C')} Daftar peserta per pastor (${nf(d.rows.length)}${d.filterLabels.length ? ` dari ${nf(d.totalSemua)}` : ''})</h2>
+<h2>${xi('users', 13, '#C2410C')} Daftar peserta per kategori (${nf(d.rows.length)}${d.filterLabels.length ? ` dari ${nf(d.totalSemua)}` : ''})</h2>
 ${
-  d.groups.length
-    ? d.groups
+  d.kategoriGroups.length
+    ? d.kategoriGroups
         .map(
-          (g) => `<div class="grp"><div class="grp-h">${g.pastorNames.length ? `<span class="pavs">${pastorAvatarsHtml(g.pastorNames, groupPastorFoto(g.rows), apiBase)}</span>` : ''}<span class="grp-n">${g.pastorNames.length ? '' : xi('userCheck', 11, '#9A3412')} ${esc(g.pastor)}</span>
-<span class="gc">Total <b>${nf(g.total)}</b></span><span class="gc">Jemaat <b>${nf(g.jemaat)}</b></span><span class="gc nc">New Comer <b>${nf(g.newComer)}</b></span><span class="gc vs">Visitor <b>${nf(g.visitor)}</b></span>${
+          (g) => `<div class="grp"><div class="grp-h"><span class="grp-n">${xi('users', 11, '#9A3412')} ${esc(g.label)}</span>
+<span class="gc ${g.label === 'New Comer' ? 'nc' : g.label === 'Visitor' ? 'vs' : ''}">Total <b>${nf(g.total)}</b></span>${
             d.ev.butuhKehadiran ? `<span class="gc ok2">Hadir <b>${nf(g.hadir)}</b></span>` : ''
-          }</div>
+          }${g.batal ? `<span class="gc">Batal <b>${nf(g.batal)}</b></span>` : ''}</div>
 <table class="fx">${
   d.paid
     ? '<colgroup><col style="width:3.5%"/><col style="width:19%"/><col style="width:15%"/><col style="width:14%"/><col style="width:11%"/><col style="width:13%"/><col style="width:11%"/><col style="width:13.5%"/></colgroup>'

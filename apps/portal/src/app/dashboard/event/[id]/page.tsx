@@ -37,6 +37,7 @@ import {
   ScanLine,
   AlertTriangle,
   UserPlus,
+  Trophy,
   Camera,
   Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3, Lock, Sparkles, Sprout, Radio,
 } from 'lucide-react';
@@ -376,6 +377,20 @@ export default function EventDetailPage() {
   const visitorCount = tamuAktifList.length - newComerCount;
   const newComerHadir = tamuAktifList.filter((p) => kategoriTamu(p) === 'NEW_COMER' && p.status === 'HADIR').length;
   const visitorHadir = tamuHadir - newComerHadir;
+  // Top pengundang jiwa baru (2026-12): jemaat yang paling banyak membawa tamu, per kategori.
+  const topPengundang = (kat: 'NEW_COMER' | 'VISITOR') => {
+    const m = new Map<string, { id: string; nama: string; total: number; hadir: number }>();
+    for (const p of tamuAktifList) {
+      if (!p.invitedBy || kategoriTamu(p) !== kat) continue;
+      const x = m.get(p.invitedBy.id) ?? { id: p.invitedBy.id, nama: p.invitedBy.namaLengkap, total: 0, hadir: 0 };
+      x.total++;
+      if (p.status === 'HADIR') x.hadir++;
+      m.set(p.invitedBy.id, x);
+    }
+    return [...m.values()].sort((a, b) => b.total - a.total || b.hadir - a.hadir || a.nama.localeCompare(b.nama, 'id')).slice(0, 5);
+  };
+  const topNewComer = topPengundang('NEW_COMER');
+  const topVisitor = topPengundang('VISITOR');
   // Pelayanan & volunteer kosong / belum ada petugas scanner → badge biru di tab.
   const pelLinks = pelayananQ.data ?? [];
   const pelVolunteers = pelLinks.reduce((n, l) => n + l.petugas.length, 0);
@@ -666,6 +681,73 @@ export default function EventDetailPage() {
           onManage={() => setTab('pelayanan')}
           kind="event"
         />
+      ) : null}
+      {/* Top pengundang jiwa baru — New Comer & Visitor */}
+      {topNewComer.length || topVisitor.length ? (
+        <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden mb-4">
+          <div className="flex items-center gap-2 px-4 sm:px-6 py-3 border-b border-neutral-100">
+            <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center shadow-sm">
+              <Trophy className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-semibold text-neutral-900">Top pengundang jiwa baru</h2>
+              <p className="text-xs text-neutral-500">Jemaat yang paling banyak mengajak tamu ke event ini (tidak termasuk yang batal).</p>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-neutral-100">
+            {(
+              [
+                ['New Comer', topNewComer, 'from-emerald-500 to-emerald-700', 'bg-emerald-50 text-emerald-700'],
+                ['Visitor', topVisitor, 'from-sky-500 to-sky-700', 'bg-sky-50 text-sky-700'],
+              ] as const
+            ).map(([label, list, grad, chip]) => (
+              <div key={label} className="p-3 sm:p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${chip}`}>{label}</span>
+                  <span className="text-xs text-neutral-400">{list.length ? `top ${list.length}` : 'belum ada'}</span>
+                </div>
+                {list.length ? (
+                  <ol className="space-y-1.5">
+                    {list.map((x, i) => (
+                      <li key={x.id} className="flex items-center gap-2.5">
+                        <span
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
+                            i === 0
+                              ? 'bg-gradient-to-br from-amber-300 to-amber-500 text-amber-950'
+                              : i === 1
+                                ? 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-900'
+                                : i === 2
+                                  ? 'bg-gradient-to-br from-orange-300 to-orange-600 text-orange-950'
+                                  : 'bg-neutral-100 text-neutral-500'
+                          }`}
+                        >
+                          {i + 1}
+                        </span>
+                        <span className={`w-8 h-8 rounded-full bg-gradient-to-br ${grad} text-white text-[11px] font-bold flex items-center justify-center shrink-0`}>
+                          {x.nama
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((w) => w[0]?.toUpperCase() ?? '')
+                            .join('')}
+                        </span>
+                        <Link href={`/dashboard/jemaat/${x.id}`} className="flex-1 min-w-0 text-sm font-medium text-neutral-900 truncate hover:text-brand-600 hover:underline">
+                          {x.nama}
+                        </Link>
+                        <span className="text-right shrink-0">
+                          <span className="text-sm font-bold text-neutral-900">{x.total}</span>
+                          <span className="text-xs text-neutral-500"> tamu</span>
+                          {e.butuhKehadiran ? <span className="block text-[10px] text-neutral-400">{x.hadir} hadir</span> : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="text-xs text-neutral-400">Belum ada {label} yang diajak jemaat.</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       ) : null}
       {/* Peserta section */}
       <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">

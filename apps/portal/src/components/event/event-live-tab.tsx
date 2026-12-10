@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { EyeOff, Eye, Loader2, Maximize2, Minimize2, Radio, Sparkles, UserPlus, Users } from 'lucide-react';
+import { Clock, EyeOff, Eye, Footprints, Loader2, Maximize2, Minimize2, MonitorCheck, Radio, ScanLine, Smartphone, Sparkles, UserPlus, Users } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 
 interface Live {
@@ -25,6 +25,20 @@ interface Live {
 }
 
 const apiBase = process.env.NEXT_PUBLIC_CORE_API_URL ?? '';
+/** Label & warna kategori peserta. */
+const KAT: Record<string, { label: string; cls: string }> = {
+  JEMAAT: { label: 'Jemaat', cls: 'bg-white/15 text-white' },
+  NEW_COMER: { label: 'New Comer', cls: 'bg-emerald-400/25 text-emerald-200 ring-1 ring-emerald-300/40' },
+  VISITOR: { label: 'Visitor', cls: 'bg-sky-400/25 text-sky-200 ring-1 ring-sky-300/40' },
+};
+/** Cara check-in (sama dengan laporan). */
+const METODE: Record<string, { label: string; Icon: typeof Smartphone }> = {
+  SELF: { label: 'Self check-in', Icon: Smartphone },
+  SCAN: { label: 'Scan petugas', Icon: ScanLine },
+  LATE: { label: 'Scan (terlambat)', Icon: Clock },
+  WALK_IN: { label: 'Walk-in', Icon: Footprints },
+  MANUAL: { label: 'Ditandai di Portal', Icon: MonitorCheck },
+};
 const initials = (n: string) =>
   n
     .split(/\s+/)
@@ -230,10 +244,24 @@ export function EventLiveTab({ eventId }: { eventId: string }) {
                         <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center text-[11px] font-bold">{initials(x.nama)}</span>
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold truncate">{hideNames ? initials(x.nama) : x.nama}</div>
-                        <div className="text-[10px] text-white/55">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-sm font-semibold truncate">{hideNames ? initials(x.nama) : x.nama}</span>
+                          <span className={`shrink-0 text-[10px] font-bold px-1.5 py-px rounded-full ${KAT[x.kategori]?.cls ?? KAT.JEMAAT!.cls}`}>
+                            {KAT[x.kategori]?.label ?? 'Jemaat'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-white/60 flex items-center gap-1">
                           {new Date(x.jam).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
-                          {x.kategori !== 'JEMAAT' ? (x.kategori === 'NEW_COMER' ? ' · New Comer' : ' · Visitor') : ''}
+                          {(() => {
+                            const m = METODE[x.metode ?? ''];
+                            return m ? (
+                              <>
+                                <span>·</span>
+                                <m.Icon className="w-3 h-3" />
+                                <span>{m.label}</span>
+                              </>
+                            ) : null;
+                          })()}
                         </div>
                       </div>
                     </li>

@@ -27,8 +27,20 @@ type Row = {
   pastors: Person[];
   homecellCount: number;
   skor: number;
-  komponen: { hc: number; ibadah: number; app: number; anggota: number; tamu: number };
-  angka: { anggota: number; anggotaBaru: number; pertemuan: number; hadirHcPersen: number; ibadahPerMinggu: number; appPersen: number; tamu: number };
+  komponen: { hc: number; ibadah: number; event: number; app: number; sj: number; anggota: number; tamu: number };
+  angka: {
+    anggota: number;
+    anggotaBaru: number;
+    pertemuan: number;
+    hadirHcPersen: number;
+    ibadahPerMinggu: number;
+    eventPersen: number;
+    appPersen: number;
+    sjPersen: number;
+    sjNaik: number;
+    tamu: number;
+    tamuIbadah: number;
+  };
 };
 interface LB {
   type: 'homecell' | 'zona';
@@ -39,7 +51,7 @@ interface LB {
   kategori: string | null;
   dinilai: number;
   rataRata: number;
-  bobot: { hc: number; ibadah: number; app: number; anggota: number; tamu: number };
+  bobot: { hc: number; ibadah: number; event: number; app: number; sj: number; anggota: number; tamu: number };
   rows: Row[];
 }
 
@@ -113,10 +125,12 @@ function People({ r }: { r: Row }) {
 function Bars({ r }: { r: Row }) {
   const items: [string, number, string][] = [
     ['Kehadiran homecell', r.komponen.hc, `${r.angka.hadirHcPersen}% · ${r.angka.pertemuan} pertemuan`],
-    ['Ibadah & event', r.komponen.ibadah, `${r.angka.ibadahPerMinggu}× / anggota / minggu`],
+    ['Ibadah', r.komponen.ibadah, `${r.angka.ibadahPerMinggu}× / anggota / minggu`],
+    ['Event', r.komponen.event, `${r.angka.eventPersen}% anggota hadir event`],
     ['Aktif Els App', r.komponen.app, `${r.angka.appPersen}% anggota`],
+    ['Spiritual journey', r.komponen.sj, `${r.angka.sjPersen}% punya tahap · ${r.angka.sjNaik} naik tahap`],
     ['Anggota', r.komponen.anggota, `${r.angka.anggota} anggota · +${r.angka.anggotaBaru} baru`],
-    ['Tamu', r.komponen.tamu, `${r.angka.tamu} tamu`],
+    ['Tamu', r.komponen.tamu, `${r.angka.tamu} tamu · ${r.angka.tamuIbadah} diajak ke ibadah`],
   ];
   return (
     <div className="space-y-1">
@@ -300,8 +314,9 @@ function LeaderboardInner() {
           </div>
 
           <p className="text-[11px] text-neutral-400">
-            Nilai 0–100: kehadiran homecell {d.bobot.hc}% · kehadiran ibadah & event anggota {d.bobot.ibadah}% · keaktifan Els App {d.bobot.app}% · jumlah & pertumbuhan
-            anggota {d.bobot.anggota}% · tamu / jiwa baru {d.bobot.tamu}%.{type === 'zona' ? ' Zona dibandingkan per homecell supaya zona besar tidak otomatis unggul.' : ''} Kehadiran
+            Nilai 0–100: kehadiran homecell {d.bobot.hc}% · kehadiran ibadah {d.bobot.ibadah}% · kehadiran event {d.bobot.event}% · keaktifan Els App {d.bobot.app}% ·
+            spiritual journey {d.bobot.sj}% · jumlah & pertumbuhan anggota {d.bobot.anggota}% · tamu / jiwa baru (diajak ke homecell, ibadah, atau event){' '}
+            {d.bobot.tamu}%.{type === 'zona' ? ' Zona dibandingkan per homecell supaya zona besar tidak otomatis unggul.' : ''} Kehadiran
             homecell dihitung dari pertemuan yang absennya tercatat. Arahkan kursor ke batang untuk melihat angkanya.
           </p>
         </>

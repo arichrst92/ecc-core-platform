@@ -21,9 +21,9 @@ export function sendLeaderboardExport(req: Request, res: Response, d: Leaderboar
   if (format === 'csv' || format === 'excel' || format === 'xlsx') {
     return sendCsv(res, `leaderboard-${d.type}-${d.sampai}.csv`, [
       [`LEADERBOARD ${unit.toUpperCase()}`, `${tgl(d.dari)} – ${tgl(d.sampai)}`, d.cabang ? `Cabang ${d.cabang}` : 'Semua cabang', d.kategori ? `Kategori ${KAT[d.kategori]}` : 'Semua kategori'],
-      ['Bobot', `Kehadiran homecell ${LB_WEIGHTS.hc}`, `Ibadah/event ${LB_WEIGHTS.ibadah}`, `Els App ${LB_WEIGHTS.app}`, `Anggota ${LB_WEIGHTS.anggota}`, `Tamu ${LB_WEIGHTS.tamu}`],
+      ['Bobot', `Kehadiran homecell ${LB_WEIGHTS.hc}`, `Ibadah ${LB_WEIGHTS.ibadah}`, `Event ${LB_WEIGHTS.event}`, `Els App ${LB_WEIGHTS.app}`, `Spiritual journey ${LB_WEIGHTS.sj}`, `Anggota ${LB_WEIGHTS.anggota}`, `Tamu ${LB_WEIGHTS.tamu}`],
       [],
-      ['Peringkat', unit, 'Nilai', ...(d.type === 'zona' ? ['Jumlah homecell'] : ['Zona', 'Kategori']), 'Leader', 'Pastor', 'Cabang', 'Anggota', 'Anggota baru', 'Pertemuan tercatat', '% hadir homecell', 'Ibadah/event per anggota per minggu', '% aktif Els App', 'Tamu', 'Nilai kehadiran HC', 'Nilai ibadah', 'Nilai Els App', 'Nilai anggota', 'Nilai tamu'],
+      ['Peringkat', unit, 'Nilai', ...(d.type === 'zona' ? ['Jumlah homecell'] : ['Zona', 'Kategori']), 'Leader', 'Pastor', 'Cabang', 'Anggota', 'Anggota baru', 'Pertemuan tercatat', '% hadir homecell', 'Ibadah per anggota per minggu', '% anggota hadir event', '% aktif Els App', '% punya tahap spiritual journey', 'Naik tahap (periode)', 'Tamu', 'Tamu diajak ke ibadah', 'Nilai kehadiran HC', 'Nilai ibadah', 'Nilai event', 'Nilai Els App', 'Nilai spiritual journey', 'Nilai anggota', 'Nilai tamu'],
       ...d.rows.map((r) => [
         r.rank,
         r.nama,
@@ -37,11 +37,17 @@ export function sendLeaderboardExport(req: Request, res: Response, d: Leaderboar
         r.angka.pertemuan,
         r.angka.hadirHcPersen,
         r.angka.ibadahPerMinggu,
+        r.angka.eventPersen,
         r.angka.appPersen,
+        r.angka.sjPersen,
+        r.angka.sjNaik,
         r.angka.tamu,
+        r.angka.tamuIbadah,
         r.komponen.hc,
         r.komponen.ibadah,
+        r.komponen.event,
         r.komponen.app,
+        r.komponen.sj,
         r.komponen.anggota,
         r.komponen.tamu,
       ]),
@@ -77,7 +83,9 @@ function renderLeaderboardPdf(req: Request, d: Leaderboard): string {
       [
         ['Hadir HC', r.komponen.hc],
         ['Ibadah', r.komponen.ibadah],
+        ['Event', r.komponen.event],
         ['Els App', r.komponen.app],
+        ['Spiritual J.', r.komponen.sj],
         ['Anggota', r.komponen.anggota],
         ['Tamu', r.komponen.tamu],
       ] as const
@@ -145,7 +153,7 @@ function renderLeaderboardPdf(req: Request, d: Leaderboard): string {
   tr { page-break-inside: avoid; } tbody tr:nth-child(even) td { background: #FAFAFA; }
   td.rk { width: 34px; font-size: 16px; font-weight: 900; color: #C2410C; text-align: center; } td.sc { width: 70px; text-align: center; }
   .nm { font-size: 11.5px; font-weight: 800; } .sub { color: #737373; font-size: 8.5px; } .pp { font-size: 8.5px; color: #404040; margin-top: 2px; } .pp a { color: #9A3412; font-weight: 600; } .muted { color: #A3A3A3; }
-  .kb { display: flex; align-items: center; gap: 5px; font-size: 8px; color: #525252; margin: 1.5px 0; } .kb span { width: 42px; } .kb i { flex: 1; height: 5px; background: #F1F5F9; border-radius: 99px; overflow: hidden; } .kb i b { display: block; height: 100%; background: linear-gradient(90deg,#FB923C,#EA580C); border-radius: 99px; } .kb em { width: 20px; text-align: right; font-style: normal; font-weight: 700; }
+  .kb { display: flex; align-items: center; gap: 5px; font-size: 8px; color: #525252; margin: 1px 0; } .kb span { width: 50px; } .kb i { flex: 1; height: 5px; background: #F1F5F9; border-radius: 99px; overflow: hidden; } .kb i b { display: block; height: 100%; background: linear-gradient(90deg,#FB923C,#EA580C); border-radius: 99px; } .kb em { width: 20px; text-align: right; font-style: normal; font-weight: 700; }
   .note { margin-top: 10px; font-size: 8.5px; color: #737373; line-height: 1.5; }
   .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 8px; border-top: 1px solid #EDEDED; font-size: 8.5px; color: #A3A3A3; }
   .noprint { padding: 10px; background: #fff7ed; border-bottom: 1px solid #fed7aa; font-size: 13px; } .noprint button { padding: 6px 12px; background: #ea580c; color: #fff; border: 0; border-radius: 6px; margin-left: 8px; cursor: pointer; }
@@ -161,7 +169,7 @@ ${isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : `<div
 ${d.rows.length ? `<div class="podium">${podium}</div>` : '<p class="muted">Belum ada data untuk periode & saringan ini.</p>'}
 ${top.length ? `<h2>Rincian juara</h2><table><tbody>${detailTop}</tbody></table>` : ''}
 ${rest ? `<h2>Peringkat 4 – 10</h2><table><tbody>${rest}</tbody></table>` : ''}
-<div class="note"><b>Cara penilaian (0–100):</b> Kehadiran homecell ${LB_WEIGHTS.hc}% · Kehadiran ibadah & event anggota ${LB_WEIGHTS.ibadah}% · Keaktifan Els App ${LB_WEIGHTS.app}% · Jumlah & pertumbuhan anggota ${LB_WEIGHTS.anggota}% · Tamu / jiwa baru ${LB_WEIGHTS.tamu}%.${d.type === 'zona' ? ' Zona dibandingkan per homecell supaya zona besar tidak otomatis unggul.' : ''} Kehadiran homecell dihitung dari pertemuan yang absennya tercatat. Nama ${unit.toLowerCase()}, leader, dan pastor bisa diklik.</div>
+<div class="note"><b>Cara penilaian (0–100):</b> Kehadiran homecell ${LB_WEIGHTS.hc}% · Kehadiran ibadah ${LB_WEIGHTS.ibadah}% · Kehadiran event ${LB_WEIGHTS.event}% · Keaktifan Els App ${LB_WEIGHTS.app}% · Spiritual journey ${LB_WEIGHTS.sj}% · Jumlah & pertumbuhan anggota ${LB_WEIGHTS.anggota}% · Tamu / jiwa baru (diajak ke homecell, ibadah, atau event) ${LB_WEIGHTS.tamu}%.${d.type === 'zona' ? ' Zona dibandingkan per homecell supaya zona besar tidak otomatis unggul.' : ''} Kehadiran homecell dihitung dari pertemuan yang absennya tercatat. Nama ${unit.toLowerCase()}, leader, dan pastor bisa diklik.</div>
 <div class="footer"><div>© ${new Date().getFullYear()} Elshaddai Creative Community · Diekspor ${esc(new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</div><div style="display:flex;align-items:center;gap:6px">Powered by ${ideaLogoSvg(14)}</div></div>
 </div></body></html>`;
 }

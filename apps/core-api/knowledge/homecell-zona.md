@@ -13,7 +13,7 @@ summary: Struktur zona → homecell, peran PIC/asisten/pastor zona dan batas hak
 
 ## Leaderboard homecell & zona (2026-12)
 - Portal: tombol **Leaderboard Homecell** (menu Homecell) / **Leaderboard Zona** (menu Zona) → `/dashboard/leaderboard-homecell`. Saring cabang, **kategori homecell** (Single / Couple / Anak), dan periode (1 / **3** / 6 / 12 bulan).
-- **Top 10** dengan nilai **0–100**: kehadiran homecell 30% (dari pertemuan yang absennya tercatat) · kehadiran ibadah & event anggota 25% (1× per minggu per anggota = penuh) · anggota aktif Els App 20% · jumlah & pertumbuhan anggota 15% · tamu / jiwa baru 10%. Zona dibandingkan **per homecell** supaya zona besar tidak otomatis menang.
+- **Top 10** dengan nilai **0–100**: kehadiran homecell 25% (dari pertemuan yang absennya tercatat) · kehadiran ibadah 20% (1× per minggu per anggota = penuh) · kehadiran event 10% (% anggota yang hadir ≥ 1 event) · anggota aktif Els App 15% · **spiritual journey** 10% (separuh: % anggota yang sudah punya tahap; separuh: anggota yang naik tahap dalam periode) · jumlah & pertumbuhan anggota 10% · **tamu / jiwa baru** 10% (tamu unik yang dibawa anggota ke **homecell, ibadah, atau event**). Zona dibandingkan **per homecell** supaya zona besar tidak otomatis menang.
 - Juara 1–3 tampil sebagai podium (emas / perak / perunggu); tiap baris menampilkan leader, pastor (foto), dan batang nilai per komponen. Nama homecell/zona, zona, leader, dan pastor bisa diklik.
 - **Export PDF** (bagikan) & Excel. Akses: Role Access Homecell atau Zona (baca).
 

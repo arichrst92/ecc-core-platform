@@ -56,6 +56,8 @@ function Count({ value }: { value: number }) {
 export function EventLiveTab({ eventId }: { eventId: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);
+  // iPhone/iPad Safari tidak mendukung layar penuh untuk elemen biasa → mode "layar penuh" CSS.
+  const [pseudo, setPseudo] = useState(false);
   const [hideNames, setHideNames] = useState(false);
   const seen = useRef<Set<string>>(new Set());
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -99,21 +101,27 @@ export function EventLiveTab({ eventId }: { eventId: string }) {
   const C = 2 * Math.PI * R;
 
   const toggleFull = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void box.current?.requestFullscreen?.();
+    if (pseudo) return setPseudo(false);
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    const el = box.current;
+    if (el && document.fullscreenEnabled && el.requestFullscreen) void el.requestFullscreen().catch(() => setPseudo(true));
+    else setPseudo(true);
   };
+  const isFull = full || pseudo;
 
   return (
     <div
       ref={box}
-      className={`rounded-2xl bg-gradient-to-br from-neutral-900 via-neutral-900 to-brand-900 text-white p-4 sm:p-6 ${full ? 'h-screen overflow-auto flex flex-col' : ''}`}
+      className={`bg-gradient-to-br from-neutral-900 via-neutral-900 to-brand-900 text-white p-4 sm:p-6 ${
+        pseudo ? 'fixed inset-0 z-[60] overflow-auto flex flex-col' : full ? 'h-screen overflow-auto flex flex-col' : 'rounded-2xl'
+      }`}
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-red-500/20 text-red-300">
           <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" /> LIVE · {status}
         </span>
         <div className="min-w-0 flex-1">
-          <div className={`font-bold truncate ${full ? 'text-3xl' : 'text-lg'}`}>{d.event.judul}</div>
+          <div className={`font-bold truncate ${isFull ? 'text-3xl' : 'text-lg'}`}>{d.event.judul}</div>
           <div className="text-xs text-white/60">
             {d.event.jam}
             {d.event.lokasi ? ` · ${d.event.lokasi}` : ''}
@@ -123,23 +131,23 @@ export function EventLiveTab({ eventId }: { eventId: string }) {
           {hideNames ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />} {hideNames ? 'Tampilkan nama' : 'Sembunyikan nama'}
         </button>
         <button onClick={toggleFull} className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 font-semibold">
-          {full ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />} {full ? 'Keluar layar penuh' : 'Layar penuh (TV)'}
+          {isFull ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />} {isFull ? 'Keluar layar penuh' : 'Layar penuh (TV)'}
         </button>
       </div>
 
       {tamuBaru ? (
         <div className="mt-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-3 flex items-center gap-3 animate-pulse">
           <Sparkles className="w-6 h-6" />
-          <div className={`font-bold ${full ? 'text-2xl' : 'text-base'}`}>
+          <div className={`font-bold ${isFull ? 'text-2xl' : 'text-base'}`}>
             Selamat datang{hideNames ? '' : `, ${tamuBaru.nama.split(' ')[0]}`}! {tamuBaru.kategori === 'NEW_COMER' ? 'Senang Anda pertama kali bersama kami 🎉'.replace(' 🎉', '') : 'Terima kasih sudah datang'}
           </div>
         </div>
       ) : null}
 
-      <div className={`mt-5 grid gap-4 ${full ? 'lg:grid-cols-[auto_1fr] flex-1' : 'lg:grid-cols-[auto_1fr]'}`}>
+      <div className={`mt-5 grid gap-4 ${isFull ? 'lg:grid-cols-[auto_1fr] flex-1' : 'lg:grid-cols-[auto_1fr]'}`}>
         {/* Ring kehadiran */}
         <div className="flex flex-col items-center justify-center rounded-2xl bg-white/5 p-5">
-          <svg width={full ? 260 : 180} height={full ? 260 : 180} viewBox="0 0 140 140">
+          <svg width={isFull ? 260 : 180} height={isFull ? 260 : 180} viewBox="0 0 140 140">
             <circle cx="70" cy="70" r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="12" />
             <circle
               cx="70"
@@ -181,7 +189,7 @@ export function EventLiveTab({ eventId }: { eventId: string }) {
                 <span className={`w-8 h-8 rounded-lg bg-gradient-to-br ${x.c} flex items-center justify-center`}>
                   <x.i className="w-4 h-4" />
                 </span>
-                <div className={`font-extrabold mt-2 ${full ? 'text-4xl' : 'text-2xl'}`}>
+                <div className={`font-extrabold mt-2 ${isFull ? 'text-4xl' : 'text-2xl'}`}>
                   <Count value={x.v} />
                 </div>
                 <div className="text-xs text-white/60">{x.l}</div>
@@ -207,8 +215,8 @@ export function EventLiveTab({ eventId }: { eventId: string }) {
           <div className="rounded-2xl bg-white/5 p-3">
             <div className="text-xs text-white/60 mb-2">Baru saja check-in</div>
             {d.terbaru.length ? (
-              <ul className={`grid gap-2 ${full ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-                {d.terbaru.slice(0, full ? 18 : 10).map((x) => {
+              <ul className={`grid gap-2 ${isFull ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                {d.terbaru.slice(0, isFull ? 18 : 10).map((x) => {
                   const isNew = fresh.has(`${x.id}:${x.jam}`);
                   return (
                     <li

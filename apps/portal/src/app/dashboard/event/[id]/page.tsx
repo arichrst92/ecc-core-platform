@@ -9,7 +9,7 @@ import { NeedsFillBadge } from '@/components/ui/needs-fill-badge';
 import { jamZone, type CabangLabel } from '@/lib/tz-label';
 import { ReviewPanel } from '@/components/reviews/review-panel';
 import { WalkInGuestModal } from '@/components/tamu/walk-in-guest-modal';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -180,7 +180,24 @@ export default function EventDetailPage() {
   // Hook HARUS sebelum early return (loading / tidak ditemukan) — React #310.
   const [pesertaSearch, setPesertaSearch] = useState('');
   // Tab bagian detail (Peserta / Pembayaran / Pelayanan / Ulasan) — supaya halaman tidak memanjang.
-  const [tab, setTab] = useState<'peserta' | 'pembayaran' | 'pelayanan' | 'formulir' | 'ulasan' | 'visual' | 'analisa' | 'dampak' | 'live' | 'recap'>('peserta');
+  type EvTab = 'peserta' | 'pembayaran' | 'pelayanan' | 'formulir' | 'ulasan' | 'visual' | 'analisa' | 'dampak' | 'live' | 'recap';
+  const [tab, setTabState] = useState<EvTab>('peserta');
+  // Tab disimpan di URL (?tab=) — muat ulang / bagikan tautan tetap di tab yang sama,
+  // dan tab aktif digeser ke layar (HP: bar tab bisa digulir ke samping).
+  const setTab = (t: EvTab) => {
+    setTabState(t);
+    const u = new URL(window.location.href);
+    if (t === 'peserta') u.searchParams.delete('tab');
+    else u.searchParams.set('tab', t);
+    window.history.replaceState(null, '', u.toString());
+  };
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab') as EvTab | null;
+    if (t && ['pembayaran', 'pelayanan', 'formulir', 'ulasan', 'visual', 'analisa', 'dampak', 'live', 'recap'].includes(t)) setTabState(t);
+  }, []);
+  useEffect(() => {
+    document.querySelector(`[data-evtab="${tab}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [tab]);
   // Saring tamu (kotak "Tamu" di ringkasan): semua tamu / New Comer / Visitor.
   const [tamuFilter, setTamuFilter] = useState<'none' | 'all' | 'NEW_COMER' | 'VISITOR'>('none');
   // Saring zone pastor: '' = semua, NO_PASTOR = belum ada pastor, selain itu nama pastor (2026-12).
@@ -600,6 +617,7 @@ export default function EventDetailPage() {
               .map((x) => (
                 <button
                   key={x.key}
+                  data-evtab={x.key}
                   role="tab"
                   aria-selected={tab === x.key}
                   onClick={() => setTab(x.key)}

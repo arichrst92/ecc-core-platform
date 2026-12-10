@@ -5,6 +5,8 @@
  * dengan filter cabang, pastor & periode, dan Export PDF / CSV laporan.
  */
 import { Suspense } from 'react';
+import Link from 'next/link';
+import { Trophy } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -171,6 +173,14 @@ function HomecellAreaInner() {
           ) : null}
         </div>
         {AREA_TIER_LEGEND}
+      </div>
+      <div className="flex justify-end mb-3">
+        <Link
+          href="/dashboard/leaderboard-homecell?type=zona"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-br from-brand-500 to-brand-700 shadow-sm hover:opacity-95"
+        >
+          <Trophy className="w-4 h-4" /> Leaderboard Zona
+        </Link>
       </div>
       <CrudPage config={homecellAreaResource} extraParams={extraParams} />
     </div>

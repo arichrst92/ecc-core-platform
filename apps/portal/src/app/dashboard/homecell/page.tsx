@@ -1,6 +1,8 @@
 'use client';
 
 import { Suspense } from 'react';
+import Link from 'next/link';
+import { Trophy } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, FileText } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -143,6 +145,14 @@ function HomecellInner() {
         <span className={`px-2 py-0.5 rounded-full font-semibold ${ATTENDANCE_TIER_CLASS.oranye}`}>26–50%</span>
         <span className={`px-2 py-0.5 rounded-full font-semibold ${ATTENDANCE_TIER_CLASS.kuning}`}>51–75%</span>
         <span className={`px-2 py-0.5 rounded-full font-semibold ${ATTENDANCE_TIER_CLASS.hijau}`}>76–100%</span>
+      </div>
+      <div className="flex justify-end mb-3">
+        <Link
+          href="/dashboard/leaderboard-homecell?type=homecell"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-br from-brand-500 to-brand-700 shadow-sm hover:opacity-95"
+        >
+          <Trophy className="w-4 h-4" /> Leaderboard Homecell
+        </Link>
       </div>
       <CrudPage config={homecellResource} extraParams={extraParams} />
     </div>

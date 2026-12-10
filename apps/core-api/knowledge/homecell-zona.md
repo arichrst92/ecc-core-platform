@@ -1,7 +1,7 @@
 ---
 id: homecell-zona
 title: Homecell & Zona — PIC, Asisten, Pastor Zona, Bergabung, Pertemuan, Absen, Potensial Member & Materi
-tags: homecell, cellgroup, zona, area, zone leader, pic homecell, pemimpin, asisten, pastor zona, bergabung homecell, permintaan bergabung, mode tamu, jadwal pertemuan, absen, kehadiran homecell, scan homecell, tamu homecell, keluarkan anggota, alasan keluar, potensial member, radius, laporan homecell, materi homecell, homecell material
+tags: leaderboard, peringkat homecell, top 10 homecell, top 10 zona, homecell, cellgroup, zona, area, zone leader, pic homecell, pemimpin, asisten, pastor zona, bergabung homecell, permintaan bergabung, mode tamu, jadwal pertemuan, absen, kehadiran homecell, scan homecell, tamu homecell, keluarkan anggota, alasan keluar, potensial member, radius, laporan homecell, materi homecell, homecell material
 summary: Struktur zona → homecell, peran PIC/asisten/pastor zona dan batas haknya, alur bergabung (termasuk dari mode tamu), jadwal & absen pertemuan, keluarkan anggota, potensial member, laporan, dan materi homecell.
 ---
 
@@ -10,6 +10,12 @@ summary: Struktur zona → homecell, peran PIC/asisten/pastor zona dan batas hak
 ## Tempat
 - Portal: **Community → Zona** (`/dashboard/homecell-area`), **Homecell** (`/dashboard/homecell`), **Homecell Material** (`/dashboard/homecell-material`), **Map View** (`/dashboard/map`).
 - App: Akses Cepat → **Homecell** dan **Zona**; kartu Homecell Anda di Beranda.
+
+## Leaderboard homecell & zona (2026-12)
+- Portal: tombol **Leaderboard Homecell** (menu Homecell) / **Leaderboard Zona** (menu Zona) → `/dashboard/leaderboard-homecell`. Saring cabang, **kategori homecell** (Single / Couple / Anak), dan periode (1 / **3** / 6 / 12 bulan).
+- **Top 10** dengan nilai **0–100**: kehadiran homecell 30% (dari pertemuan yang absennya tercatat) · kehadiran ibadah & event anggota 25% (1× per minggu per anggota = penuh) · anggota aktif Els App 20% · jumlah & pertumbuhan anggota 15% · tamu / jiwa baru 10%. Zona dibandingkan **per homecell** supaya zona besar tidak otomatis menang.
+- Juara 1–3 tampil sebagai podium (emas / perak / perunggu); tiap baris menampilkan leader, pastor (foto), dan batang nilai per komponen. Nama homecell/zona, zona, leader, dan pastor bisa diklik.
+- **Export PDF** (bagikan) & Excel. Akses: Role Access Homecell atau Zona (baca).
 
 ## Struktur & peran
 - **Zona** (dulu "Area") per cabang. **PIC zona = Zone Leader** (dari Pelayanan Penggembalaan). **Pastor zona** boleh kosong atau lebih dari satu.

@@ -15,6 +15,7 @@ import { pelayananRouter } from './pelayanan.js';
 import { reservasiRouter } from './reservasi.js';
 import { createKontenRouter } from './_konten-factory.js';
 import { homecellAreaRouter } from './homecell-area.js';
+import { homecellLeaderboardRouter } from './homecell-leaderboard.js';
 import { homecellRouter } from './homecell.js';
 import { eventRouter } from './event.js';
 import { apiKeyRouter } from './api-key.js';
@@ -179,6 +180,7 @@ adminRouter.use('/reservasi', reservasiRouter);
 adminRouter.use('/news', writeGuard('news'), createKontenRouter('NEWS'));
 adminRouter.use('/renungan', writeGuard('renungan'), createKontenRouter('RENUNGAN'));
 adminRouter.use('/homecell-area', homecellAreaRouter);
+adminRouter.use('/homecell-leaderboard', homecellLeaderboardRouter);
 // Community → Homecell Material (materi pertemuan untuk pemimpin homecell).
 adminRouter.use('/homecell-material', homecellMaterialRouter);
 adminRouter.use('/homecell', homecellRouter);

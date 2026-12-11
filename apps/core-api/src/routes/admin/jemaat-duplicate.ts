@@ -2,13 +2,15 @@
  * Kandidat akun ganda (pendaftar baru mirip data jemaat lama / nomor milik data tamu).
  *   GET   /admin/jemaat-duplicate?status=OPEN|MERGED|DISMISSED
  *   PATCH /admin/jemaat-duplicate/:id { status: 'MERGED' | 'DISMISSED' }
- * Penggabungan data dilakukan admin (edit / konsolidasi); di sini hanya
- * ditinjau & ditandai.
+ *   POST  /admin/jemaat-duplicate/:id/merge-tamu — data lama = TAMU tanpa akun:
+ *         riwayat tamu disatukan ke akun baru (lib/tamu-merge.ts), lalu MERGED.
+ * Data lama berakun digabung manual oleh admin (edit / konsolidasi).
  */
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@ecc/database';
-import { NotFound } from '../../lib/errors.js';
+import { BadRequest, NotFound } from '../../lib/errors.js';
+import { absorbTamu, isMergeableTamu } from '../../lib/tamu-merge.js';
 import { audit } from '../../lib/audit.js';
 import { requireMenu } from '../../middleware/require-menu.js';
 
@@ -66,4 +68,28 @@ jemaatDuplicateRouter.patch('/:id', requireMenu('jemaat', 'write'), async (req, 
     after: updated,
   });
   res.json({ success: true, data: updated });
+});
+
+jemaatDuplicateRouter.post('/:id/merge-tamu', requireMenu('jemaat', 'write'), async (req, res) => {
+  const cand = await prisma.duplicateCandidate.findUnique({ where: { id: req.params.id } });
+  if (!cand) throw NotFound('Kandidat tidak ditemukan');
+  if (!(await isMergeableTamu(cand.oldJemaatId))) {
+    throw BadRequest('Hanya data tamu (tanpa akun) yang bisa disatukan otomatis. Data lama berakun digabung manual.');
+  }
+  const akun = await prisma.jemaat.findUnique({ where: { id: cand.newJemaatId }, select: { id: true, isActive: true, isTamu: true, namaLengkap: true } });
+  if (!akun || !akun.isActive || akun.isTamu) throw BadRequest('Akun tujuan tidak aktif / masih tamu.');
+  const tamu = await prisma.jemaat.findUnique({ where: { id: cand.oldJemaatId }, select: { namaLengkap: true } });
+  const result = await prisma.$transaction((tx) => absorbTamu(tx, cand.oldJemaatId, akun.id), { timeout: 60_000, maxWait: 10_000 });
+  const updated = await prisma.duplicateCandidate.update({
+    where: { id: cand.id },
+    data: { status: 'MERGED', resolvedAt: new Date(), resolvedByUserId: req.user?.sub ?? null },
+  });
+  audit(req, {
+    action: 'UPDATE',
+    resource: 'jemaat',
+    resourceId: akun.id,
+    resourceLabel: `Satukan data tamu "${tamu?.namaLengkap ?? ''}" ke akun ${akun.namaLengkap}`,
+    metadata: { kind: 'merge-tamu', tamuId: cand.oldJemaatId, ...result },
+  });
+  res.json({ success: true, data: { ...updated, ...result } });
 });

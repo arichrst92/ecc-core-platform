@@ -63,6 +63,7 @@ import { sendOtpEmail } from '../../lib/sendgrid.js';
 import { otpRequestLimiter, authVerifyLimiter, familySearchLimiter } from '../../middleware/rate-limit.js';
 import { BadRequest, Conflict, Forbidden, NotFound, ServiceUnavailable, Unauthorized } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
+import { setVerifiedPhone } from '../../lib/tamu-merge.js';
 import { audit } from '../../lib/audit.js';
 import { saveProfilePhoto } from '../../lib/storage.js';
 import { generateUniqueKode } from '../../lib/kode-reservasi.js';
@@ -429,19 +430,11 @@ const PHONE_OTP_PURPOSE = 'ONBOARDING_ADD_NOHP' as const;
 async function assertPhoneFree(jemaatId: string, noHp: string) {
   const me = await prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { noHp: true } });
   if (me?.noHp === noHp) throw BadRequest('Nomor ini sudah menjadi nomor Anda.');
-  const other = await prisma.jemaat.findUnique({ where: { noHp }, select: { id: true, isTamu: true } });
+  const other = await prisma.jemaat.findUnique({ where: { noHp }, select: { id: true, isTamu: true, user: { select: { id: true } } } });
   if (other && other.id !== jemaatId) {
-    // Data tamu dengan nomor ini → catat untuk disatukan admin (riwayat tamu tidak hilang).
-    if (other.isTamu) {
-      await prisma.duplicateCandidate
-        .upsert({
-          where: { newJemaatId_oldJemaatId: { newJemaatId: jemaatId, oldJemaatId: other.id } },
-          create: { newJemaatId: jemaatId, oldJemaatId: other.id, score: 1, reason: 'Nomor HP yang ingin ditambahkan tercatat sebagai data tamu' },
-          update: {},
-        })
-        .catch(() => undefined);
-      throw Conflict('Nomor ini tercatat sebagai data tamu. Hubungi admin cabang untuk menyatukan data tamu tersebut dengan akun Anda.');
-    }
+    // Data tamu (tanpa akun) dengan nomor ini → boleh; setelah OTP terverifikasi
+    // riwayat tamunya disatukan ke akun ini (lib/tamu-merge.ts setVerifiedPhone).
+    if (other.isTamu && !other.user) return;
     throw Conflict('Nomor HP sudah dipakai jemaat lain. Hubungi admin gereja kalau ini nomor Anda.');
   }
 }
@@ -499,12 +492,14 @@ meRouter.post('/phone/verify', authVerifyLimiter, async (req, res) => {
 
   await assertPhoneFree(jemaatId, noHp);
   const before = await prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { noHp: true, namaLengkap: true } });
-  let updated;
+  let merged = 0;
   try {
-    updated = await prisma.jemaat.update({ where: { id: jemaatId }, data: { noHp, noHpSource: 'SELF_VERIFIED' }, select: { id: true, noHp: true } });
-  } catch {
+    ({ merged } = await setVerifiedPhone(jemaatId, noHp));
+  } catch (err) {
+    if ((err as { statusCode?: number }).statusCode) throw err;
     throw Conflict('Nomor HP sudah dipakai jemaat lain.');
   }
+  const updated = { id: jemaatId, noHp };
   audit(req, {
     action: 'UPDATE',
     resource: 'jemaat',
@@ -512,9 +507,15 @@ meRouter.post('/phone/verify', authVerifyLimiter, async (req, res) => {
     resourceLabel: `Ganti no HP sendiri: ${before?.namaLengkap ?? ''}`,
     before: { noHp: before?.noHp ?? null },
     after: { noHp },
-    metadata: { kind: 'self-change-phone' },
+    metadata: { kind: 'self-change-phone', tamuDisatukan: merged },
   });
-  res.json({ success: true, message: 'Nomor HP berhasil diganti. Gunakan nomor baru untuk login berikutnya.', data: updated });
+  res.json({
+    success: true,
+    message: merged
+      ? 'Nomor HP berhasil diganti. Riwayat Anda sebagai tamu sudah disatukan ke akun ini. Gunakan nomor baru untuk login berikutnya.'
+      : 'Nomor HP berhasil diganti. Gunakan nomor baru untuk login berikutnya.',
+    data: updated,
+  });
 });
 
 // ============================================================

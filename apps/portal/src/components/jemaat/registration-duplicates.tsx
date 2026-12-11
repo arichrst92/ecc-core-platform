@@ -2,6 +2,7 @@
 
 /**
  * Kandidat akun ganda dari pendaftaran app: pendaftar baru yang mirip data
+ * (data tamu tanpa akun → tombol "Satukan riwayat tamu", POST …/merge-tamu)
  * jemaat lama (nama mirip, tanggal lahir & cabang sama), atau nomor HP yang
  * ingin ditambahkan ternyata milik data tamu. Admin meninjau lalu menyatukan
  * data lewat halaman detail jemaat, kemudian menandai "Sudah digabung".
@@ -11,7 +12,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
-import { Check, ExternalLink, Loader2, UserPlus, X } from 'lucide-react';
+import { Check, ExternalLink, GitMerge, Loader2, UserPlus, X } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 
 type Status = 'OPEN' | 'MERGED' | 'DISMISSED';
@@ -74,6 +75,14 @@ export function RegistrationDuplicates() {
     },
     onError: (err: any) => toast.error(err.response?.data?.error?.message ?? 'Gagal'),
   });
+  const merge = useMutation({
+    mutationFn: async (id: string) => (await apiClient.post<{ data: { moved: number; kept: number } }>(`/admin/jemaat-duplicate/${id}/merge-tamu`)).data.data,
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['jemaat-duplicate'] });
+      toast.success(`Riwayat tamu disatukan (${r.moved} data dipindah${r.kept ? `, ${r.kept} tetap di data tamu karena sudah ada` : ''})`);
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error?.message ?? 'Gagal menyatukan'),
+  });
   const rows = q.data?.data ?? [];
 
   return (
@@ -85,7 +94,7 @@ export function RegistrationDuplicates() {
             Dari pendaftaran app{q.data?.meta.openCount ? <span className="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">{q.data.meta.openCount} perlu ditinjau</span> : null}
           </h2>
           <p className="text-xs text-neutral-500">
-            Pendaftar baru yang mirip data jemaat lama, atau nomor HP yang ternyata milik data tamu. Satukan datanya di halaman jemaat, lalu tandai di sini.
+            Pendaftar baru yang mirip data jemaat lama, atau data tamu bernama mirip dengan nomor yang sama. Data tamu bisa langsung disatukan; data lama berakun disatukan di halaman jemaat, lalu tandai di sini.
           </p>
         </div>
         <div className="flex flex-wrap gap-1">
@@ -115,7 +124,23 @@ export function RegistrationDuplicates() {
               <div className="flex flex-wrap md:flex-col gap-2 md:items-end">
                 <span className="text-[11px] text-neutral-500 md:text-right max-w-[220px]">{r.reason}</span>
                 {r.status === 'OPEN' ? (
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 md:justify-end">
+                    {r.lama.isTamu && !r.lama.user ? (
+                      <button
+                        onClick={() => {
+                          if (
+                            confirm(
+                              `Satukan data tamu "${r.lama.namaLengkap}" ke akun "${r.baru.namaLengkap}"?\n\nRiwayat tamu (reservasi, event, homecell, siapa yang mengajak) dipindah ke akun, lalu data tamu dinonaktifkan. Tidak bisa dibatalkan otomatis.`,
+                            )
+                          )
+                            merge.mutate(r.id);
+                        }}
+                        disabled={merge.isPending}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
+                      >
+                        {merge.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitMerge className="w-3.5 h-3.5" />} Satukan riwayat tamu
+                      </button>
+                    ) : null}
                     <button
                       onClick={() => act.mutate({ id: r.id, status: 'MERGED' })}
                       disabled={act.isPending}

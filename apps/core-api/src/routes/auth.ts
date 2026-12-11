@@ -62,6 +62,7 @@ import {
 } from '../lib/liveness-nonce.js';
 import { ApiError, BadRequest, Conflict, Forbidden, NotFound, ServiceUnavailable, Unauthorized } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
+import { absorbTamuAfterRegister, setVerifiedPhone, tamuNamaCocok } from '../lib/tamu-merge.js';
 import { requireAuth } from '../middleware/require-auth.js';
 import { resolveJemaatAccess } from '../lib/menu-access.js';
 import {
@@ -181,8 +182,10 @@ authRouter.post('/otp/request', otpRequestLimiter, async (req, res) => {
   } else if (purpose === 'ONBOARDING_ADD_NOHP') {
     // Onboarding — existing jemaat (via magic link) mau set noHp baru.
     // Cek noHp belum dipakai jemaat lain (unique constraint akan enforce juga).
-    const existing = await prisma.jemaat.findUnique({ where: { noHp } });
-    if (existing) {
+    // Data tamu tanpa akun boleh — setelah OTP terverifikasi riwayat tamunya
+    // disatukan ke akun ini (lib/tamu-merge.ts).
+    const existing = await prisma.jemaat.findUnique({ where: { noHp }, select: { isTamu: true, user: { select: { id: true } } } });
+    if (existing && !(existing.isTamu && !existing.user)) {
       throw Conflict(
         'Nomor HP sudah dipakai jemaat lain. Kalau ini nomor Anda, coba login OTP langsung.',
       );
@@ -358,13 +361,12 @@ authRouter.post('/otp/verify', authVerifyLimiter, async (req, res) => {
     } catch {
       throw Unauthorized('Bearer token tidak valid');
     }
-    // Set jemaat.noHp untuk authenticated jemaat
+    // Set jemaat.noHp untuk authenticated jemaat (+ satukan data tamu bernomor sama).
+    let merged = 0;
     try {
-      await prisma.jemaat.update({
-        where: { id: jwtPayload.jemaatId },
-        data: { noHp, noHpSource: 'SELF_VERIFIED' },
-      });
+      ({ merged } = await setVerifiedPhone(jwtPayload.jemaatId, noHp));
     } catch (err) {
+      if ((err as { statusCode?: number }).statusCode) throw err;
       // P2002 = noHp collision (walau di request handler sudah check, race possible)
       throw Conflict('Nomor HP sudah dipakai jemaat lain');
     }
@@ -373,11 +375,13 @@ authRouter.post('/otp/verify', authVerifyLimiter, async (req, res) => {
       resource: 'jemaat',
       resourceId: jwtPayload.jemaatId,
       resourceLabel: `Add noHp via onboarding: ${noHp}`,
-      metadata: { method: 'ONBOARDING_ADD_NOHP' },
+      metadata: { method: 'ONBOARDING_ADD_NOHP', tamuDisatukan: merged },
     });
     return res.json({
       success: true,
-      message: 'Nomor HP berhasil di-verify + di-set',
+      message: merged
+        ? 'Nomor HP berhasil disimpan. Riwayat Anda sebagai tamu sudah disatukan ke akun ini.'
+        : 'Nomor HP berhasil di-verify + di-set',
       data: { noHp },
     });
   }
@@ -476,6 +480,9 @@ authRouter.post('/register', registerLimiter, async (req, res) => {
     );
   }
   let base: Awaited<ReturnType<typeof prisma.jemaat.findUnique>> = primary?.isTamu ? primary : null;
+  // Tamu pemilik nomor dengan nama BERBEDA (mis. anak yang dicatat dengan nomor
+  // orang tua) bukan orang yang sama → tidak di-upgrade; tetap tamu terpisah.
+  if (base && !viaEmail && !tamuNamaCocok(base.namaLengkap, input.namaLengkap)) base = null;
 
   // 3. Klaim data lama (bukti: kode ke email data lama).
   let claimed = false;
@@ -521,7 +528,16 @@ authRouter.post('/register', registerLimiter, async (req, res) => {
   }
 
   // 6. Buat / perbarui akun dalam satu transaksi.
+  // Tamu pemegang nomor ini yang tidak di-upgrade → nomornya jadi kontak tamu
+  // (no HP unik), supaya bisa dipasang ke akun pendaftar.
+  const phoneTamu = !viaEmail && primary?.isTamu && primary.id !== base?.id ? primary : null;
   const { created, user } = await prisma.$transaction(async (tx) => {
+    if (phoneTamu) {
+      await tx.jemaat.update({
+        where: { id: phoneTamu.id },
+        data: { noHp: null, noHpKontak: phoneTamu.noHpKontak ?? phoneTamu.noHp },
+      });
+    }
     const profile = {
       cabangId: cabang.id,
       namaLengkap: input.namaLengkap,
@@ -583,6 +599,10 @@ authRouter.post('/register', registerLimiter, async (req, res) => {
       logger.warn({ err, jemaatId: created.id }, 'Gagal save foto profil saat register');
     }
   }
+
+  // 8b. Tamu lain dengan nomor ini (kontak / pemilik lama) bernama cocok →
+  // riwayatnya disatukan ke akun; yang mirip dicatat untuk admin.
+  if (!viaEmail && input.noHp) await absorbTamuAfterRegister(created.id, input.noHp, created.namaLengkap);
 
   // 9. Data lama tanpa email yang mirip → catat kandidat ganda untuk admin.
   if (!claimed) {

@@ -108,8 +108,6 @@ export interface SheetRow {
   ministry: string | null;
   /** Peran di pelayanan (kolom "Role" / "Peran", mis. "Head Departement", "Member"). */
   peran: string | null;
-  /** Penugasan / tugas di pelayanan (mis. "EO; Usher"), dipisah "; ". */
-  penugasan: string | null;
   statusPernikahan: string | null;
   tanggalBergabungGereja: string | null; // YYYY-MM-DD
   username: string | null;
@@ -156,7 +154,6 @@ const HEADER_ALIASES: Record<ScalarKey, string[]> = {
   homeLeader: ['home leader', 'nama home leader'],
   ministry: ['ministry', 'pelayanan'],
   peran: ['peran', 'peran pelayanan', 'role pelayanan', 'jabatan pelayanan', 'jabatan', 'ministry role', 'role ministry', 'role'],
-  penugasan: ['penugasan', 'tugas', 'tugas pelayanan', 'penugasan pelayanan'],
   statusPernikahan: ['status'],
   tanggalBergabungGereja: ['tanggal bergabung', 'berjemaat di ecc sejak'],
   username: ['username els 1', 'username'],
@@ -189,20 +186,6 @@ export function splitMinistries(v: string | null | undefined): string[] {
         .filter(Boolean),
     ),
   ];
-}
-
-/** Penugasan: dipisah koma / titik koma / garis miring / baris baru; huruf asli dipertahankan, unik (abaikan besar-kecil). */
-export function splitPenugasan(v: string | null | undefined): string[] {
-  if (!v) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const x of v.split(/[,;\/\n|]+/)) {
-    const t = x.replace(/\s+/g, ' ').trim();
-    if (!t || seen.has(t.toLowerCase())) continue;
-    seen.add(t.toLowerCase());
-    out.push(t);
-  }
-  return out;
 }
 
 /** Nilai peran dari sheet. Null kalau kosong / berbentuk "Role:SubRole" (kolom Role export jemaat). */
@@ -246,47 +229,6 @@ export function guessPeranLevel(sheetPeran: string): number {
   if (/supervisor|spv|koordinator|coordinator|leader|ketua/.test(k)) return 10;
   if (/member|anggota|tim/.test(k)) return 0;
   return 5;
-}
-
-/**
- * Gabungkan penugasan ke catatan anggota pelayanan: baris "Penugasan: …" diganti
- * (isi lama + baru, unik), baris catatan lain dipertahankan.
- */
-export function mergePenugasanCatatan(old: string | null | undefined, items: string[]): string | null {
-  const lines = (old ?? '').split('\n');
-  const prev = lines.find((l) => /^penugasan\s*:/i.test(l.trim()));
-  const merged = splitPenugasan([prev?.replace(/^\s*penugasan\s*:/i, '') ?? '', ...items].join(';'));
-  const rest = lines.filter((l) => l !== prev && l.trim());
-  const out = [...(merged.length ? [`Penugasan: ${merged.join(', ')}`] : []), ...rest].join('\n').trim();
-  return out || null;
-}
-
-/**
- * Usulan pelayanan (nama ministry sheet, huruf besar) untuk satu penugasan:
- * pelayanan yang punya kategori / tugas bernama sama, selain itu ministry yang
- * paling sering muncul bersama penugasan itu di sheet (seri → yang lebih sering di posisi pertama).
- */
-export function suggestPenugasanMinistry(
-  penugasan: string,
-  rows: { ministry: string | null; penugasan: string | null }[],
-  tugasNamesByMinistry: Map<string, string[]>,
-): string | null {
-  const k = penugasan.toLowerCase();
-  const withIt = rows.filter((r) => splitPenugasan(r.penugasan).some((x) => x.toLowerCase() === k));
-  const names = [...new Set(withIt.flatMap((r) => splitMinistries(r.ministry)))];
-  const byTugas = names.find((n) => (tugasNamesByMinistry.get(n) ?? []).some((t) => t.toLowerCase() === k));
-  if (byTugas) return byTugas;
-  let best: string | null = null;
-  let bestScore = -1;
-  for (const n of names) {
-    const ms = withIt.map((r) => splitMinistries(r.ministry));
-    const score = ms.filter((m) => m.includes(n)).length * 1000 + ms.filter((m) => m[0] === n).length;
-    if (score > bestScore) {
-      best = n;
-      bestScore = score;
-    }
-  }
-  return best;
 }
 
 export function parseSheetRows(rows: CellValue[][]): { rows: SheetRow[]; missingColumns: string[] } {
@@ -343,7 +285,6 @@ export function parseSheetRows(rows: CellValue[][]): { rows: SheetRow[]; missing
       homeLeader: normalizeName(at('homeLeader')) ? text(at('homeLeader')) : null,
       ministry: [...new Set(ministryCols.flatMap((c) => splitMinistries(text(cell(c)))))].join('; ') || null,
       peran: normalizePeran(at('peran')),
-      penugasan: splitPenugasan(text(at('penugasan'))).join('; ') || null,
       // Kolom "Status" bisa berarti status nikah (rekap Shiftsoft) atau
       // Aktif/Nonaktif (export portal) — ambil hanya nilai status nikah.
       statusPernikahan: status && MARITAL.has(status.toLowerCase()) ? status : null,

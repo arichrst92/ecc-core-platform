@@ -69,7 +69,6 @@ interface Row {
   homecell: string | null;
   ministry: string | null;
   peran?: string | null;
-  penugasan?: string | null;
   spiritualJourney?: string | null;
   statusPernikahan: string | null;
   tanggalBergabungGereja: string | null;
@@ -113,8 +112,6 @@ interface Preview {
   pelayananOptions: { id: string; nama: string; roles?: { id: string; nama: string; level: number }[] }[];
   /** Nilai kolom Role / Peran di sheet + usulan peran per pelayanan tujuan (pelayananId | "__new"). */
   peranList?: { sheetNama: string; memberCount: number; suggestedLevel: number; suggested: Record<string, string | null> }[];
-  /** Nilai kolom Penugasan + usulan ministry sheet tempat dicatat. */
-  penugasanList?: { sheetNama: string; memberCount: number; suggestedMinistry: string | null }[];
   journeys?: { sheetNama: string; suggestedStepId: string | null; memberCount: number }[];
   journeySteps?: JourneyStep[];
 }
@@ -240,7 +237,6 @@ export default function JemaatConsolidationPage() {
   const [peranPick, setPeranPick] = useState<Record<string, string>>({}); // `${target}|${peran}` → 'default' | 'id:<roleId>' | 'new:<level>:<nama>'
   const [peranScope, setPeranScope] = useState<'first' | 'all'>('first');
   const [updatePeran, setUpdatePeran] = useState(true);
-  const [penugasanPick, setPenugasanPick] = useState<Record<string, string>>({}); // penugasan → ministry sheet | 'skip'
   const [journey, setJourney] = useState<Record<string, string>>({}); // sheet value → stepId | 'skip'
   const [journeySub, setJourneySub] = useState<Record<string, string>>({}); // stepId → subRoleId
   const [result, setResult] = useState<ApplyResult | null>(null);
@@ -281,7 +277,6 @@ export default function JemaatConsolidationPage() {
     setPeranPick({});
     setPeranScope('first');
     setUpdatePeran(true);
-    setPenugasanPick(Object.fromEntries((p.penugasanList ?? []).map((x) => [x.sheetNama, x.suggestedMinistry ?? 'skip'])));
     setJourney(Object.fromEntries((p.journeys ?? []).map((j) => [j.sheetNama, j.suggestedStepId ?? 'skip'])));
     setJourneySub(
       Object.fromEntries(
@@ -320,11 +315,11 @@ export default function JemaatConsolidationPage() {
         .map((r) => {
           const c = choices[r.rowNo]!;
           if (!c.jemaatId && c.create) {
-            return { rowNo: r.rowNo, create: createPayload(r), area: r.area, homecell: r.homecell, ministry: r.ministry, peran: r.peran ?? null, penugasan: r.penugasan ?? null, spiritualJourney: r.spiritualJourney ?? null, family: familyPayload(r, c) };
+            return { rowNo: r.rowNo, create: createPayload(r), area: r.area, homecell: r.homecell, ministry: r.ministry, peran: r.peran ?? null, spiritualJourney: r.spiritualJourney ?? null, family: familyPayload(r, c) };
           }
           const updates: Record<string, string> = {};
           for (const f of c.fields) if (r[f]) updates[f] = r[f]!;
-          return { rowNo: r.rowNo, jemaatId: c.jemaatId!, updates, area: r.area, homecell: r.homecell, ministry: r.ministry, peran: r.peran ?? null, penugasan: r.penugasan ?? null, spiritualJourney: r.spiritualJourney ?? null, family: familyPayload(r, c) };
+          return { rowNo: r.rowNo, jemaatId: c.jemaatId!, updates, area: r.area, homecell: r.homecell, ministry: r.ministry, peran: r.peran ?? null, spiritualJourney: r.spiritualJourney ?? null, family: familyPayload(r, c) };
         });
       const ministryMap: Record<string, { pelayananId: string } | { createNama: string } | null> = {};
       for (const [k, v] of Object.entries(ministry)) {
@@ -351,7 +346,6 @@ export default function JemaatConsolidationPage() {
           }),
           peranScope,
           updateExistingPeran: updatePeran,
-          penugasanMap: Object.fromEntries(Object.entries(penugasanPick).map(([k, v]) => [k, v === 'skip' ? null : v])),
           journeyMap: Object.fromEntries(Object.entries(journey).map(([k, v]) => [k, v === 'skip' ? null : v])),
           journeySubRole: journeySub,
         },
@@ -717,7 +711,7 @@ export default function JemaatConsolidationPage() {
             </div>
           )}
 
-          {tab === 'ministry' && ((data.peranList?.length ?? 0) > 0 || (data.penugasanList?.length ?? 0) > 0) && (
+          {tab === 'ministry' && (data.peranList?.length ?? 0) > 0 && (
             <MinistryPeranSection
               data={data}
               ministry={ministry}
@@ -727,8 +721,6 @@ export default function JemaatConsolidationPage() {
               setPeranScope={setPeranScope}
               updatePeran={updatePeran}
               setUpdatePeran={setUpdatePeran}
-              penugasanPick={penugasanPick}
-              setPenugasanPick={setPenugasanPick}
             />
           )}
 
@@ -776,7 +768,6 @@ export default function JemaatConsolidationPage() {
                       {updatePeran ? '; anggota yang sudah ada ikut diubah perannya' : '; anggota yang sudah ada tidak diubah'}.
                     </>
                   )}
-                  {Object.values(penugasanPick).some((v) => v !== 'skip') && ' Penugasan dicatat di catatan anggota pelayanan.'}
                 </li>
                 {(data.journeys?.length ?? 0) > 0 && (
                   <li>
@@ -1488,7 +1479,7 @@ function JourneyTab({
   );
 }
 
-// ---------- Peran pelayanan (kolom Role) & Penugasan ----------
+// ---------- Peran pelayanan (kolom Role) ----------
 
 interface PeranPair {
   key: string;
@@ -1548,8 +1539,6 @@ function MinistryPeranSection({
   setPeranScope,
   updatePeran,
   setUpdatePeran,
-  penugasanPick,
-  setPenugasanPick,
 }: {
   data: Preview;
   ministry: Record<string, string>;
@@ -1559,15 +1548,8 @@ function MinistryPeranSection({
   setPeranScope: (v: 'first' | 'all') => void;
   updatePeran: boolean;
   setUpdatePeran: (v: boolean) => void;
-  penugasanPick: Record<string, string>;
-  setPenugasanPick: Dispatch<SetStateAction<Record<string, string>>>;
 }) {
   const pairs = peranPairs(data, ministry, peranScope);
-  const ministryNames = data.ministries.filter((m) => (ministry[m.sheetNama] ?? 'skip') !== 'skip').map((m) => m.sheetNama);
-  const labelOf = (sheetNama: string) => {
-    const v = ministry[sheetNama] ?? 'skip';
-    return v.startsWith('create:') ? `${v.slice(7)} (baru)` : (data.pelayananOptions.find((p) => p.id === v)?.nama ?? sheetNama);
-  };
   return (
     <div className="space-y-4 mt-4">
       {(data.peranList?.length ?? 0) > 0 && (
@@ -1695,50 +1677,6 @@ function MinistryPeranSection({
         </div>
       )}
 
-      {(data.penugasanList?.length ?? 0) > 0 && (
-        <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-neutral-100">
-            <h3 className="font-semibold text-neutral-900">Penugasan</h3>
-            <p className="text-xs text-neutral-500 mt-0.5">
-              Penugasan (mis. EO, Usher, Sound) dicatat di catatan anggota pada pelayanan yang dipilih, contoh
-              “Penugasan: EO, Usher”. Bila jemaat tidak ikut pelayanan itu, dicatat di pelayanan pertamanya.
-            </p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
-              <thead className="bg-neutral-50 text-neutral-600 text-xs uppercase">
-                <tr>
-                  <th className="px-3 py-2 text-left">Penugasan di sheet</th>
-                  <th className="px-3 py-2 text-left">Jemaat</th>
-                  <th className="px-3 py-2 text-left">Dicatat di pelayanan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100">
-                {data.penugasanList!.map((x) => (
-                  <tr key={x.sheetNama}>
-                    <td className="px-3 py-2 font-medium">{x.sheetNama}</td>
-                    <td className="px-3 py-2">{x.memberCount}</td>
-                    <td className="px-3 py-2">
-                      <select
-                        value={penugasanPick[x.sheetNama] ?? 'skip'}
-                        onChange={(e) => setPenugasanPick((p) => ({ ...p, [x.sheetNama]: e.target.value }))}
-                        className="border border-neutral-300 rounded-lg px-2 py-1 text-sm"
-                      >
-                        <option value="skip">— Lewati —</option>
-                        {ministryNames.map((n) => (
-                          <option key={n} value={n}>
-                            {labelOf(n)}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

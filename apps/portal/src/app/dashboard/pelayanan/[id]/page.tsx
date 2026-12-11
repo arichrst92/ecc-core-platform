@@ -416,11 +416,6 @@ function PelayananDetail() {
                                   .filter(Boolean)
                                   .join(' · ')}
                               </div>
-                              {m.catatan ? (
-                                <div className="text-xs text-neutral-600 truncate" title={m.catatan}>
-                                  {m.catatan.split('\n').join(' · ')}
-                                </div>
-                              ) : null}
                             </div>
                             <div className="flex items-center gap-1 ml-auto shrink-0">
                             <select

@@ -45,7 +45,6 @@ const row = (o: Partial<SheetRow>): SheetRow => ({
   homeLeader: null,
   ministry: null,
   peran: null,
-  penugasan: null,
   statusPernikahan: null,
   tanggalBergabungGereja: null,
   username: null,
@@ -302,9 +301,9 @@ describe('sheet struktur homecell', () => {
   });
 });
 
-import { suggestPelayananRole, guessPeranLevel, splitPenugasan } from './jemaat-consolidation.js';
-describe('ministry + peran + penugasan', () => {
-  it('menggabungkan kolom Pelayanan / Pelayanan 1..3 dan membaca Role & Penugasan', () => {
+import { suggestPelayananRole, guessPeranLevel } from './jemaat-consolidation.js';
+describe('ministry + peran', () => {
+  it('menggabungkan kolom Pelayanan / Pelayanan 1..3 dan membaca Role (Penugasan diabaikan)', () => {
     const { rows } = parseSheetRows([
       ['Role', 'Nama Lengkap', 'Pelayanan', 'Pelayanan 1', 'Pelayanan 2', 'Pelayanan 3', 'Penugasan', 'No HP', 'Cabang'],
       ['Head Departement', 'Ari', 'Service Management;Children Ministry;', 'Service Management', 'Children Ministry', null, ' EO; Usher', 821041348486, 'ECC Malang'],
@@ -312,7 +311,6 @@ describe('ministry + peran + penugasan', () => {
     ]);
     expect(rows[0]!.ministry).toBe('SERVICE MANAGEMENT; CHILDREN MINISTRY');
     expect(rows[0]!.peran).toBe('Head Departement');
-    expect(rows[0]!.penugasan).toBe('EO; Usher');
     expect(rows[0]!.noHp).toBe('+62821041348486');
     expect(rows[1]!.ministry).toBe('WORSHIP; BUILDING');
     expect(rows[1]!.noHp).toBe('+628123456789');
@@ -335,6 +333,5 @@ describe('ministry + peran + penugasan', () => {
     expect(suggestPelayananRole('Supervisor', roles)).toBeNull();
     expect(guessPeranLevel('Head Division')).toBe(30);
     expect(guessPeranLevel('Supervisor')).toBe(10);
-    expect(splitPenugasan(' EO; usher;EO')).toEqual(['EO', 'usher']);
   });
 });

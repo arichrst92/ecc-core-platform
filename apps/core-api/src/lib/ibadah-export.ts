@@ -94,11 +94,11 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
   ]);
   const petugasBy = new Map(users.map((u) => [u.id, u.jemaat?.namaLengkap ?? null]));
   const inviterBy = new Map(inviters.map((j) => [j.id, j.namaLengkap]));
-  // Pengajak tamu: homecell, leader, zona (2026-12).
+  // Pengajak tamu: homecell, leader, zona, pastor zona (2026-12).
   const pengajakBy = new Map(
     inviters.map((j) => {
       const zp = zonaPastorOf(j);
-      return [j.id, { nama: j.namaLengkap, homecell: zp.homecell, leader: zp.leader, zona: zp.zona }];
+      return [j.id, { nama: j.namaLengkap, homecell: zp.homecell, leader: zp.leader, zona: zp.zona, pastors: zp.pastors }];
     }),
   );
 
@@ -257,7 +257,7 @@ export async function sendIbadahExport(req: Request, res: Response, where: Prism
   const dt = (x: Date | null) => (x ? x.toLocaleString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: d.tz }) : '');
   if (format === 'csv' || format === 'excel' || format === 'xlsx') {
     const s = d.summary;
-    const head = ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Keterangan', 'Status', 'Jam hadir', 'Cara check-in', 'Petugas', ...(d.ib.isKidsIbadah ? ['Jemput / checkout'] : []), 'Catatan'];
+    const head = ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Pastor zona pengajak', 'Keterangan', 'Status', 'Jam hadir', 'Cara check-in', 'Petugas', ...(d.ib.isKidsIbadah ? ['Jemput / checkout'] : []), 'Catatan'];
     const line = (r: D['rows'][number], i: number) => [
       i + 1,
       r.nama,
@@ -274,6 +274,7 @@ export async function sendIbadahExport(req: Request, res: Response, where: Prism
       r.pengajak?.homecell.join(', ') ?? '',
       r.pengajak?.leader.join(', ') ?? '',
       r.pengajak?.zona.join(', ') ?? '',
+      r.pengajak?.pastors.join(', ') ?? '',
       r.keterangan,
       r.statusLabel,
       dt(r.hadirAt),
@@ -356,7 +357,7 @@ function renderIbadahPdf(req: Request, d: D): string {
           r.pengajak
             ? `<div class="ajak"><b>Diajak ${esc(r.pengajak.nama)}</b>${r.pengajak.homecell.length ? `<div>HC ${esc(r.pengajak.homecell.join(', '))}</div>` : '<div>Belum ikut homecell</div>'}${
                 r.pengajak.leader.length ? `<div>Leader ${esc(r.pengajak.leader.join(', '))}</div>` : ''
-              }${r.pengajak.zona.length ? `<div>Zona ${esc(r.pengajak.zona.join(', '))}</div>` : ''}</div>`
+              }${r.pengajak.zona.length ? `<div>Zona ${esc(r.pengajak.zona.join(', '))}</div>` : ''}${r.pengajak.pastors.length ? `<div>Pastor ${esc(r.pengajak.pastors.join(', '))}</div>` : ''}</div>`
             : ''
         }</td>
 <td>${contactHtml(r.noHp, r.email, r.nama)}</td>

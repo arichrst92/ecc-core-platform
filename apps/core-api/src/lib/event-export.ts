@@ -129,11 +129,11 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
   ]);
   const petugasBy = new Map(users.map((u) => [u.id, u.jemaat?.namaLengkap ?? null]));
   const inviterBy = new Map(inviters.map((j) => [j.id, j.namaLengkap]));
-  // Pengajak tamu: homecell, leader, zona (2026-12).
+  // Pengajak tamu: homecell, leader, zona, pastor zona (2026-12).
   const pengajakBy = new Map(
     inviters.map((j) => {
       const zp = zonaPastorOf(j);
-      return [j.id, { nama: j.namaLengkap, homecell: zp.homecell, leader: zp.leader, zona: zp.zona }];
+      return [j.id, { nama: j.namaLengkap, homecell: zp.homecell, leader: zp.leader, zona: zp.zona, pastors: zp.pastors }];
     }),
   );
 
@@ -378,7 +378,7 @@ const KAT_TEXT = (r: { isTamu: boolean; tamuKat: string | null }) => (!r.isTamu 
 
 export function eventPesertaCsvLines(d: ExportData, rows: ExportData['rows'] = d.rows): unknown[][] {
   return [
-    ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Keterangan', 'Status', 'Terdaftar', 'Hadir', 'Cara check-in', 'Petugas', ...(d.paid ? ['Pembayaran', 'Nominal terverifikasi', 'Nominal menunggu'] : []), 'Catatan'],
+    ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Pastor zona pengajak', 'Keterangan', 'Status', 'Terdaftar', 'Hadir', 'Cara check-in', 'Petugas', ...(d.paid ? ['Pembayaran', 'Nominal terverifikasi', 'Nominal menunggu'] : []), 'Catatan'],
     ...rows.map((r, i) => [
       i + 1,
       r.nama,
@@ -395,6 +395,7 @@ export function eventPesertaCsvLines(d: ExportData, rows: ExportData['rows'] = d
       r.pengajak?.homecell.join(', ') ?? '',
       r.pengajak?.leader.join(', ') ?? '',
       r.pengajak?.zona.join(', ') ?? '',
+      r.pengajak?.pastors.join(', ') ?? '',
       r.keterangan,
       r.statusLabel,
       dt(r.daftar, d.tz),
@@ -647,7 +648,7 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
     r.pengajak
       ? `<div class="ajak"><b>Diajak ${esc(r.pengajak.nama)}</b>${r.pengajak.homecell.length ? `<div>HC ${esc(r.pengajak.homecell.join(', '))}</div>` : '<div>Belum ikut homecell</div>'}${
           r.pengajak.leader.length ? `<div>Leader ${esc(r.pengajak.leader.join(', '))}</div>` : ''
-        }${r.pengajak.zona.length ? `<div>Zona ${esc(r.pengajak.zona.join(', '))}</div>` : ''}</div>`
+        }${r.pengajak.zona.length ? `<div>Zona ${esc(r.pengajak.zona.join(', '))}</div>` : ''}${r.pengajak.pastors.length ? `<div>Pastor ${esc(r.pengajak.pastors.join(', '))}</div>` : ''}</div>`
       : ''
   }</td>
   <td>${contactHtml(r.noHp, r.email, r.nama)}</td>

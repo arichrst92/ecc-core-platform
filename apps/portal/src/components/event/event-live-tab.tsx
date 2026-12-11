@@ -3,11 +3,12 @@
 /**
  * Tab "Live" detail event (2026-12): layar hari H — angka hadir bergerak, check-in
  * terbaru muncul satu per satu (tamu disambut), ritme check-in 60 menit terakhir.
+ * Hadir dipisah: daftar lebih dulu vs walk-in (datang tanpa daftar), per kategori.
  * Bisa layar penuh untuk TV / proyektor. Data: GET /admin/event/:id/live (tiap 8 detik).
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Clock, EyeOff, Eye, Footprints, Loader2, Maximize2, Minimize2, MonitorCheck, Radio, ScanLine, Smartphone, Sparkles, UserPlus, Users } from 'lucide-react';
+import { ClipboardCheck, Clock, EyeOff, Eye, Footprints, Loader2, Maximize2, Minimize2, MonitorCheck, Radio, ScanLine, Smartphone, Sparkles, UserPlus, Users } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 
 interface Live {
@@ -18,10 +19,18 @@ interface Live {
   tamuHadir: number;
   newComerHadir: number;
   visitorHadir: number;
+  rincian?: { terdaftar: Rincian; walkIn: Rincian };
   limaBelasMenit: number;
   perLimaMenit: number[];
-  terbaru: { id: string; nama: string; fotoUrl: string | null; kategori: 'JEMAAT' | 'NEW_COMER' | 'VISITOR'; jam: string; metode: string | null }[];
+  terbaru: { id: string; nama: string; fotoUrl: string | null; kategori: 'JEMAAT' | 'NEW_COMER' | 'VISITOR'; jam: string; metode: string | null; walkIn?: boolean }[];
   serverTime: string;
+}
+
+export interface Rincian {
+  total: number;
+  jemaat: number;
+  newComer: number;
+  visitor: number;
 }
 
 const apiBase = process.env.NEXT_PUBLIC_CORE_API_URL ?? '';
@@ -211,6 +220,54 @@ export function EventLiveTab({ eventId }: { eventId: string }) {
             ))}
           </div>
 
+          {d.rincian ? (
+            <div className="rounded-2xl bg-white/5 p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                <div className="text-xs text-white/60">Peserta hadir · daftar lebih dulu & walk-in</div>
+                <div className="text-xs text-white/80">
+                  Total <b className="text-white">{d.rincian.terdaftar.total.toLocaleString('id-ID')}</b> +{' '}
+                  <b className="text-white">{d.rincian.walkIn.total.toLocaleString('id-ID')}</b> ={' '}
+                  <b className="text-white">{(d.rincian.terdaftar.total + d.rincian.walkIn.total).toLocaleString('id-ID')}</b> hadir
+                </div>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                {[
+                  { l: 'Daftar lebih dulu', sub: 'mendaftar sebelum datang', r: d.rincian.terdaftar, i: ClipboardCheck, c: 'from-brand-500 to-brand-700' },
+                  { l: 'Walk-in', sub: 'datang langsung tanpa daftar', r: d.rincian.walkIn, i: Footprints, c: 'from-amber-500 to-amber-700' },
+                ].map((x) => (
+                  <div key={x.l} className="rounded-xl bg-white/5 p-3">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-8 h-8 rounded-lg bg-gradient-to-br ${x.c} flex items-center justify-center shrink-0`}>
+                        <x.i className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold">{x.l}</div>
+                        <div className="text-[10px] text-white/50">{x.sub}</div>
+                      </div>
+                      <div className={`font-extrabold ${isFull ? 'text-4xl' : 'text-2xl'}`}>
+                        <Count value={x.r.total} />
+                      </div>
+                    </div>
+                    <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+                      {[
+                        { k: 'Jemaat', v: x.r.jemaat, cls: 'bg-white/10' },
+                        { k: 'New Comer', v: x.r.newComer, cls: 'bg-emerald-400/20 text-emerald-100' },
+                        { k: 'Visitor', v: x.r.visitor, cls: 'bg-sky-400/20 text-sky-100' },
+                      ].map((y) => (
+                        <div key={y.k} className={`rounded-lg px-1 py-1.5 ${y.cls}`}>
+                          <div className={`font-bold ${isFull ? 'text-xl' : 'text-base'}`}>
+                            <Count value={y.v} />
+                          </div>
+                          <div className="text-[10px] opacity-80">{y.k}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="rounded-2xl bg-white/5 p-3">
             <div className="text-xs text-white/60 mb-2">Ritme check-in · 60 menit terakhir (per 5 menit)</div>
             <div className="flex items-end gap-1 h-20">
@@ -249,6 +306,11 @@ export function EventLiveTab({ eventId }: { eventId: string }) {
                           <span className={`shrink-0 text-[10px] font-bold px-1.5 py-px rounded-full ${KAT[x.kategori]?.cls ?? KAT.JEMAAT!.cls}`}>
                             {KAT[x.kategori]?.label ?? 'Jemaat'}
                           </span>
+                          {x.walkIn && x.metode !== 'WALK_IN' ? (
+                            <span className="shrink-0 text-[10px] font-bold px-1.5 py-px rounded-full bg-amber-400/25 text-amber-200 ring-1 ring-amber-300/40">
+                              Walk-in
+                            </span>
+                          ) : null}
                         </div>
                         <div className="text-[10px] text-white/60 flex items-center gap-1">
                           {new Date(x.jam).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}

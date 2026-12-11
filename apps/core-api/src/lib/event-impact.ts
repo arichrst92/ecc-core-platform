@@ -40,6 +40,45 @@ async function loadEvent(eventId: string) {
 const kategoriOf = (j: { isTamu: boolean; tamuKategori: string | null }, tamuDiEvent: boolean) =>
   !tamuDiEvent ? 'JEMAAT' : j.tamuKategori === 'NEW_COMER' ? 'NEW_COMER' : 'VISITOR';
 
+/**
+ * Walk-in = hadir TANPA mendaftar lebih dulu: dicatat usher sebagai walk-in
+ * (checkinMethod WALK_IN), atau datanya baru dibuat saat check-in (event tanpa
+ * wajib daftar / ditambahkan di Portal saat hari H: selisih daftar & hadir ≤ 2 menit).
+ */
+const WALKIN_GAP_MS = 2 * 60_000;
+export function isWalkIn(p: { checkinMethod: string | null; registeredAt: Date | null; attendedAt: Date | null }): boolean {
+  if (p.checkinMethod === 'WALK_IN') return true;
+  return !!p.registeredAt && !!p.attendedAt && Math.abs(p.attendedAt.getTime() - p.registeredAt.getTime()) <= WALKIN_GAP_MS;
+}
+
+type Rincian = { total: number; jemaat: number; newComer: number; visitor: number };
+const emptyRincian = (): Rincian => ({ total: 0, jemaat: 0, newComer: 0, visitor: 0 });
+
+/** Peserta HADIR dipisah: terdaftar lebih dulu vs walk-in, masing-masing per kategori. */
+async function hadirRincian(eventId: string): Promise<{ terdaftar: Rincian; walkIn: Rincian }> {
+  const rows = await prisma.eventParticipation.findMany({
+    where: { eventId, status: 'HADIR' },
+    select: {
+      checkinMethod: true,
+      registeredAt: true,
+      attendedAt: true,
+      guestSource: true,
+      invitedByJemaatId: true,
+      jemaat: { select: { isTamu: true, tamuKategori: true } },
+    },
+  });
+  const out = { terdaftar: emptyRincian(), walkIn: emptyRincian() };
+  for (const p of rows) {
+    const r = isWalkIn(p) ? out.walkIn : out.terdaftar;
+    const k = kategoriOf(p.jemaat, p.jemaat.isTamu || !!p.guestSource || !!p.invitedByJemaatId);
+    r.total += 1;
+    if (k === 'JEMAAT') r.jemaat += 1;
+    else if (k === 'NEW_COMER') r.newComer += 1;
+    else r.visitor += 1;
+  }
+  return out;
+}
+
 // ============================================================ Dampak
 export async function buildEventDampak(eventId: string) {
   const { ev, tz } = await loadEvent(eventId);
@@ -155,7 +194,7 @@ export async function buildEventDampak(eventId: string) {
 // ============================================================ Live
 export async function buildEventLive(eventId: string) {
   const { ev, tz } = await loadEvent(eventId);
-  const [grouped, last, tamuHadir, ncHadir] = await Promise.all([
+  const [grouped, last, tamuHadir, ncHadir, rincian] = await Promise.all([
     prisma.eventParticipation.groupBy({ by: ['status'], where: { eventId }, _count: { _all: true } }),
     prisma.eventParticipation.findMany({
       where: { eventId, status: 'HADIR', attendedAt: { not: null } },
@@ -163,6 +202,7 @@ export async function buildEventLive(eventId: string) {
       take: 40,
       select: {
         attendedAt: true,
+        registeredAt: true,
         checkinMethod: true,
         guestSource: true,
         invitedByJemaatId: true,
@@ -173,6 +213,7 @@ export async function buildEventLive(eventId: string) {
       where: { eventId, status: 'HADIR', OR: [{ jemaat: { isTamu: true } }, { guestSource: { not: null } }, { invitedByJemaatId: { not: null } }] },
     }),
     prisma.eventParticipation.count({ where: { eventId, status: 'HADIR', jemaat: { isTamu: true, tamuKategori: 'NEW_COMER' } } }),
+    hadirRincian(eventId),
   ]);
   const n = (s: string) => grouped.find((g) => g.status === s)?._count._all ?? 0;
   const hadir = n('HADIR');
@@ -204,6 +245,8 @@ export async function buildEventLive(eventId: string) {
     tamuHadir,
     newComerHadir: ncHadir,
     visitorHadir: tamuHadir - ncHadir,
+    // Hadir dipisah: sudah daftar lebih dulu vs walk-in (datang tanpa daftar).
+    rincian,
     limaBelasMenit: bucket.slice(-3).reduce((a, b) => a + b, 0),
     perLimaMenit: bucket,
     terbaru: last.map((p) => {
@@ -215,6 +258,7 @@ export async function buildEventLive(eventId: string) {
         kategori: kategoriOf(p.jemaat, tamu),
         jam: p.attendedAt!.toISOString(),
         metode: p.checkinMethod,
+        walkIn: isWalkIn(p),
       };
     }),
     serverTime: new Date(now).toISOString(),
@@ -224,7 +268,7 @@ export async function buildEventLive(eventId: string) {
 // ============================================================ Recap
 export async function buildEventRecap(eventId: string) {
   const { ev, tz } = await loadEvent(eventId);
-  const [grouped, tamuAktif, ncAktif, tamuHadir, ncHadir, links, reviews] = await Promise.all([
+  const [grouped, tamuAktif, ncAktif, tamuHadir, ncHadir, links, reviews, rincian] = await Promise.all([
     prisma.eventParticipation.groupBy({ by: ['status'], where: { eventId }, _count: { _all: true } }),
     prisma.eventParticipation.count({
       where: { eventId, status: { not: 'BATAL' }, OR: [{ jemaat: { isTamu: true } }, { guestSource: { not: null } }, { invitedByJemaatId: { not: null } }] },
@@ -236,6 +280,7 @@ export async function buildEventRecap(eventId: string) {
     prisma.eventParticipation.count({ where: { eventId, status: 'HADIR', jemaat: { isTamu: true, tamuKategori: 'NEW_COMER' } } }),
     prisma.eventPelayanan.findMany({ where: { eventId }, select: { _count: { select: { petugas: true } } } }),
     eventReviews([eventId]),
+    hadirRincian(eventId),
   ]);
   const n = (s: string) => grouped.find((g) => g.status === s)?._count._all ?? 0;
   const hadir = n('HADIR');
@@ -271,6 +316,8 @@ export async function buildEventRecap(eventId: string) {
       rating: avg,
       ulasan: ratings.length,
     },
+    // Hanya event yang mencatat kehadiran: hadir terdaftar vs walk-in.
+    rincian: ad ? rincian : null,
     kutipan: quote ? { teks: quote.komentar!.trim(), nama: quote.nama, rating: quote.rating } : null,
   };
 }

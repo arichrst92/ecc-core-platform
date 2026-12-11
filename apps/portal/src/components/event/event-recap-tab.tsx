@@ -3,12 +3,12 @@
 /**
  * Tab "Recap" detail event (2026-12): gambar recap siap dibagikan (16:9 untuk
  * presentasi / grup, 9:16 untuk story) — angka hadir, tamu, petugas, rating,
- * dan ulasan terbaik. Digambar di browser (canvas) → unduh PNG.
+ * dan ulasan terbaik; hadir dipisah daftar lebih dulu vs walk-in (tabel + baris di gambar). Digambar di browser (canvas) → unduh PNG.
  * Data: GET /admin/event/:id/recap.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Image as ImageIcon, Loader2, RectangleHorizontal, RectangleVertical } from 'lucide-react';
+import { ClipboardCheck, Download, Footprints, Image as ImageIcon, Loader2, RectangleHorizontal, RectangleVertical, Users } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 
 interface Recap {
@@ -32,6 +32,14 @@ interface Recap {
     ulasan: number;
   };
   kutipan: { teks: string; nama: string; rating: number } | null;
+  /** Hadir: daftar lebih dulu vs walk-in (null = event tidak mencatat kehadiran). */
+  rincian?: { terdaftar: Rincian; walkIn: Rincian } | null;
+}
+interface Rincian {
+  total: number;
+  jemaat: number;
+  newComer: number;
+  visitor: number;
 }
 
 type Fmt = 'wide' | 'story';
@@ -172,6 +180,13 @@ function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement 
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.fillText(`${d.angka.persenHadir}% dari ${d.angka.terdaftar.toLocaleString('id-ID')} terdaftar`, P + bw + 20, y + 6);
   }
+  if (d.rincian) {
+    y += story ? 64 : 38;
+    ctx.font = `600 ${story ? 32 : 21}px ${FONT}`;
+    ctx.fillStyle = '#fff';
+    const f = (n: number) => n.toLocaleString('id-ID');
+    ctx.fillText(`${f(d.rincian.terdaftar.total)} daftar lebih dulu  ·  ${f(d.rincian.walkIn.total)} walk-in (datang tanpa daftar)`, P, y);
+  }
   // Kartu angka
   const tiles = [
     { v: d.angka.newComer, l: 'New Comer' },
@@ -308,6 +323,7 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
           <Download className="w-4 h-4" /> Unduh PNG
         </button>
       </div>
+      {q.data.rincian ? <RincianTable r={q.data.rincian} /> : null}
       {heroBlocked ? <p className="text-xs text-amber-700">Gambar event tidak bisa ikut diunduh dari server ini, jadi recap dibuat tanpa gambar event.</p> : null}
       <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-3 flex justify-center">
         <canvas ref={cv} className="rounded-xl shadow-sm" style={{ width: fmt === 'wide' ? '100%' : 'min(360px, 100%)', maxWidth: fmt === 'wide' ? 960 : 360, height: 'auto' }} />
@@ -315,6 +331,58 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
       <p className="text-[11px] text-neutral-400">
         Angka & ulasan diambil otomatis dari data event. Ulasan yang ditampilkan: penilaian tertinggi dengan komentar singkat (anonim tetap anonim).
       </p>
+    </div>
+  );
+}
+
+/** Tabel peserta hadir: daftar lebih dulu vs walk-in, per kategori + total. */
+function RincianTable({ r }: { r: { terdaftar: Rincian; walkIn: Rincian } }) {
+  const total: Rincian = {
+    total: r.terdaftar.total + r.walkIn.total,
+    jemaat: r.terdaftar.jemaat + r.walkIn.jemaat,
+    newComer: r.terdaftar.newComer + r.walkIn.newComer,
+    visitor: r.terdaftar.visitor + r.walkIn.visitor,
+  };
+  const rows: { l: string; sub: string; v: Rincian; Icon: typeof ClipboardCheck; strong?: boolean }[] = [
+    { l: 'Daftar lebih dulu', sub: 'mendaftar sebelum datang', v: r.terdaftar, Icon: ClipboardCheck },
+    { l: 'Walk-in', sub: 'datang langsung tanpa daftar', v: r.walkIn, Icon: Footprints },
+    { l: 'Total hadir', sub: '', v: total, Icon: Users, strong: true },
+  ];
+  const f = (n: number) => n.toLocaleString('id-ID');
+  return (
+    <div className="rounded-2xl border border-neutral-200 bg-white overflow-x-auto">
+      <table className="w-full min-w-[520px] text-sm">
+        <thead className="bg-neutral-50 text-neutral-500 text-xs">
+          <tr>
+            <th className="px-3 py-2 text-left font-semibold">Peserta hadir</th>
+            <th className="px-3 py-2 text-right font-semibold">Jemaat</th>
+            <th className="px-3 py-2 text-right font-semibold">New Comer</th>
+            <th className="px-3 py-2 text-right font-semibold">Visitor</th>
+            <th className="px-3 py-2 text-right font-semibold">Jumlah</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-neutral-100">
+          {rows.map((x) => (
+            <tr key={x.l} className={x.strong ? 'bg-brand-50/60 font-semibold' : ''}>
+              <td className="px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center shrink-0">
+                    <x.Icon className="w-3.5 h-3.5" />
+                  </span>
+                  <div>
+                    <div className="text-neutral-900">{x.l}</div>
+                    {x.sub ? <div className="text-[11px] text-neutral-500 font-normal">{x.sub}</div> : null}
+                  </div>
+                </div>
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">{f(x.v.jemaat)}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{f(x.v.newComer)}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{f(x.v.visitor)}</td>
+              <td className="px-3 py-2 text-right tabular-nums font-bold text-neutral-900">{f(x.v.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

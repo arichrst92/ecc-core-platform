@@ -106,6 +106,10 @@ export interface SheetRow {
   homecell: string | null;
   homeLeader: string | null;
   ministry: string | null;
+  /** Peran di pelayanan (kolom "Role" / "Peran", mis. "Head Departement", "Member"). */
+  peran: string | null;
+  /** Penugasan / tugas di pelayanan (mis. "EO; Usher"), dipisah "; ". */
+  penugasan: string | null;
   statusPernikahan: string | null;
   tanggalBergabungGereja: string | null; // YYYY-MM-DD
   username: string | null;
@@ -150,7 +154,9 @@ const HEADER_ALIASES: Record<ScalarKey, string[]> = {
   zoneLeader: ['zone leader', 'nama zone leader'],
   homecell: ['homecell', 'nama homecell'],
   homeLeader: ['home leader', 'nama home leader'],
-  ministry: ['ministry'],
+  ministry: ['ministry', 'pelayanan'],
+  peran: ['peran', 'peran pelayanan', 'role pelayanan', 'jabatan pelayanan', 'jabatan', 'ministry role', 'role ministry', 'role'],
+  penugasan: ['penugasan', 'tugas', 'tugas pelayanan', 'penugasan pelayanan'],
   statusPernikahan: ['status'],
   tanggalBergabungGereja: ['tanggal bergabung', 'berjemaat di ecc sejak'],
   username: ['username els 1', 'username'],
@@ -185,6 +191,104 @@ export function splitMinistries(v: string | null | undefined): string[] {
   ];
 }
 
+/** Penugasan: dipisah koma / titik koma / garis miring / baris baru; huruf asli dipertahankan, unik (abaikan besar-kecil). */
+export function splitPenugasan(v: string | null | undefined): string[] {
+  if (!v) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const x of v.split(/[,;\/\n|]+/)) {
+    const t = x.replace(/\s+/g, ' ').trim();
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push(t);
+  }
+  return out;
+}
+
+/** Nilai peran dari sheet. Null kalau kosong / berbentuk "Role:SubRole" (kolom Role export jemaat). */
+export function normalizePeran(v: CellValue | undefined): string | null {
+  const t = text(v)?.replace(/\s+/g, ' ');
+  if (!t || t === '-' || t.includes(':')) return null;
+  return t;
+}
+
+const peranKey = (v: string) =>
+  v
+    .toLowerCase()
+    .replace(/departement|departemen|dept\b/g, 'department')
+    .replace(/divisi\b/g, 'division')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+const PERAN_SYNONYMS: string[][] = [
+  ['member', 'anggota', 'members', 'tim', 'team member'],
+  ['leader', 'ketua', 'pemimpin'],
+  ['supervisor', 'spv', 'koordinator', 'coordinator'],
+  ['head department', 'kepala department', 'hod'],
+  ['head division', 'kepala division'],
+];
+
+/** Cocokkan nilai peran sheet ke peran pelayanan (nama persis / sinonim). Null kalau tidak ada. */
+export function suggestPelayananRole(sheetPeran: string, roles: { id: string; nama: string }[]): string | null {
+  const k = peranKey(sheetPeran);
+  if (!k) return null;
+  const exact = roles.find((r) => peranKey(r.nama) === k);
+  if (exact) return exact.id;
+  const group = PERAN_SYNONYMS.find((g) => g.includes(k));
+  if (!group) return null;
+  return roles.find((r) => group.includes(peranKey(r.nama)))?.id ?? null;
+}
+
+/** Level usulan untuk peran baru (makin tinggi = makin senior; Leader bawaan = 10, Anggota = 0). */
+export function guessPeranLevel(sheetPeran: string): number {
+  const k = peranKey(sheetPeran);
+  if (/head division|kepala division|director|direktur/.test(k)) return 30;
+  if (/head department|kepala department|hod|^head/.test(k)) return 20;
+  if (/supervisor|spv|koordinator|coordinator|leader|ketua/.test(k)) return 10;
+  if (/member|anggota|tim/.test(k)) return 0;
+  return 5;
+}
+
+/**
+ * Gabungkan penugasan ke catatan anggota pelayanan: baris "Penugasan: …" diganti
+ * (isi lama + baru, unik), baris catatan lain dipertahankan.
+ */
+export function mergePenugasanCatatan(old: string | null | undefined, items: string[]): string | null {
+  const lines = (old ?? '').split('\n');
+  const prev = lines.find((l) => /^penugasan\s*:/i.test(l.trim()));
+  const merged = splitPenugasan([prev?.replace(/^\s*penugasan\s*:/i, '') ?? '', ...items].join(';'));
+  const rest = lines.filter((l) => l !== prev && l.trim());
+  const out = [...(merged.length ? [`Penugasan: ${merged.join(', ')}`] : []), ...rest].join('\n').trim();
+  return out || null;
+}
+
+/**
+ * Usulan pelayanan (nama ministry sheet, huruf besar) untuk satu penugasan:
+ * pelayanan yang punya kategori / tugas bernama sama, selain itu ministry yang
+ * paling sering muncul bersama penugasan itu di sheet (seri → yang lebih sering di posisi pertama).
+ */
+export function suggestPenugasanMinistry(
+  penugasan: string,
+  rows: { ministry: string | null; penugasan: string | null }[],
+  tugasNamesByMinistry: Map<string, string[]>,
+): string | null {
+  const k = penugasan.toLowerCase();
+  const withIt = rows.filter((r) => splitPenugasan(r.penugasan).some((x) => x.toLowerCase() === k));
+  const names = [...new Set(withIt.flatMap((r) => splitMinistries(r.ministry)))];
+  const byTugas = names.find((n) => (tugasNamesByMinistry.get(n) ?? []).some((t) => t.toLowerCase() === k));
+  if (byTugas) return byTugas;
+  let best: string | null = null;
+  let bestScore = -1;
+  for (const n of names) {
+    const ms = withIt.map((r) => splitMinistries(r.ministry));
+    const score = ms.filter((m) => m.includes(n)).length * 1000 + ms.filter((m) => m[0] === n).length;
+    if (score > bestScore) {
+      best = n;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 export function parseSheetRows(rows: CellValue[][]): { rows: SheetRow[]; missingColumns: string[] } {
   const header = (rows[0] ?? []).map((h) => String(h ?? '').trim().toLowerCase());
   const norm = (h: string) => h.replace(/[_\s]+/g, ' ').trim();
@@ -200,6 +304,16 @@ export function parseSheetRows(rows: CellValue[][]): { rows: SheetRow[]; missing
       { nama: find(GUARDIAN_ALIASES[g].nama), email: find(GUARDIAN_ALIASES[g].email), noHp: find(GUARDIAN_ALIASES[g].noHp) },
     ]),
   ) as Record<GuardianRole, { nama: number; email: number; noHp: number }>;
+  // Ministry bisa tersebar di beberapa kolom ("Pelayanan", "Pelayanan 1", "Pelayanan 2", …) — digabung berurutan.
+  const ministryCols = header
+    .map((h, i) => ({ h: norm(h), i }))
+    .filter(({ h, i }) => i === idx.ministry || /^(ministry|pelayanan) ?\d{1,2}$/.test(h))
+    .sort((a, b) => (a.i === idx.ministry ? -1 : b.i === idx.ministry ? 1 : a.i - b.i))
+    .map(({ i }) => i);
+  // Kolom "Role" di export jemaat Portal = role gereja (Jemaat:Jemaat Tetap), bukan peran pelayanan.
+  if (idx.peran >= 0 && norm(header[idx.peran]!) === 'role' && header.some((h) => norm(h) === 'level pelayanan tertinggi')) {
+    idx.peran = -1;
+  }
   if (idx.nama < 0) missing.push('Nama Lengkap');
   if (idx.email < 0 && idx.noHp < 0) missing.push('Email / No HP');
 
@@ -227,7 +341,9 @@ export function parseSheetRows(rows: CellValue[][]): { rows: SheetRow[]; missing
       zoneLeader: normalizeName(at('zoneLeader')) ? text(at('zoneLeader')) : null,
       homecell: text(at('homecell'))?.toUpperCase() ?? null,
       homeLeader: normalizeName(at('homeLeader')) ? text(at('homeLeader')) : null,
-      ministry: splitMinistries(text(at('ministry'))).join('; ') || null,
+      ministry: [...new Set(ministryCols.flatMap((c) => splitMinistries(text(cell(c)))))].join('; ') || null,
+      peran: normalizePeran(at('peran')),
+      penugasan: splitPenugasan(text(at('penugasan'))).join('; ') || null,
       // Kolom "Status" bisa berarti status nikah (rekap Shiftsoft) atau
       // Aktif/Nonaktif (export portal) — ambil hanya nilai status nikah.
       statusPernikahan: status && MARITAL.has(status.toLowerCase()) ? status : null,

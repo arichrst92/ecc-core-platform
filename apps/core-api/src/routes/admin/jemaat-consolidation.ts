@@ -52,7 +52,12 @@ import {
   parseStructureSheet,
   suggestJourneyStep,
   suggestPelayanan,
+  suggestPelayananRole,
+  suggestPenugasanMinistry,
+  guessPeranLevel,
+  mergePenugasanCatatan,
   splitMinistries,
+  splitPenugasan,
   type GuardianRole,
   type JemaatLite,
 } from '../../lib/jemaat-consolidation.js';
@@ -310,7 +315,15 @@ jemaatConsolidationRouter.post('/preview', upload.single('file'), async (req, re
   const pelayanan = await prisma.pelayanan.findMany({
     where: { isActive: true },
     orderBy: { nama: 'asc' },
-    select: { id: true, nama: true },
+    select: {
+      id: true,
+      nama: true,
+      roles: { where: { isActive: true }, orderBy: { level: 'desc' }, select: { id: true, nama: true, level: true } },
+      tugasKategori: {
+        where: { isActive: true },
+        select: { nama: true, tugas: { where: { isActive: true }, select: { nama: true } } },
+      },
+    },
   });
   // Satu jemaat bisa punya beberapa ministry (dipisah koma / titik koma / garis miring / baris baru,
   // atau baris terpisah di sheet) — setiap nama dipetakan sendiri.
@@ -319,6 +332,42 @@ jemaatConsolidationRouter.post('/preview', upload.single('file'), async (req, re
     sheetNama: nama,
     suggestedPelayananId: suggestPelayanan(nama, pelayanan),
     memberCount: rows.filter((r) => splitMinistries(r.ministry).includes(nama)).length,
+  }));
+
+  // ---- Peran pelayanan (kolom Role / Peran) ----
+  // Usulan peran per pelayanan tujuan: id peran yang cocok, atau untuk pelayanan
+  // baru (dibuat dengan peran Leader & Anggota) nama perannya.
+  const NEW_PELAYANAN_ROLES = [
+    { id: 'Leader', nama: 'Leader' },
+    { id: 'Anggota', nama: 'Anggota' },
+  ];
+  const peranNames = [...new Set(rows.map((r) => r.peran).filter((x): x is string => !!x))];
+  const peranList = peranNames
+    .map((nama) => ({
+      sheetNama: nama,
+      memberCount: rows.filter((r) => r.peran === nama).length,
+      suggestedLevel: guessPeranLevel(nama),
+      suggested: {
+        ...Object.fromEntries(pelayanan.map((p) => [p.id, suggestPelayananRole(nama, p.roles)])),
+        __new: suggestPelayananRole(nama, NEW_PELAYANAN_ROLES),
+      } as Record<string, string | null>,
+    }))
+    .sort((a, b) => b.suggestedLevel - a.suggestedLevel || a.sheetNama.localeCompare(b.sheetNama));
+
+  // ---- Penugasan (kolom Penugasan / Tugas) → pelayanan ----
+  const tugasNamesByMinistry = new Map(
+    ministries.map((m) => {
+      const p = pelayanan.find((x) => x.id === m.suggestedPelayananId);
+      return [m.sheetNama, p ? p.tugasKategori.flatMap((k) => [k.nama, ...k.tugas.map((t) => t.nama)]) : []];
+    }),
+  );
+  const penugasanNames = [
+    ...new Map(rows.flatMap((r) => splitPenugasan(r.penugasan)).map((x) => [x.toLowerCase(), x])).values(),
+  ].sort((a, b) => a.localeCompare(b));
+  const penugasanList = penugasanNames.map((nama) => ({
+    sheetNama: nama,
+    memberCount: rows.filter((r) => splitPenugasan(r.penugasan).some((x) => x.toLowerCase() === nama.toLowerCase())).length,
+    suggestedMinistry: suggestPenugasanMinistry(nama, rows, tugasNamesByMinistry),
   }));
 
   // ---- Spiritual Journey ----
@@ -341,7 +390,9 @@ jemaatConsolidationRouter.post('/preview', upload.single('file'), async (req, re
       areas,
       homecells,
       ministries,
-      pelayananOptions: pelayanan,
+      pelayananOptions: pelayanan.map((p) => ({ id: p.id, nama: p.nama, roles: p.roles })),
+      peranList,
+      penugasanList,
       journeys,
       journeySteps: steps.map((st) => ({
         id: st.id,
@@ -445,6 +496,8 @@ const applySchema = z.object({
           area: z.string().trim().max(100).nullable(),
           homecell: z.string().trim().max(150).nullable(),
           ministry: z.string().trim().max(500).nullable(),
+          peran: z.string().trim().max(100).nullable().optional(),
+          penugasan: z.string().trim().max(500).nullable().optional(),
           spiritualJourney: z.string().trim().max(150).nullable().optional(),
           family: z.array(familyLink).max(3).default([]),
         })
@@ -467,6 +520,28 @@ const applySchema = z.object({
       z.null(),
     ]),
   ),
+  // Peran pelayanan: (pelayanan tujuan × nilai kolom Role) → peran. target = pelayananId
+  // atau "create:<nama pelayanan baru>"; decision null = peran level terendah.
+  peranMap: z
+    .array(
+      z.object({
+        target: z.string().trim().min(1).max(120),
+        peran: z.string().trim().min(1).max(100),
+        decision: z.union([
+          z.object({ roleId: z.string().uuid() }),
+          z.object({ roleNama: z.string().trim().min(1).max(100), level: z.number().int().min(0).max(100) }),
+          z.null(),
+        ]),
+      }),
+    )
+    .max(2000)
+    .default([]),
+  // Peran dari sheet berlaku untuk: pelayanan pertama di baris itu saja, atau semua pelayanannya.
+  peranScope: z.enum(['first', 'all']).default('first'),
+  // Anggota yang sudah ada di pelayanan itu dengan peran lain → ubah ke peran dari sheet.
+  updateExistingPeran: z.boolean().default(true),
+  // Penugasan (huruf kecil) → nama ministry sheet (huruf besar) tempat penugasan dicatat; null = lewati.
+  penugasanMap: z.record(z.string(), z.string().nullable()).default({}),
   // Nilai kolom Spiritual Journey di sheet → id tahap (null = lewati).
   journeyMap: z.record(z.string(), z.string().uuid().nullable()).default({}),
   // Tahap tanpa sub role → sub role yang diberikan (stepId → subRoleId).
@@ -500,6 +575,9 @@ jemaatConsolidationRouter.post('/apply', async (req, res) => {
     rolesSet: 0,
     homecellMembers: 0,
     ministryMembers: 0,
+    peranCreated: 0,
+    peranUpdated: 0,
+    penugasanNoted: 0,
     penggembalaanAdded: 0,
     journeyRolesAdded: 0,
     keluargaDibuat: 0,
@@ -532,6 +610,7 @@ jemaatConsolidationRouter.post('/apply', async (req, res) => {
 
   // ---- Ministry: map / buat pelayanan ----
   const ministryTarget = new Map<string, { pelayananId: string; roleId: string }>();
+  const pelayananIdByTarget = new Map<string, string>(); // pelayananId | "create:<nama lower>" → pelayananId
   for (const [sheetNama, decision] of Object.entries(input.ministryMap)) {
     if (!decision) continue;
     let pelayananId: string;
@@ -553,6 +632,7 @@ jemaatConsolidationRouter.post('/apply', async (req, res) => {
         summary.pelayananCreated += 1;
       }
     } else pelayananId = decision.pelayananId;
+    pelayananIdByTarget.set('createNama' in decision ? `create:${decision.createNama.toLowerCase()}` : pelayananId, pelayananId);
     const role = await prisma.pelayananRole.findFirst({
       where: { pelayananId, isActive: true },
       orderBy: { level: 'asc' },
@@ -561,6 +641,45 @@ jemaatConsolidationRouter.post('/apply', async (req, res) => {
     if (!role) throw BadRequest(`Pelayanan untuk "${sheetNama}" belum punya peran.`);
     ministryTarget.set(sheetNama.toUpperCase(), { pelayananId, roleId: role.id });
   }
+
+  // ---- Peran pelayanan dari kolom Role ----
+  const peranRole = new Map<string, string>(); // `${pelayananId}|${peran lower}` → roleId
+  for (const pm of input.peranMap) {
+    if (!pm.decision) continue;
+    const pelayananId = pelayananIdByTarget.get(pm.target.startsWith('create:') ? pm.target.toLowerCase() : pm.target);
+    if (!pelayananId) continue;
+    let roleId: string;
+    if ('roleId' in pm.decision) {
+      const r = await prisma.pelayananRole.findFirst({
+        where: { id: pm.decision.roleId, pelayananId, isActive: true },
+        select: { id: true },
+      });
+      if (!r) throw BadRequest(`Peran untuk "${pm.peran}" tidak ditemukan di pelayanan tujuan.`);
+      roleId = r.id;
+    } else {
+      const ex = await prisma.pelayananRole.findFirst({
+        where: { pelayananId, nama: { equals: pm.decision.roleNama, mode: 'insensitive' } },
+        select: { id: true, isActive: true },
+      });
+      if (ex) {
+        // Peran yang pernah diarsipkan dengan nama sama → diaktifkan lagi.
+        if (!ex.isActive) await prisma.pelayananRole.update({ where: { id: ex.id }, data: { isActive: true } });
+        roleId = ex.id;
+      } else {
+        roleId = (
+          await prisma.pelayananRole.create({
+            data: { pelayananId, nama: pm.decision.roleNama, level: pm.decision.level },
+            select: { id: true },
+          })
+        ).id;
+        summary.peranCreated += 1;
+      }
+    }
+    peranRole.set(`${pelayananId}|${pm.peran.toLowerCase()}`, roleId);
+  }
+  const penugasanTarget = new Map(
+    Object.entries(input.penugasanMap).map(([k, v]) => [k.toLowerCase(), v ? v.toUpperCase() : null]),
+  );
 
   // ---- Penggembalaan (untuk PIC area/homecell) ----
   const ensurePenggembalaan = await penggembalaanEnsurer(() => (summary.penggembalaanAdded += 1));
@@ -759,20 +878,60 @@ jemaatConsolidationRouter.post('/apply', async (req, res) => {
 
       // Ministry — bisa lebih dari satu per jemaat (sel berisi beberapa nama
       // dan/atau beberapa baris sheet untuk orang yang sama).
-      for (const nama of splitMinistries(r.ministry)) {
-        const mt = ministryTarget.get(nama);
-        if (!mt) continue;
+      // Peran (kolom Role) berlaku untuk pelayanan pertama / semua (peranScope);
+      // penugasan dicatat di catatan anggota pelayanan yang dipetakan.
+      const mapped = splitMinistries(r.ministry).filter((n) => ministryTarget.has(n));
+      const notes = new Map<string, string[]>(); // nama ministry → penugasan
+      for (const t of splitPenugasan(r.penugasan)) {
+        const want = penugasanTarget.get(t.toLowerCase());
+        if (want === null) continue;
+        const at = want && mapped.includes(want) ? want : mapped[0];
+        if (!at) continue;
+        notes.set(at, [...(notes.get(at) ?? []), t]);
+      }
+      const donePelayanan = new Set<string>();
+      for (const [i, nama] of mapped.entries()) {
+        const mt = ministryTarget.get(nama)!;
+        const usePeran = !!r.peran && (input.peranScope === 'all' || i === 0);
+        const sheetRole = usePeran ? peranRole.get(`${mt.pelayananId}|${r.peran!.toLowerCase()}`) : undefined;
+        const roleId = sheetRole ?? mt.roleId;
+        const tugas = notes.get(nama) ?? [];
+        if (donePelayanan.has(mt.pelayananId) && !sheetRole && !tugas.length) continue;
+        donePelayanan.add(mt.pelayananId);
         const exists = await prisma.jemaatPelayanan.findFirst({
           where: { jemaatId: jemaatId, pelayananId: mt.pelayananId, isActive: true },
-          select: { id: true },
+          select: { id: true, pelayananRoleId: true, catatan: true },
         });
         if (!exists) {
           await prisma.jemaatPelayanan.create({
-            data: { jemaatId: jemaatId, pelayananId: mt.pelayananId, pelayananRoleId: mt.roleId, isActive: true },
+            data: {
+              jemaatId: jemaatId,
+              pelayananId: mt.pelayananId,
+              pelayananRoleId: roleId,
+              isActive: true,
+              catatan: tugas.length ? mergePenugasanCatatan(null, tugas) : null,
+            },
           });
           if (!changes.includes('ministry')) changes.push('ministry');
           summary.ministryMembers += 1;
+          if (tugas.length) summary.penugasanNoted += 1;
+          continue;
         }
+        const data: Prisma.JemaatPelayananUpdateInput = {};
+        if (sheetRole && input.updateExistingPeran && exists.pelayananRoleId !== sheetRole) {
+          data.pelayananRole = { connect: { id: sheetRole } };
+          summary.peranUpdated += 1;
+          if (!changes.includes('peran pelayanan')) changes.push('peran pelayanan');
+        }
+        if (tugas.length) {
+          const catatan = mergePenugasanCatatan(exists.catatan, tugas);
+          if (catatan !== exists.catatan) {
+            data.catatan = catatan;
+            summary.penugasanNoted += 1;
+            if (!changes.includes('penugasan')) changes.push('penugasan');
+          }
+        }
+        if (Object.keys(data).length) await prisma.jemaatPelayanan.update({ where: { id: exists.id }, data });
       }
 
       results.push({ rowNo: r.rowNo, jemaatId, ok: true, created: !!r.create, changes });

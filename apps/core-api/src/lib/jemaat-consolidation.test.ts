@@ -44,6 +44,8 @@ const row = (o: Partial<SheetRow>): SheetRow => ({
   homecell: null,
   homeLeader: null,
   ministry: null,
+  peran: null,
+  penugasan: null,
   statusPernikahan: null,
   tanggalBergabungGereja: null,
   username: null,
@@ -297,5 +299,42 @@ describe('sheet struktur homecell', () => {
   });
   it('bukan sheet struktur', () => {
     expect(parseStructureSheet([['Nama Lengkap', 'No HP']]).ok).toBe(false);
+  });
+});
+
+import { suggestPelayananRole, guessPeranLevel, splitPenugasan } from './jemaat-consolidation.js';
+describe('ministry + peran + penugasan', () => {
+  it('menggabungkan kolom Pelayanan / Pelayanan 1..3 dan membaca Role & Penugasan', () => {
+    const { rows } = parseSheetRows([
+      ['Role', 'Nama Lengkap', 'Pelayanan', 'Pelayanan 1', 'Pelayanan 2', 'Pelayanan 3', 'Penugasan', 'No HP', 'Cabang'],
+      ['Head Departement', 'Ari', 'Service Management;Children Ministry;', 'Service Management', 'Children Ministry', null, ' EO; Usher', 821041348486, 'ECC Malang'],
+      ['Member', 'Rudy', 'Worship; Building;', 'Worship', ' Building', null, null, '0812 3456 789', 'ECC Malang'],
+    ]);
+    expect(rows[0]!.ministry).toBe('SERVICE MANAGEMENT; CHILDREN MINISTRY');
+    expect(rows[0]!.peran).toBe('Head Departement');
+    expect(rows[0]!.penugasan).toBe('EO; Usher');
+    expect(rows[0]!.noHp).toBe('+62821041348486');
+    expect(rows[1]!.ministry).toBe('WORSHIP; BUILDING');
+    expect(rows[1]!.noHp).toBe('+628123456789');
+  });
+  it('kolom Role export jemaat (ada Level Pelayanan Tertinggi) tidak dianggap peran', () => {
+    const { rows } = parseSheetRows([
+      ['Nama Lengkap', 'No HP', 'Role', 'Ministry', 'Level Pelayanan Tertinggi'],
+      ['Ari', '0812345678', 'Jemaat', 'Worship', '0'],
+    ]);
+    expect(rows[0]!.peran).toBeNull();
+  });
+  it('mencocokkan peran', () => {
+    const roles = [
+      { id: 'a', nama: 'Anggota' },
+      { id: 'l', nama: 'Leader' },
+      { id: 'h', nama: 'Head Department' },
+    ];
+    expect(suggestPelayananRole('Member', roles)).toBe('a');
+    expect(suggestPelayananRole('Head Departement', roles)).toBe('h');
+    expect(suggestPelayananRole('Supervisor', roles)).toBeNull();
+    expect(guessPeranLevel('Head Division')).toBe(30);
+    expect(guessPeranLevel('Supervisor')).toBe(10);
+    expect(splitPenugasan(' EO; usher;EO')).toEqual(['EO', 'usher']);
   });
 });

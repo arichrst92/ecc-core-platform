@@ -45,6 +45,7 @@ import { ConfirmDelete } from '@/components/crud/confirm-delete';
 import { SertifikatSection } from '@/components/jemaat/sertifikat-section';
 import { PurgePersonalDataButton } from '@/components/jemaat/purge-personal-data';
 import { LoginCodeButton } from '@/components/jemaat/login-code-button';
+import { JadikanJemaatButton } from '@/components/jemaat/jadikan-jemaat-button';
 import { JemaatFotoEditor } from '@/components/jemaat/jemaat-foto-editor';
 import { ResolusiSection } from '@/components/jemaat/resolusi-section';
 import { FormModal } from '@/components/crud/form-modal';
@@ -301,6 +302,7 @@ export default function JemaatDetailPage() {
           <FileText className="w-4 h-4" />
           Export PDF
         </button>
+        {j.isTamu && !j.dataPurgedAt ? <JadikanJemaatButton jemaatId={j.id} nama={j.namaLengkap} tamuKategori={j.tamuKategori} /> : null}
         {!j.isTamu && !j.dataPurgedAt ? <LoginCodeButton jemaatId={j.id} nama={j.namaLengkap} disabled={!j.noHp && !j.email} /> : null}
         {!j.dataPurgedAt && <PurgePersonalDataButton jemaatId={j.id} nama={j.namaLengkap} />}
         </div>
@@ -321,7 +323,7 @@ export default function JemaatDetailPage() {
             {j.isTamu ? (
               <span
                 className="text-xs font-semibold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700"
-                title="Non-anggota tanpa akun Els App (dibawa jemaat / walk-in). Otomatis jadi anggota saat mendaftar Els App dengan no HP yang sama."
+                title="Non-anggota (dibawa jemaat / walk-in). Otomatis jadi anggota saat mendaftar Els App dengan no HP & nama yang sama, atau lewat tombol Jadikan Jemaat."
               >
                 Tamu
               </span>

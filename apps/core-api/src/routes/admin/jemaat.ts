@@ -19,6 +19,7 @@ import { JUNK_LABEL, invalidateJunkCache, junkMap, junkSummary } from '../../lib
 import { canSeeGiving, isSukarela } from '../../lib/giving-privacy.js';
 import { FOLLOWUP_LABEL, followupMap, followupSummary, type FollowupInfo } from '../../lib/jemaat-followup.js';
 import { audit } from '../../lib/audit.js';
+import { grantRegisterRoles } from '../../lib/onboarding-roles.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { deleteProfilePhoto, saveProfilePhoto } from '../../lib/storage.js';
 import {
@@ -280,11 +281,23 @@ async function applyFollowupFilter(req: any, where: any): Promise<Map<string, Fo
   return map;
 }
 
-/** Filter jenis: default hanya anggota; `jenis=tamu` → tamu; `jenis=semua` → keduanya. */
+/**
+ * Filter jenis: `jenis=tamu` → tamu; `jenis=semua` → keduanya; tanpa jenis → anggota saja
+ * (dipakai pemilih jemaat di banyak tempat — jangan diubah).
+ * `jenis=jemaat` (halaman Jemaat Portal, 2026-12): anggota + tamu yang sudah punya akun
+ * Els App; saat MENCARI (nama / no HP / kode) semua tamu ikut ditemukan supaya bisa
+ * dibuka & dijadikan jemaat.
+ */
 function applyJenisFilter(req: any, where: any) {
   const jenis = getQueryString(req, 'jenis');
   if (jenis === 'tamu') where.isTamu = true;
-  else if (jenis !== 'semua') where.isTamu = false;
+  else if (jenis === 'semua') return;
+  else if (jenis === 'jemaat') {
+    if ((getQueryString(req, 'search') ?? '').trim()) return;
+    const and: any[] = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+    and.push({ OR: [{ isTamu: false }, { user: { isNot: null } }] });
+    where.AND = and;
+  } else where.isTamu = false;
 }
 
 /** Tahap Spiritual Journey aktif, berurutan. */
@@ -2157,6 +2170,44 @@ jemaatRouter.post('/', requireMenu('jemaat', 'write'), async (req, res) => {
  * pakai. Jemaat memasukkannya di layar OTP biasa (nomor HP / email miliknya).
  * Kode lama yang belum dipakai dibatalkan. Tercatat di audit log.
  */
+// ============================================================
+//  POST /admin/jemaat/:id/jadikan-jemaat { jenis?: JEMAAT_TETAP | NEW_COMER }
+//  Tamu → jemaat (anggota) oleh admin Portal (2026-12). Data & riwayat tamu
+//  tetap (ID sama); role diberikan sesuai Portal → Onboarding Config
+//  (bawaan: New Comer bila kategori tamu New Comer, selain itu Jemaat Tetap).
+// ============================================================
+jemaatRouter.post('/:id/jadikan-jemaat', requireMenu('jemaat', 'write'), async (req, res) => {
+  const { jenis } = z.object({ jenis: z.enum(['JEMAAT_TETAP', 'NEW_COMER']).optional() }).parse(req.body ?? {});
+  const before = await prisma.jemaat.findUnique({
+    where: { id: req.params.id },
+    select: { id: true, namaLengkap: true, isTamu: true, isActive: true, tamuKategori: true, dataPurgedAt: true },
+  });
+  if (!before) throw NotFound('Jemaat tidak ditemukan');
+  if (before.dataPurgedAt) throw BadRequest('Data pribadi orang ini sudah dihapus.');
+  if (!before.isTamu) throw BadRequest(`${before.namaLengkap} sudah berstatus jemaat.`);
+  const pilih = jenis ?? (before.tamuKategori === 'NEW_COMER' ? 'NEW_COMER' : 'JEMAAT_TETAP');
+  await prisma.jemaat.update({
+    where: { id: before.id },
+    data: { isTamu: false, isActive: true, tamuStatus: 'TERDAFTAR', tamuStatusUpdatedAt: new Date(), tamuStatusUpdatedById: req.user?.jemaatId ?? null },
+  });
+  let roles = 0;
+  try {
+    roles = await grantRegisterRoles(before.id, pilih);
+  } catch {
+    // Role gagal diberikan → status tetap berubah; admin bisa menambah role manual.
+  }
+  audit(req, {
+    action: 'UPDATE',
+    resource: 'jemaat',
+    resourceId: before.id,
+    resourceLabel: `Tamu dijadikan jemaat: ${before.namaLengkap}`,
+    before: { isTamu: true, isActive: before.isActive },
+    after: { isTamu: false, isActive: true },
+    metadata: { kind: 'tamu-jadi-jemaat', jenis: pilih, roleDiberikan: roles },
+  });
+  res.json({ success: true, data: { id: before.id, isTamu: false, jenis: pilih, roleDiberikan: roles } });
+});
+
 jemaatRouter.post('/:id/login-code', requireMenu('jemaat', 'write'), async (req, res) => {
   if (req.pat) throw Forbidden('Token API tidak boleh membuat kode masuk.');
   const j = await prisma.jemaat.findUnique({

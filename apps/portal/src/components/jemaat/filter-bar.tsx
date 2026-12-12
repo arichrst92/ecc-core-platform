@@ -98,7 +98,8 @@ export function toJemaatQueryParams(s: JemaatFilterState): Record<string, string
   const hc = ids(s.homecellIds, s.homecellId);
   const pel = ids(s.pelayananIds, s.pelayananId);
   return {
-    jenis: s.jenis === 'jemaat' ? undefined : s.jenis,
+    // 'jemaat' dikirim eksplisit: anggota + tamu berakun Els App, dan tamu ikut saat mencari (2026-12).
+    jenis: s.jenis,
     isActive: s.status === 'all' ? undefined : s.status,
     jenisKelamin: s.jenisKelamin === 'all' ? undefined : s.jenisKelamin,
     roleId: s.roleId || undefined,
@@ -295,7 +296,7 @@ export function JemaatFilterBar({ value, onChange }: Props) {
             onChange={(e) => patch({ jenis: e.target.value as JemaatFilterState['jenis'] })}
             className={selectCls}
           >
-            <option value="jemaat">Jemaat (anggota)</option>
+            <option value="jemaat">Jemaat (anggota + tamu ber-akun)</option>
             <option value="tamu">Tamu (non-anggota)</option>
             <option value="semua">Semua</option>
           </select>

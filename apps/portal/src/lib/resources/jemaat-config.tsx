@@ -133,6 +133,15 @@ export function buildJemaatResource(
             <JemaatAvatar nama={row.namaLengkap} fotoUrl={row.fotoUrl} />
             <span className="truncate">{row.namaLengkap}</span>
           </Link>
+          {row.isTamu ? (
+            <span
+              className="inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-px rounded-full bg-violet-100 text-violet-700"
+              title="Masih berstatus tamu — buka profil untuk menjadikan jemaat"
+            >
+              Tamu{row.tamuKategori === 'NEW_COMER' ? ' · New Comer' : ' · Visitor'}
+              {row.user ? ' · punya akun Els App' : ''}
+            </span>
+          ) : null}
           <JunkBadge id={String(row.id)} junk={row.junk as JunkReason[] | undefined} sumber={row.sumber as string | undefined} />
           </div>
         ),

@@ -63,6 +63,7 @@ summary: Data jemaat & validasi isian, kartu QR, keluarga & relasi otomatis, tam
 `jemaat` (isActive, isTamu, tamuKategori, cabang, tanggalLahir) → `jemaat_relasi` (+ `tipe_relasi`) → `jemaat_tamu` → `jemaat_role` → `spiritual_journey_request` / `spiritual_journey_step` → `jemaat_geocode`.
 
 ## Tamu dengan no HP yang sama (2026-11)
+- **Portal → Jemaat (2026-12)**: pilihan Jenis **"Jemaat (anggota + tamu ber-akun)"** juga menampilkan tamu yang sudah punya akun Els App, dan saat **mencari** (nama / no HP / kode) semua tamu ikut ditemukan — bertanda **Tamu · Visitor/New Comer**. Di profil tamu ada tombol **Jadikan Jemaat**: pilih Jemaat Tetap / New Comer → status tamu berubah menjadi jemaat, riwayat tetap, role diberikan sesuai Onboarding Config (tercatat di audit). Butuh Role Access Jemaat (tulis).
 - Saat menambah tamu (Tamu saya, homecell, visit, scanner, walk-in Portal), **no HP boleh sama** dengan orang lain — mis. suami-istri atau orang tua-anak yang memakai satu HP, atau nomor milik jemaat terdaftar.
 - Tamu dikenali sebagai orang yang sama hanya bila **no HP dan namanya cocok** ("Budi" ≈ "Budi Santoso"). Nama berbeda → dicatat sebagai tamu baru yang berbagi nomor.
 - Nomor jemaat sendiri juga boleh dipakai untuk tamu lain (nama berbeda). Pesan "Nomor ini sudah terdaftar sebagai jemaat Els App" kini hanya muncul bila nama & nomornya sama dengan jemaat terdaftar.

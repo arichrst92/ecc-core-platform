@@ -14,7 +14,7 @@
 import { isPortalFulltimer } from '../../lib/scan-access.js';
 import { pendingPaymentByEvent } from '../../lib/event-payment-pending.js';
 import { DEFAULT_TZ, cabangKota, calendarDateOf, eventDateLabel, instantInTzLabel, todayInTz, tzOr } from '../../lib/tz.js';
-import { attendanceInfo, hadirCountByEvent, myEventStatusMap } from '../../lib/event-attendance.js';
+import { myEventStatusMap } from '../../lib/event-attendance.js';
 import { audienceLabel, eventAudienceInclude, eventAudienceStatus, eventAudienceVisibleWhereFull, saveEventAudience } from '../../lib/event-audience.js';
 import { Router, type Request } from 'express';
 import { prisma, type Prisma } from '@ecc/database';
@@ -435,7 +435,6 @@ eventRouter.get('/', async (req, res) => {
   // Badge "perlu verifikasi" per event (Portal) — hanya untuk yang boleh memverifikasi.
   const payTipe = isMobileClient(req) ? [] : await verifiableTipe(req);
   const pendingPay = payTipe.length ? await pendingPaymentByEvent(rows.map((r) => r.id), payTipe) : null;
-  const hadirById = await hadirCountByEvent(rows.map((r) => r.id));
   // Kartu event di app: status partisipasi saya (sudah memberi / menunggu / belum bayar).
   const myStatus =
     isMobileClient(req) && req.user?.jemaatId ? await myEventStatusMap(req.user.jemaatId, rows) : null;
@@ -443,7 +442,10 @@ eventRouter.get('/', async (req, res) => {
     ...r,
     pesertaCount: r._count.partisipasi,
     ...(myStatus ? { myStatus: myStatus.get(r.id) ?? null } : {}),
-    ...attendanceInfo(r, tzOr(r.cabang?.timezone), hadirById.get(r.id) ?? 0),
+    // App (2026-12): kartu event SELALU menulis jumlah terdaftar, juga setelah
+    // self check-in dibuka (tanpa hadirCount/checkinOpensAt → app pakai pesertaCount).
+    hadirCount: null,
+    checkinOpensAt: null,
     ...(pendingPay ? { pendingPaymentCount: pendingPay.get(r.id) ?? 0 } : {}),
     // Batas pendaftaran online (countdown di app) = saat event dimulai, atau
     // registrasiTutupMenit sebelum/sesudah mulai bila diatur per event.
@@ -659,7 +661,9 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
       ...item,
       ...mobileDisplay,
       pesertaCount: item._count.partisipasi,
-      ...attendanceInfo(item, tzOr(item.cabang?.timezone), (await hadirCountByEvent([item.id])).get(item.id) ?? 0),
+      // Detail event di app selalu menulis jumlah terdaftar (lihat daftar di atas).
+      hadirCount: null,
+      checkinOpensAt: null,
       petugas,
       // Batas pendaftaran online (countdown di app) = saat event dimulai (atau
       // sesuai registrasiTutupMenit); setelah itu registrasi walk-in di lokasi.

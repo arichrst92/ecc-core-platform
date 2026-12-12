@@ -49,6 +49,7 @@ summary: Cara ibadah dijadwalkan (mingguan/dua mingguan/bulanan, zona waktu caba
 ## Ulasan
 - Kartu "Bagaimana ibadah hari ini?" muncul di tiket yang hadir (bila rating aktif): bintang 1–5, komentar, opsi anonim. Bisa diubah sampai 14 hari setelah acara.
 - Nama pengirim ulasan anonim tidak bisa dibaca Elsa.
+- **Ulasan oleh keluarga (2026-12)**: selain pemilik tiket, **anggota keluarga** (pasangan, anak, orang tua, relasi keluarga lain) dan **pengajak tamu** boleh memberi / mengubah ulasan di tiket ibadah & event itu. Ulasan tetap menempel ke tiket (satu ulasan per tiket, atas nama pemilik tiket); siapa yang menulis tercatat di riwayat perubahan (audit). Kartu di tiket keluarga bertuliskan "Ulasan untuk <nama>". Butuh app versi berikutnya / Els App web — app yang terpasang hanya menampilkan kartu ulasan di tiket sendiri.
 
 ## Laporan
 - **Reservasi Saya (app)**: tab **Aktif** hanya tiket yang masih berlaku (ibadah hari ini sampai selesai & mendatang, event yang belum selesai). Pindah ke **Riwayat**: reservasi/pendaftaran yang **dibatalkan** (2026-11, walau tanggalnya mendatang), yang sudah **checkout / dijemput**, dan yang sudah lewat. Riwayat menampilkan **100 tiket ibadah terbaru** dan **100 tiket event terbaru** (diri sendiri, keluarga, tamu); data lama tetap tersimpan, hanya tidak ditampilkan di app.

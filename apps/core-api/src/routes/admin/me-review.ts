@@ -5,7 +5,10 @@
  *       → { window, review|null }
  *   PUT { kind, ticketId, rating 1–5, komentar?, isAnonim? } → simpan/ubah
  *
- * Hanya pemilik tiket. Dibuka saat acara dimulai s/d 14 hari setelah selesai.
+ * Pemilik tiket ATAU keluarganya (pasangan, anak, orang tua, relasi keluarga lain,
+ * tamu yang diajak — 2026-12). Ulasan tetap milik tiket itu (satu per tiket, atas
+ * nama pemilik tiket); siapa yang menulis dicatat di audit.
+ * Dibuka saat acara dimulai s/d 14 hari setelah selesai.
  */
 import { Router, type Request } from 'express';
 import { prisma } from '@ecc/database';
@@ -13,6 +16,13 @@ import { z } from 'zod';
 import { BadRequest, Forbidden, NotFound, Unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { eventReviewWindow, ibadahReviewWindow, type ReviewWindow } from '../../lib/service-review.js';
+import { getFamilyJemaatIds } from '../../lib/family-relation.js';
+
+/** Boleh mengulas tiket orang lain: anggota keluarga saya, atau tamu yang saya ajak ke acara itu. */
+async function canReviewFor(me: string, ownerId: string, invitedBy: string | null): Promise<boolean> {
+  if (ownerId === me || invitedBy === me) return true;
+  return (await getFamilyJemaatIds(me)).has(ownerId);
+}
 
 export const meReviewRouter = Router();
 
@@ -27,7 +37,7 @@ const REASON_TEXT: Record<string, string> = {
   NOT_STARTED: 'Ulasan bisa diberikan setelah acara dimulai.',
   CLOSED: 'Masa pemberian ulasan sudah berakhir.',
   CANCELLED: 'Tiket ini dibatalkan.',
-  NOT_OWNER: 'Hanya pemilik tiket yang bisa memberi ulasan.',
+  NOT_OWNER: 'Hanya pemilik tiket atau keluarganya yang bisa memberi ulasan.',
   DISABLED: 'Ulasan tidak dibuka untuk acara ini.',
 };
 
@@ -38,6 +48,7 @@ async function loadTicket(kind: 'IBADAH' | 'EVENT', ticketId: string, jemaatId: 
       select: {
         id: true,
         jemaatId: true,
+        invitedByJemaatId: true,
         status: true,
         tanggalIbadah: true,
         ibadahId: true,
@@ -49,7 +60,7 @@ async function loadTicket(kind: 'IBADAH' | 'EVENT', ticketId: string, jemaatId: 
     const base = ibadahReviewWindow(r, r.ibadah.cabang?.timezone);
     const win: ReviewWindow = !r.ibadah.allowReview
       ? { ...base, open: false, reason: 'DISABLED' }
-      : r.jemaatId !== jemaatId
+      : !(await canReviewFor(jemaatId, r.jemaatId, r.invitedByJemaatId))
         ? { ...base, open: false, reason: 'NOT_OWNER' }
         : base;
     return {
@@ -63,6 +74,7 @@ async function loadTicket(kind: 'IBADAH' | 'EVENT', ticketId: string, jemaatId: 
     select: {
       id: true,
       jemaatId: true,
+      invitedByJemaatId: true,
       status: true,
       eventId: true,
       event: { select: { tanggalMulai: true, tanggalSelesai: true, jamMulai: true, jamSelesai: true, allowReview: true, cabangId: true, cabang: { select: { timezone: true } } } },
@@ -73,7 +85,7 @@ async function loadTicket(kind: 'IBADAH' | 'EVENT', ticketId: string, jemaatId: 
   const base = eventReviewWindow(p, p.event.cabang?.timezone);
   const win: ReviewWindow = !p.event.allowReview
     ? { ...base, open: false, reason: 'DISABLED' }
-    : p.jemaatId !== jemaatId
+    : !(await canReviewFor(jemaatId, p.jemaatId, p.invitedByJemaatId))
       ? { ...base, open: false, reason: 'NOT_OWNER' }
       : base;
   return {
@@ -95,11 +107,10 @@ meReviewRouter.get('/', async (req, res) => {
   const t = await loadTicket(kind, ticketId, jemaatId);
   // Ulasan dimatikan → tanpa data ulasan (app lama pun menyembunyikan kartu).
   if (t.win.reason === 'DISABLED') return res.json({ success: true, data: present(t.win, null) });
-  if (t.target.jemaatId !== jemaatId && !t.review) {
-    // tiket keluarga/tamu: status saja, tanpa data ulasan orang lain
-    return res.json({ success: true, data: present(t.win, null) });
-  }
-  res.json({ success: true, data: present(t.win, t.target.jemaatId === jemaatId ? t.review : null) });
+  // Bukan pemilik & bukan keluarga → status saja, tanpa data ulasan orang lain.
+  if (t.win.reason === 'NOT_OWNER') return res.json({ success: true, data: present(t.win, null) });
+  // Pemilik / keluarga melihat ulasan tiket itu (bisa ditulis keluarga lain) supaya bisa diubah.
+  res.json({ success: true, data: present(t.win, t.review) });
 });
 
 const putSchema = z.object({
@@ -126,12 +137,13 @@ meReviewRouter.put('/', async (req, res) => {
     tg.kind === 'IBADAH'
       ? await prisma.serviceReview.upsert({
           where: { reservasiId: tg.reservasiId },
-          create: { kind: 'IBADAH', reservasiId: tg.reservasiId, ibadahId: tg.ibadahId, tanggal: tg.tanggal, cabangId: tg.cabangId, jemaatId, ...data },
+          // Ulasan atas nama pemilik tiket (bukan penulis) — penulis tercatat di audit.
+          create: { kind: 'IBADAH', reservasiId: tg.reservasiId, ibadahId: tg.ibadahId, tanggal: tg.tanggal, cabangId: tg.cabangId, jemaatId: tg.jemaatId, ...data },
           update: data,
         })
       : await prisma.serviceReview.upsert({
           where: { participationId: tg.participationId },
-          create: { kind: 'EVENT', participationId: tg.participationId, eventId: tg.eventId, cabangId: tg.cabangId, jemaatId, ...data },
+          create: { kind: 'EVENT', participationId: tg.participationId, eventId: tg.eventId, cabangId: tg.cabangId, jemaatId: tg.jemaatId, ...data },
           update: data,
         });
   const isNew = Math.abs(saved.updatedAt.getTime() - saved.createdAt.getTime()) < 1000;
@@ -139,8 +151,16 @@ meReviewRouter.put('/', async (req, res) => {
     action: isNew ? 'CREATE' : 'UPDATE',
     resource: 'service_review',
     resourceId: saved.id,
-    resourceLabel: `Ulasan ${tg.kind === 'IBADAH' ? 'ibadah' : 'event'} · ${input.rating} bintang`,
-    metadata: { rating: input.rating, adaKomentar: !!data.komentar, isAnonim: data.isAnonim },
+    resourceLabel: `Ulasan ${tg.kind === 'IBADAH' ? 'ibadah' : 'event'} · ${input.rating} bintang${tg.jemaatId !== jemaatId ? ' (ditulis keluarga)' : ''}`,
+    // Penulis = pengguna yang login (audit.actor); pemilik tiket bisa berbeda.
+    metadata: {
+      rating: input.rating,
+      adaKomentar: !!data.komentar,
+      isAnonim: data.isAnonim,
+      pemilikTiketJemaatId: tg.jemaatId,
+      ditulisOlehJemaatId: jemaatId,
+      ditulisKeluarga: tg.jemaatId !== jemaatId,
+    },
   });
   res.json({ success: true, data: present(t.win, saved) });
 });

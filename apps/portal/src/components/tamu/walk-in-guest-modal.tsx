@@ -2,7 +2,7 @@
 
 /**
  * Catat TAMU walk-in (orang yang datang tanpa daftar) — event.
- * Nama + no HP. Event berbayar: pilih cara bayar (diterima petugas) atau gratis.
+ * Nama + no HP + kategori (Visitor / New Comer). Event berbayar: pilih cara bayar (diterima petugas) atau gratis.
  * No HP milik jemaat terdaftar → jemaat itu yang tercatat hadir.
  * API: POST /admin/event/:id/walk-in-guest
  */
@@ -32,6 +32,7 @@ export function WalkInGuestModal({
   const paid = tipeBayar !== 'GRATIS';
   const [nama, setNama] = useState('');
   const [noHp, setNoHp] = useState('');
+  const [kategori, setKategori] = useState<'VISITOR' | 'NEW_COMER'>('VISITOR');
   const [bayar, setBayar] = useState<Bayar>('TUNAI');
   const [nominalBebas, setNominalBebas] = useState(nominal ? String(Number(nominal)) : '');
   const [quotaFull, setQuotaFull] = useState(false);
@@ -42,6 +43,7 @@ export function WalkInGuestModal({
         await apiClient.post(`/admin/event/${eventId}/walk-in-guest`, {
           nama: nama.trim(),
           noHp: noHp.trim(),
+          kategori,
           ...(paid ? { pembayaran: bayar } : {}),
           ...(tipeBayar === 'NOMINAL_BEBAS' && bayar !== 'GRATIS' ? { nominal: Number(nominalBebas) || 0 } : {}),
           ...(force ? { force: true } : {}),
@@ -96,6 +98,27 @@ export function WalkInGuestModal({
                 inputMode="tel"
               />
             </label>
+            <div>
+              <span className="text-sm font-medium text-neutral-700">Kategori tamu</span>
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['VISITOR', 'Visitor', 'Berkunjung / datang sesekali', 'bg-sky-600 border-sky-600'],
+                    ['NEW_COMER', 'New Comer', 'Orang baru, berpotensi berjemaat', 'bg-emerald-600 border-emerald-600'],
+                  ] as const
+                ).map(([k, l, d, on]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setKategori(k)}
+                    className={`px-2 py-1.5 rounded-lg text-left border ${kategori === k ? `${on} text-white` : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50'}`}
+                  >
+                    <span className="block text-xs font-semibold">{l}</span>
+                    <span className={`block text-[10.5px] leading-4 ${kategori === k ? 'text-white/85' : 'text-neutral-500'}`}>{d}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             {paid ? (
               <div>
                 <span className="text-sm font-medium text-neutral-700">Pembayaran</span>

@@ -1161,6 +1161,7 @@ function CheckinIbadahModal({
   const [guestOpen, setGuestOpen] = useState(false);
   const [guestNama, setGuestNama] = useState('');
   const [guestHp, setGuestHp] = useState('');
+  const [guestKat, setGuestKat] = useState<'VISITOR' | 'NEW_COMER'>('VISITOR');
   const [log, setLog] = useState<CheckinLog[]>([]);
   const dq = useDebounce(q.trim(), 300);
   const ibadah = ibadahList.find((i) => i.id === ibadahId);
@@ -1246,6 +1247,7 @@ function CheckinIbadahModal({
           tanggalIbadah: tanggal,
           nama: guestNama.trim(),
           noHp: guestHp.trim(),
+          kategori: guestKat,
         })
       ).data as { message?: string; meta?: { alreadyCheckedIn?: boolean }; data?: { isMember?: boolean; jemaat?: { namaLengkap?: string } } },
     onSuccess: (r) => {
@@ -1255,6 +1257,7 @@ function CheckinIbadahModal({
         !r.data?.isMember,
       );
       setGuestNama('');
+      setGuestKat('VISITOR');
       setGuestHp('');
       setGuestOpen(false);
     },
@@ -1400,6 +1403,27 @@ function CheckinIbadahModal({
                       <input value={guestNama} onChange={(e) => setGuestNama(e.target.value)} placeholder="Nama lengkap" className={inputCls} />
                       <input value={guestHp} onChange={(e) => setGuestHp(e.target.value)} placeholder="No HP (08… / +65…)" inputMode="tel" className={inputCls} />
                     </div>
+                    <div>
+              <span className="text-xs font-medium text-neutral-700">Kategori tamu</span>
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['VISITOR', 'Visitor', 'Berkunjung / datang sesekali', 'bg-sky-600 border-sky-600'],
+                    ['NEW_COMER', 'New Comer', 'Orang baru, berpotensi berjemaat', 'bg-emerald-600 border-emerald-600'],
+                  ] as const
+                ).map(([k, l, d, on]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setGuestKat(k)}
+                    className={`px-2 py-1.5 rounded-lg text-left border ${guestKat === k ? `${on} text-white` : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50'}`}
+                  >
+                    <span className="block text-xs font-semibold">{l}</span>
+                    <span className={`block text-[10.5px] leading-4 ${guestKat === k ? 'text-white/85' : 'text-neutral-500'}`}>{d}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
                     <p className="text-[11px] text-neutral-500">
                       Kalau no HP ternyata milik jemaat terdaftar, jemaat itu yang dicatat hadir. Tamu lama dengan no HP sama dipakai ulang.
                     </p>

@@ -171,7 +171,7 @@ export async function buildEventAnalisa(eventId: string) {
           icon: 'alarm',
           tone: 'info',
           judul: `Jam paling ramai check-in: ${v.absensi.puncak.jam}`,
-          isi: `${nf(v.absensi.puncak.jumlah)} orang check-in dalam 15 menit itu — siapkan petugas lebih banyak di jam ini.`,
+          isi: `${nf(v.absensi.puncak.jumlah)} orang check-in dalam ${v.absensi.menitPerBatang} menit itu — siapkan petugas lebih banyak di jam ini.`,
         });
       const pr = v.proporsi;
       const totM = pr.SELF + pr.PETUGAS + pr.PORTAL + pr.LAINNYA;

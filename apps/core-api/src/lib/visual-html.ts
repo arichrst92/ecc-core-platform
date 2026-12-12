@@ -74,8 +74,8 @@ export function eventVisualHtml(v: EventVisual, absensiPerHari: EventVisual['abs
         tickLabel: (i) => a.jam[i] ?? '',
       });
       html += box(
-        `Absensi per 15 menit${absensiPerHari.length > 1 ? ` — ${dLabel(a.tanggal)}` : ''}`,
-        `720 menit sebelum mulai s/d 60 menit setelah selesai · jam acara diarsir${a.puncak ? ` · puncak ${a.puncak.jam} (${nf(a.puncak.jumlah)} orang)` : ''}`,
+        `Absensi per ${a.menitPerBatang} menit${absensiPerHari.length > 1 ? ` — ${dLabel(a.tanggal)}` : ''}`,
+        `${'bukaJam' in a && a.bukaJam ? `Mulai 30 menit sebelum self check-in dibuka (${a.bukaJam})` : 'Sebelum mulai'} s/d 60 menit setelah selesai · jam acara diarsir${a.puncak ? ` · puncak ${a.puncak.jam} (${nf(a.puncak.jumlah)} orang)` : ''}`,
         chart + (a.diluarRentang ? `<div class="vz-note">${nf(a.diluarRentang)} check-in di luar rentang grafik.</div>` : ''),
       );
     }

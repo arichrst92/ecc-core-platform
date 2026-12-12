@@ -35,6 +35,9 @@ type Visual = {
     jam: string[];
     mulaiIdx: number;
     selesaiIdx: number;
+    /** Batang & jam self check-in dibuka (server 2026-12; lama: tidak ada). */
+    bukaIdx?: number;
+    bukaJam?: string;
     metode: Record<Group, number[]>;
     kategori: Record<Who, number[]>;
     kumulatif: number[];
@@ -121,8 +124,12 @@ export function EventVisualTab({ eventId }: { eventId: string }) {
       {att ? (
         <Card
           Icon={BarChart3}
-          title="Absensi per 15 menit"
-          sub={`720 menit sebelum mulai s/d 60 menit setelah selesai${d.absensi.puncak ? ` · puncak ${d.absensi.puncak.jam} (${fmt(d.absensi.puncak.jumlah)} orang)` : ''}`}
+          title={`Absensi per ${d.absensi.menitPerBatang} menit`}
+          sub={`${
+            d.absensi.bukaJam
+              ? `Mulai 30 menit sebelum self check-in dibuka (${d.absensi.bukaJam})`
+              : 'Sebelum mulai'
+          } s/d 60 menit setelah selesai${d.absensi.puncak ? ` · puncak ${d.absensi.puncak.jam} (${fmt(d.absensi.puncak.jumlah)} orang)` : ''}`}
           right={
             d.absensi.hari.length > 1 ? (
               <select
@@ -476,7 +483,8 @@ function AttChart({ a }: { a: Visual['absensi'] }) {
         tipTitle={(i) => {
           const rel = (i - a.mulaiIdx) * a.menitPerBatang;
           const end = a.jam[i + 1] ?? '';
-          return `${a.jam[i]}${end ? `–${end}` : ''} · ${rel < 0 ? `${-rel} mnt sebelum mulai` : i <= a.selesaiIdx ? 'saat acara' : 'setelah selesai'}`;
+          const buka = a.bukaIdx === i ? ' · self check-in dibuka' : '';
+          return `${a.jam[i]}${end ? `–${end}` : ''} · ${rel < 0 ? `${-rel} mnt sebelum mulai` : i <= a.selesaiIdx ? 'saat acara' : 'setelah selesai'}${buka}`;
         }}
       />
       <Legend items={[...stacks.map((s) => ({ label: s.label, color: s.color })), { label: 'Hadir (kumulatif)', color: '#171717', line: true }, { label: 'Jam acara', color: '#FED7AA' }]} />

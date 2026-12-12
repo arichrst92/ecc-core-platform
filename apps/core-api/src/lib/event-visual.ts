@@ -3,7 +3,8 @@
  *
  *  - Pendaftaran harian: H-30 s/d hari terakhir event — daftar & batal, dipisah
  *    Jemaat / New Comer / Visitor; kumulatif pendaftar aktif.
- *  - Absensi per 15 menit: 720 menit sebelum mulai s/d 60 menit setelah selesai
+ *  - Absensi per 5 menit (2026-12): mulai 30 menit sebelum self check-in dibuka
+ *    (bawaan 15 menit sebelum mulai → 45 menit sebelum mulai) s/d 60 menit setelah selesai
  *    (per hari untuk event beberapa hari), dipisah cara check-in; kumulatif.
  *  - Proporsi cara check-in: Self check-in / Petugas (scan & walk-in) / Absen Portal.
  *  - Tambahan: ringkasan angka, corong (daftar → lunas → hadir), ketepatan waktu,
@@ -17,10 +18,12 @@ import { NotFound } from './errors.js';
 import { addDays, dateInTz, todayInTz, tzOr } from './tz.js';
 import { windowOf } from './event-monitor.js';
 import { requiresPayment } from './event-payment.js';
+import { CHECKIN_CFG_SELECT, cfgOpenMin } from './self-checkin.js';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
-const BUCKET_MIN = 15;
-const BEFORE_MIN = 720;
+const BUCKET_MIN = 5;
+/** Grafik absensi dimulai sekian menit sebelum self check-in dibuka. */
+const BEFORE_OPEN_MIN = 30;
 const AFTER_MIN = 60;
 const REG_DAYS_BEFORE = 30;
 
@@ -54,6 +57,7 @@ export async function buildEventVisual(eventId: string, dayParam?: string) {
       tipeBayar: true,
       nominal: true,
       butuhKehadiran: true,
+      ...CHECKIN_CFG_SELECT,
       cabang: { select: { id: true, nama: true, timezone: true } },
     },
   });
@@ -114,7 +118,7 @@ export async function buildEventVisual(eventId: string, dayParam?: string) {
     kumulatif.push(run);
   }
 
-  // ------------------------------------------------------------ absensi per 15 menit
+  // ------------------------------------------------------------ absensi per 5 menit
   const hadir = rows.filter((r) => r.status === 'HADIR' && r.attendedAt);
   const days: { tanggal: string; hadir: number }[] = [];
   for (let d = firstDay; d <= lastDay && days.length < 31; d = addDays(d, 1)) {
@@ -128,7 +132,9 @@ export async function buildEventVisual(eventId: string, dayParam?: string) {
     [...days].sort((a, b) => b.hadir - a.hadir)[0]?.tanggal ||
     ymd(firstDay);
   const wd = windowOf(ev, tz, new Date(`${pick}T00:00:00.000Z`));
-  const aFrom = wd.start.getTime() - BEFORE_MIN * 60_000;
+  // Mulai 30 menit sebelum self check-in dibuka (jam buka mengikuti pengaturan event).
+  const opensAt = wd.start.getTime() - cfgOpenMin(ev) * 60_000;
+  const aFrom = opensAt - BEFORE_OPEN_MIN * 60_000;
   const aTo = wd.end.getTime() + AFTER_MIN * 60_000;
   const nB = Math.max(1, Math.ceil((aTo - aFrom) / (BUCKET_MIN * 60_000)));
   const slots = Array.from({ length: nB }, (_, i) => new Date(aFrom + i * BUCKET_MIN * 60_000));
@@ -250,6 +256,9 @@ export async function buildEventVisual(eventId: string, dayParam?: string) {
       tanggal: pick,
       menitPerBatang: BUCKET_MIN,
       jam: slots.map((s) => hhmm(s, tz)),
+      // Batang tempat self check-in dibuka (garis penanda di grafik).
+      bukaIdx: Math.floor((opensAt - aFrom) / (BUCKET_MIN * 60_000)),
+      bukaJam: hhmm(new Date(opensAt), tz),
       mulaiIdx: Math.floor((wd.start.getTime() - aFrom) / (BUCKET_MIN * 60_000)),
       selesaiIdx: Math.min(nB - 1, Math.floor((wd.end.getTime() - aFrom) / (BUCKET_MIN * 60_000))),
       metode: per,

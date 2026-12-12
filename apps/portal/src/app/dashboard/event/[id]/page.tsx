@@ -39,7 +39,7 @@ import {
   UserPlus,
   Trophy,
   Camera,
-  Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3, Lock, Sparkles, Sprout, Radio,
+  Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3, Lock, Sparkles, Sprout, Radio, Footprints,
 } from 'lucide-react';
 import { EventVisualTab } from '@/components/event/event-visual-tab';
 import { EventRulesPanel } from '@/components/event/event-rules-panel';
@@ -389,6 +389,18 @@ export default function EventDetailPage() {
     }
     return [...m.values()].sort((a, b) => b.total - a.total || b.hadir - a.hadir || a.nama.localeCompare(b.nama, 'id')).slice(0, 5);
   };
+  // Walk-in (2026-12): hadir tanpa mendaftar lebih dulu — dicatat usher sebagai walk-in,
+  // tamu walk-in, atau datanya dibuat saat check-in (selisih daftar & hadir ≤ 2 menit;
+  // sama dengan tab Live & Recap). Urut yang datang lebih dulu.
+  const walkInList = pesertaAll
+    .filter(
+      (p) =>
+        p.status === 'HADIR' &&
+        (p.checkinMethod === 'WALK_IN' ||
+          p.guestSource === 'WALK_IN' ||
+          (!!p.attendedAt && Math.abs(Date.parse(p.attendedAt) - Date.parse(p.registeredAt)) <= 2 * 60_000)),
+    )
+    .sort((a, b) => Date.parse(a.attendedAt ?? a.registeredAt) - Date.parse(b.attendedAt ?? b.registeredAt));
   const topNewComer = topPengundang('NEW_COMER');
   const topVisitor = topPengundang('VISITOR');
   // Pelayanan & volunteer kosong / belum ada petugas scanner → badge biru di tab.
@@ -749,9 +761,11 @@ export default function EventDetailPage() {
           </div>
         </div>
       ) : null}
+      {/* Walk-In: hadir tanpa mendaftar lebih dulu, urut yang datang lebih dulu */}
+      {e.butuhKehadiran ? <WalkInSection list={walkInList} apiBase={apiBase} tz={e.cabang?.timezone} /> : null}
       {/* Peserta section */}
       <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
-        <div className="flex flex-wrap items-start justify-between gap-3 px-4 sm:px-6 py-4 border-b border-neutral-100">
+        <div className="flex flex-wrap items-start justify-between gap-3 px-3 sm:px-6 py-4 border-b border-neutral-100">
           <div className="min-w-0 flex-1 basis-64">
             <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
               <Users className="w-4 h-4" />
@@ -765,7 +779,7 @@ export default function EventDetailPage() {
                 : 'Jemaat yang berpartisipasi di event ini.'}
             </p>
           </div>
-          <div className="flex flex-wrap items-start gap-2">
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-start gap-2 w-full sm:w-auto">
             {(
               [
                 ...(e.butuhKehadiran
@@ -776,6 +790,7 @@ export default function EventDetailPage() {
                         cls: 'bg-violet-600 hover:bg-violet-700',
                         Icon: UserPlus,
                         label: 'Tamu Walk-in',
+                        short: 'Walk-in',
                         desc: 'Untuk tamu / orang baru yang belum punya data jemaat dan datang langsung',
                       },
                       {
@@ -784,6 +799,7 @@ export default function EventDetailPage() {
                         cls: 'bg-green-600 hover:bg-green-700',
                         Icon: ScanLine,
                         label: 'Check-in',
+                        short: 'Check-in',
                         desc: 'Untuk menandai hadir: scan QR atau ketik kode jemaat yang datang',
                       },
                     ]
@@ -794,26 +810,30 @@ export default function EventDetailPage() {
                   cls: 'bg-brand-500 hover:bg-brand-600',
                   Icon: Plus,
                   label: 'Daftarkan Jemaat',
+                  short: 'Daftarkan',
                   desc: 'Untuk jemaat yang sudah punya data, didaftarkan oleh admin',
                 },
               ] as const
             ).map((a) => (
-              <div key={a.key} className="w-[9.5rem] flex flex-col">
+              <div key={a.key} className="min-w-0 sm:w-[9.5rem] flex flex-col">
                 <button
                   onClick={a.onClick}
-                  className={`flex items-center justify-center gap-2 px-3 py-1.5 ${a.cls} text-white text-sm font-medium rounded-lg`}
+                  title={a.desc}
+                  className={`flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 ${a.cls} text-white text-xs sm:text-sm font-medium rounded-lg min-h-[2.25rem]`}
                 >
-                  <a.Icon className="w-4 h-4" />
-                  {a.label}
+                  <a.Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate sm:hidden">{a.short}</span>
+                  <span className="hidden sm:inline">{a.label}</span>
                 </button>
-                <span className="text-[10.5px] leading-[14px] text-neutral-500 mt-1 px-0.5">{a.desc}</span>
+                {/* Keterangan tombol: di HP disembunyikan (ada di tooltip) supaya tidak bertumpuk */}
+                <span className="hidden sm:block text-[10.5px] leading-[14px] text-neutral-500 mt-1 px-0.5">{a.desc}</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* Ringkasan jumlah per status — klik untuk menyaring daftar */}
-        <div className="px-4 sm:px-6 py-3 border-b border-neutral-100 grid grid-cols-2 min-[480px]:grid-cols-3 lg:grid-cols-7 xl:grid-cols-4 2xl:grid-cols-7 gap-2">
+        <div className="px-3 sm:px-6 py-3 border-b border-neutral-100 grid grid-cols-2 min-[480px]:grid-cols-3 lg:grid-cols-7 xl:grid-cols-4 2xl:grid-cols-7 gap-2">
           {(
             [
               ['all', 'Terdaftar aktif', aktifCount, 'text-neutral-900', 'bg-neutral-50'],
@@ -882,12 +902,13 @@ export default function EventDetailPage() {
           </div>
         </div>
 
-        <div className="px-4 sm:px-6 py-3 border-b border-neutral-100 flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-neutral-500">Filter:</span>
+        <div className="px-3 sm:px-6 py-3 border-b border-neutral-100 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs">
+          <span className="hidden sm:inline text-neutral-500">Filter:</span>
           <select
             value={filterStatus}
             onChange={(ev) => setFilterStatus(ev.target.value as typeof filterStatus)}
-            className="px-2 py-1 border border-neutral-300 rounded bg-white"
+            className="min-w-0 px-2 py-1.5 sm:py-1 border border-neutral-300 rounded bg-white"
+            aria-label="Filter status"
           >
             <option value="all">Semua status</option>
             <option value="DAFTAR">Daftar</option>
@@ -899,7 +920,7 @@ export default function EventDetailPage() {
           <select
             value={tamuFilter}
             onChange={(ev) => setTamuFilter(ev.target.value as typeof tamuFilter)}
-            className="px-2 py-1 border border-neutral-300 rounded bg-white"
+            className="min-w-0 px-2 py-1.5 sm:py-1 border border-neutral-300 rounded bg-white"
             aria-label="Filter tamu"
           >
             <option value="none">Semua peserta</option>
@@ -910,7 +931,7 @@ export default function EventDetailPage() {
           <select
             value={pastorFilter}
             onChange={(ev) => setPastorFilter(ev.target.value)}
-            className="px-2 py-1 border border-neutral-300 rounded bg-white max-w-[14rem]"
+            className="col-span-2 sm:col-span-1 min-w-0 px-2 py-1.5 sm:py-1 border border-neutral-300 rounded bg-white sm:max-w-[14rem]"
             aria-label="Filter zone pastor"
             title="Saring peserta berdasarkan zone pastor (jumlah tanpa peserta batal)"
           >
@@ -922,19 +943,19 @@ export default function EventDetailPage() {
               </option>
             ))}
           </select>
-          <div className="relative sm:ml-auto w-full sm:w-64">
+          <div className="relative col-span-2 sm:ml-auto w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               value={pesertaSearch}
               onChange={(ev) => setPesertaSearch(ev.target.value)}
               placeholder="Cari nama / no HP peserta"
-              className="w-full pl-8 pr-2 py-1 border border-neutral-300 rounded bg-white text-xs outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full pl-8 pr-2 py-1.5 sm:py-1 border border-neutral-300 rounded bg-white text-xs outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
-          {pesertaNeedle || pastorFilter ? <span className="text-neutral-500">{peserta.length} ditemukan</span> : null}
+          {pesertaNeedle || pastorFilter ? <span className="col-span-2 text-neutral-500">{peserta.length} ditemukan</span> : null}
         </div>
 
-        <div className="p-3 sm:p-6">
+        <div className="p-2 sm:p-4">
           {pesertaQ.isLoading ? (
             <div className="flex justify-center py-6">
               <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
@@ -944,7 +965,7 @@ export default function EventDetailPage() {
               Belum ada peserta dengan filter ini.
             </p>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {peserta.map((p) => (
                 <PesertaRow
                   key={p.id}
@@ -1229,133 +1250,132 @@ function PesertaRow({
     onError: (e: any) => toast.error(e.response?.data?.error?.message ?? 'Gagal upload'),
   });
 
+  // Baris ringkas (2026-12): nama + status di baris pertama, label di baris kedua,
+  // keterangan dalam satu paragraf bertitik (membungkus rapi, tidak bertumpuk),
+  // tombol aksi di kanan (layar lebar) / di bawah rata kanan (HP).
+  const meta: React.ReactNode[] = [];
+  if (p.jemaat.cabang) meta.push(p.jemaat.cabang.nama);
+  if (p.jemaat.usia != null) meta.push(`${p.jemaat.usia} th`);
+  else if (p.jemaat.usia === null)
+    meta.push(
+      <span className="text-neutral-400" title="Tanggal lahir belum diisi">
+        usia -
+      </span>,
+    );
+  if (p.jemaat.noHp) meta.push(p.jemaat.noHp);
+  if (p.status === 'HADIR' && p.attendedAt)
+    meta.push(
+      <span className="font-semibold text-green-700">
+        Check-in{' '}
+        {new Date(p.attendedAt).toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          ...(tz ? { timeZone: tz } : {}),
+        })}
+      </span>,
+    );
+  meta.push(`Daftar ${formatTanggalShort(p.registeredAt)}`);
+  if (isPaid && p.nominalBayar) meta.push(formatNominal(p.nominalBayar));
+  if (isPaid && p.buktiHidden)
+    meta.push(
+      <span className="inline-flex items-center gap-1 text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
+        <Lock className="w-3 h-3" /> Nominal tersembunyi
+      </span>,
+    );
+  const isWalkInBadge = !p.jemaat.isTamu && (p.addedVia === 'PORTAL' || p.checkinMethod === 'WALK_IN');
+  const chip = 'text-[10px] leading-4 px-1.5 py-px rounded-full font-semibold';
+  const btn = 'h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 shrink-0';
+
   return (
-    <div className="flex flex-wrap sm:flex-nowrap items-start gap-3 p-3 border border-neutral-100 rounded-lg hover:bg-neutral-50">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-3 py-2.5 border border-neutral-100 rounded-lg hover:bg-neutral-50">
       {p.jemaat.fotoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={`${apiBase}${p.jemaat.fotoUrl}`}
-          alt={p.jemaat.namaLengkap}
-          className="w-9 h-9 rounded-full object-cover shrink-0"
-        />
+        <img src={`${apiBase}${p.jemaat.fotoUrl}`} alt={p.jemaat.namaLengkap} className="w-8 h-8 rounded-full object-cover shrink-0 mt-0.5" />
       ) : (
-        <div className="w-9 h-9 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">
+        <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0 mt-0.5">
           <UserIcon className="w-4 h-4" />
         </div>
       )}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <Link
             href={`/dashboard/jemaat/${p.jemaat.id}`}
-            className="font-medium text-neutral-900 hover:text-brand-600 hover:underline text-sm break-words min-w-0"
+            className="font-medium text-neutral-900 hover:text-brand-600 hover:underline text-sm truncate min-w-0"
+            title={p.jemaat.namaLengkap}
           >
             {p.jemaat.namaLengkap}
           </Link>
-          <span
-            className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${STATUS_COLOR[p.status]}`}
-          >
-            {STATUS_LABEL[p.status]}
-          </span>
-          {!p.jemaat.isTamu && (p.addedVia === 'PORTAL' || p.checkinMethod === 'WALK_IN') ? (
-            <span
-              className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800"
-              title={p.addedVia === 'PORTAL' ? 'Didaftarkan langsung oleh admin di Portal' : 'Dicatat petugas di lokasi tanpa pendaftaran'}
-            >
-              Walk-in
-            </span>
-          ) : null}
-          {p.jemaat.isTamu ? (
-            <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-violet-100 text-violet-700">
-              {p.guestSource === 'WALK_IN'
-                ? 'Tamu · walk-in'
-                : p.invitedBy
-                  ? `Tamu · dibawa ${p.invitedBy.namaLengkap}`
-                  : 'Tamu'}
-            </span>
-          ) : null}
-          {p.jemaat.isTamu ? (
-            p.jemaat.tamuKategori === 'NEW_COMER' ? (
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-emerald-100 text-emerald-800">New Comer</span>
-            ) : (
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-800">Visitor</span>
-            )
-          ) : null}
+          <span className={`${chip} uppercase shrink-0 ${STATUS_COLOR[p.status]}`}>{STATUS_LABEL[p.status]}</span>
         </div>
-        <div className="text-xs text-neutral-500 mt-0.5 flex items-center gap-2 flex-wrap">
-          {p.jemaat.cabang && <span>{p.jemaat.cabang.nama}</span>}
-          {p.jemaat.usia != null ? (
-            <span>· {p.jemaat.usia} th</span>
-          ) : p.jemaat.usia === null ? (
-            <span className="text-neutral-400" title="Tanggal lahir belum diisi">· usia -</span>
-          ) : null}
-          {p.jemaat.noHp && <span>· {p.jemaat.noHp}</span>}
-          {p.status === 'HADIR' && p.attendedAt ? (
-            <span className="font-semibold text-green-700">
-              · Check-in{' '}
-              {new Date(p.attendedAt).toLocaleString('id-ID', {
-                day: '2-digit',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit',
-                ...(tz ? { timeZone: tz } : {}),
-              })}
-            </span>
-          ) : null}
-          <span>· Daftar {formatTanggalShort(p.registeredAt)}</span>
-          {isPaid && p.nominalBayar && (
-            <span>· {formatNominal(p.nominalBayar)}</span>
-          )}
-          {isPaid && p.buktiHidden && (
-            <span className="inline-flex items-center gap-1 text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
-              · <Lock className="w-3 h-3" /> Nominal tersembunyi
-            </span>
-          )}
-        </div>
-        {p.jemaat.zonePastors !== undefined ? (
-          <div className="text-xs mt-0.5 flex items-center gap-1.5 flex-wrap">
-            <span className="text-neutral-500">Zone pastor:</span>
-            {p.jemaat.zonePastors.length > 0 ? (
-              <span className="text-neutral-800 font-medium">
-                {p.jemaat.zonePastors.join(', ')}
-                {p.jemaat.zona && p.jemaat.zona.length > 0 ? (
-                  <span className="font-normal text-neutral-500"> ({p.jemaat.zona.join(', ')})</span>
-                ) : null}
+        {isWalkInBadge || p.jemaat.isTamu ? (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {isWalkInBadge ? (
+              <span
+                className={`${chip} bg-amber-100 text-amber-800`}
+                title={p.addedVia === 'PORTAL' ? 'Didaftarkan langsung oleh admin di Portal' : 'Dicatat petugas di lokasi tanpa pendaftaran'}
+              >
+                Walk-in
               </span>
+            ) : null}
+            {p.jemaat.isTamu ? (
+              <>
+                {p.jemaat.tamuKategori === 'NEW_COMER' ? (
+                  <span className={`${chip} bg-emerald-100 text-emerald-800`}>New Comer</span>
+                ) : (
+                  <span className={`${chip} bg-sky-100 text-sky-800`}>Visitor</span>
+                )}
+                <span className={`${chip} bg-violet-100 text-violet-700 max-w-full truncate`}>
+                  {p.guestSource === 'WALK_IN' ? 'Tamu · walk-in' : p.invitedBy ? `Tamu · dibawa ${p.invitedBy.namaLengkap}` : 'Tamu'}
+                </span>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        <p className="mt-1 text-[11px] leading-4 text-neutral-500 break-words">
+          {meta.map((m, i) => (
+            <span key={i}>
+              {i > 0 ? <span className="text-neutral-300"> · </span> : null}
+              {m}
+            </span>
+          ))}
+        </p>
+        {p.jemaat.zonePastors !== undefined ? (
+          <p className="mt-0.5 text-[11px] leading-4 break-words">
+            {p.jemaat.zonePastors.length > 0 ? (
+              <>
+                <span className="text-neutral-500">Pastor </span>
+                <span className="text-neutral-800 font-medium">{p.jemaat.zonePastors.join(', ')}</span>
+                {p.jemaat.zona && p.jemaat.zona.length > 0 ? <span className="text-neutral-500"> · {p.jemaat.zona.join(', ')}</span> : null}
+              </>
             ) : (
               <span
-                className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-red-50 text-red-700 border border-red-200"
-                title={
-                  p.jemaat.zona && p.jemaat.zona.length > 0
-                    ? `Zona ${p.jemaat.zona.join(', ')} belum punya pastor`
-                    : 'Belum masuk homecell / zona mana pun'
-                }
+                className={`${chip} bg-red-50 text-red-700 border border-red-200`}
+                title={p.jemaat.zona && p.jemaat.zona.length > 0 ? `Zona ${p.jemaat.zona.join(', ')} belum punya pastor` : 'Belum masuk homecell / zona mana pun'}
               >
                 Belum ada pastor{p.jemaat.zona && p.jemaat.zona.length > 0 ? ` · ${p.jemaat.zona.join(', ')}` : ''}
               </span>
             )}
+          </p>
+        ) : null}
+        {p.catatan ? <p className="mt-0.5 text-[11px] leading-4 text-neutral-600 italic break-words">{p.catatan}</p> : null}
+        {p.buktiTransferUrl || p.buktiHidden ? (
+          <div className="mt-0.5 text-[11px] leading-4">
+            {p.buktiTransferUrl ? (
+              <a href={`${apiBase}${p.buktiTransferUrl}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-600 hover:underline">
+                <ExternalLink className="w-3 h-3" /> Lihat bukti transfer
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
+                <Lock className="w-3 h-3" /> Bukti transfer tersembunyi
+              </span>
+            )}
           </div>
         ) : null}
-        {p.catatan && (
-          <div className="text-xs text-neutral-600 italic mt-1 break-words">{p.catatan}</div>
-        )}
-        {p.buktiTransferUrl && (
-          <a
-            href={`${apiBase}${p.buktiTransferUrl}`}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-1 inline-flex items-center gap-1 text-xs text-brand-600 hover:underline"
-          >
-            <ExternalLink className="w-3 h-3" /> Lihat bukti transfer
-          </a>
-        )}
-        {p.buktiHidden && (
-          <div className="mt-1 inline-flex items-center gap-1 text-xs text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
-            <Lock className="w-3 h-3" /> Bukti transfer tersembunyi
-          </div>
-        )}
       </div>
 
-      <div className="flex items-center gap-1 flex-wrap justify-end w-full sm:w-auto sm:shrink-0">
+      <div className="col-span-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 flex flex-wrap items-center justify-end gap-1 sm:self-start">
         {isPaid && (
           <>
             <input
@@ -1369,56 +1389,122 @@ function PesertaRow({
                 ev.target.value = '';
               }}
             />
-            <button
-              onClick={() => buktiRef.current?.click()}
-              className="px-2 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100 rounded inline-flex items-center gap-1"
-              title="Upload bukti transfer (mewakili jemaat)"
-            >
+            <button onClick={() => buktiRef.current?.click()} className={`${btn} font-medium text-neutral-600 hover:bg-neutral-100`} title="Upload bukti transfer (mewakili jemaat)">
               <Upload className="w-3 h-3" /> Bukti
             </button>
           </>
         )}
         {isPaid && canVerify && p.status === 'MENUNGGU_VERIFIKASI' && (
-          <button
-            onClick={onApprove}
-            className="px-2 py-1 text-xs font-semibold text-white bg-green-600 hover:bg-green-700 rounded inline-flex items-center gap-1"
-          >
-            <Check className="w-3 h-3" /> Approve
-          </button>
-        )}
-        {isPaid && canVerify && p.status === 'MENUNGGU_VERIFIKASI' && (
-          <button
-            onClick={onReject}
-            className="px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 rounded"
-            title="Tolak bukti — jemaat diminta unggah ulang"
-          >
-            Tolak bukti
-          </button>
+          <>
+            <button onClick={onApprove} className={`${btn} font-semibold text-white bg-green-600 hover:bg-green-700`}>
+              <Check className="w-3 h-3" /> Approve
+            </button>
+            <button onClick={onReject} className={`${btn} font-medium text-amber-700 hover:bg-amber-50`} title="Tolak bukti — jemaat diminta unggah ulang">
+              Tolak
+            </button>
+          </>
         )}
         {p.status !== 'HADIR' && p.status !== 'BATAL' && (
-          <button
-            onClick={() => onChangeStatus('HADIR')}
-            className="px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50 rounded"
-          >
+          <button onClick={() => onChangeStatus('HADIR')} className={`${btn} font-medium text-green-700 hover:bg-green-50`}>
             Hadir
           </button>
         )}
         {p.status !== 'BATAL' && (
-          <button
-            onClick={() => onChangeStatus('BATAL')}
-            className="px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 rounded"
-          >
+          <button onClick={() => onChangeStatus('BATAL')} className={`${btn} font-medium text-red-600 hover:bg-red-50`}>
             Batal
           </button>
         )}
-        <button
-          onClick={onDelete}
-          className="p-1.5 hover:bg-red-50 rounded text-neutral-500 hover:text-red-600"
-          title="Hapus permanent"
-        >
+        <button onClick={onDelete} className={`${btn} text-neutral-500 hover:bg-red-50 hover:text-red-600`} title="Hapus permanent" aria-label="Hapus permanent">
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
+    </div>
+  );
+}
+
+// ============== Walk-In ==============
+
+const WALKIN_METODE: Record<string, string> = {
+  WALK_IN: 'Dicatat usher',
+  SELF: 'Self check-in',
+  SCAN: 'Scan petugas',
+  LATE: 'Scan (terlambat)',
+  MANUAL: 'Ditandai di Portal',
+};
+
+/** Daftar peserta walk-in (datang tanpa daftar), urut yang datang lebih dulu, + kategori. */
+function WalkInSection({ list, apiBase, tz }: { list: Peserta[]; apiBase: string; tz?: string | null }) {
+  const [all, setAll] = useState(false);
+  const kat = (p: Peserta) => (!p.jemaat.isTamu ? 'JEMAAT' : p.jemaat.tamuKategori === 'NEW_COMER' ? 'NEW_COMER' : 'VISITOR');
+  const KAT = {
+    JEMAAT: { label: 'Jemaat', cls: 'bg-neutral-100 text-neutral-700' },
+    NEW_COMER: { label: 'New Comer', cls: 'bg-emerald-100 text-emerald-800' },
+    VISITOR: { label: 'Visitor', cls: 'bg-sky-100 text-sky-800' },
+  } as const;
+  const n = { JEMAAT: 0, NEW_COMER: 0, VISITOR: 0 };
+  for (const p of list) n[kat(p)]++;
+  const shown = all ? list : list.slice(0, 10);
+  const jam = (iso: string) =>
+    new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) });
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden mb-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 sm:px-6 py-3 border-b border-neutral-100">
+        <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center shadow-sm shrink-0">
+          <Footprints className="w-4 h-4" />
+        </span>
+        <div className="min-w-0 flex-1 basis-48">
+          <h2 className="font-semibold text-neutral-900">Walk-In ({list.length})</h2>
+          <p className="text-xs text-neutral-500">Hadir tanpa mendaftar lebih dulu — urut dari yang datang lebih dulu.</p>
+        </div>
+        <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+          {(['JEMAAT', 'NEW_COMER', 'VISITOR'] as const).map((k) => (
+            <span key={k} className={`px-2 py-0.5 rounded-full ${KAT[k].cls}`}>
+              {KAT[k].label} {n[k]}
+            </span>
+          ))}
+          <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700">Total {list.length}</span>
+        </div>
+      </div>
+      {list.length === 0 ? (
+        <p className="text-sm text-neutral-400 italic text-center py-5">Belum ada peserta walk-in.</p>
+      ) : (
+        <ol className="divide-y divide-neutral-100">
+          {shown.map((p, i) => {
+            const k = kat(p);
+            return (
+              <li key={p.id} className="flex items-center gap-2.5 px-3 sm:px-6 py-2">
+                <span className="w-6 text-right text-xs font-bold text-neutral-400 tabular-nums shrink-0">{i + 1}</span>
+                {p.jemaat.fotoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`${apiBase}${p.jemaat.fotoUrl}`} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+                ) : (
+                  <span className="w-7 h-7 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">
+                    <UserIcon className="w-3.5 h-3.5" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Link href={`/dashboard/jemaat/${p.jemaat.id}`} className="text-sm font-medium text-neutral-900 truncate hover:text-brand-600 hover:underline min-w-0">
+                      {p.jemaat.namaLengkap}
+                    </Link>
+                    <span className={`text-[10px] leading-4 px-1.5 py-px rounded-full font-semibold shrink-0 ${KAT[k].cls}`}>{KAT[k].label}</span>
+                  </div>
+                  <div className="text-[11px] leading-4 text-neutral-500 truncate">
+                    {WALKIN_METODE[p.checkinMethod ?? ''] ?? (p.addedVia === 'PORTAL' ? 'Ditambahkan di Portal' : 'Check-in')}
+                    {p.invitedBy ? ` · diajak ${p.invitedBy.namaLengkap}` : ''}
+                  </div>
+                </div>
+                <span className="text-xs font-semibold text-neutral-700 tabular-nums shrink-0">{p.attendedAt ? jam(p.attendedAt) : '—'}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {list.length > 10 ? (
+        <button type="button" onClick={() => setAll((v) => !v)} className="w-full py-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 border-t border-neutral-100">
+          {all ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${list.length})`}
+        </button>
+      ) : null}
     </div>
   );
 }

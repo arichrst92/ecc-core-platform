@@ -139,23 +139,26 @@ export function EventLiveTab({ eventId }: { eventId: string }) {
         pseudo ? 'fixed inset-0 z-[60] overflow-auto flex flex-col' : full ? 'h-screen overflow-auto flex flex-col' : 'rounded-2xl'
       }`}
     >
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-red-500/20 text-red-300">
-          <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" /> LIVE · {status}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className={`font-bold truncate ${isFull ? 'text-3xl' : 'text-lg'}`}>{d.event.judul}</div>
-          <div className="text-xs text-white/60">
+      {/* Judul & lokasi boleh membungkus (tidak dipotong di HP); tombol turun ke baris sendiri bila sempit. */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start gap-3">
+        <div className="min-w-0 flex-1 sm:basis-72">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-red-500/20 text-red-300">
+            <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" /> LIVE · {status}
+          </span>
+          <div className={`mt-2 font-bold leading-tight break-words [overflow-wrap:anywhere] ${isFull ? 'text-3xl' : 'text-lg'}`}>{d.event.judul}</div>
+          <div className={`mt-1 text-white/60 break-words [overflow-wrap:anywhere] ${isFull ? 'text-sm' : 'text-xs'}`}>
             {d.event.jam}
             {d.event.lokasi ? ` · ${d.event.lokasi}` : ''}
           </div>
         </div>
-        <button onClick={() => setHideNames((x) => !x)} className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
-          {hideNames ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />} {hideNames ? 'Tampilkan nama' : 'Sembunyikan nama'}
-        </button>
-        <button onClick={toggleFull} className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 font-semibold">
-          {isFull ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />} {isFull ? 'Keluar layar penuh' : 'Layar penuh (TV)'}
-        </button>
+        <div className="grid grid-cols-2 sm:flex gap-2 sm:shrink-0">
+          <button onClick={() => setHideNames((x) => !x)} className="inline-flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
+            {hideNames ? <Eye className="w-3.5 h-3.5 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />} {hideNames ? 'Tampilkan nama' : 'Sembunyikan nama'}
+          </button>
+          <button onClick={toggleFull} className="inline-flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 font-semibold">
+            {isFull ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />} {isFull ? 'Keluar layar penuh' : 'Layar penuh (TV)'}
+          </button>
+        </div>
       </div>
 
       {tamuBaru ? (

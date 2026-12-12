@@ -66,8 +66,12 @@ declare global {
 
 const mintSchema = z.object({
   purpose: z.enum(WEB_ACTION_PURPOSES),
-  eventId: z.string().uuid(),
+  // ID event ATAU slug: app membuka detail event lewat slug (Beranda / tab Event),
+  // lalu "Lanjut Pembayaran" mengirim parameter rute itu (2026-12: dulu ditolak
+  // → token gagal → halaman web tanpa form upload bukti).
+  eventId: z.string().trim().min(1).max(280),
 });
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const webActionMintRouter = Router();
 
@@ -76,7 +80,7 @@ webActionMintRouter.post('/web-action-token', requireAuth, webActionMintLimiter,
   const input = mintSchema.parse(req.body);
 
   const event = await prisma.event.findUnique({
-    where: { id: input.eventId },
+    where: UUID_RE.test(input.eventId) ? { id: input.eventId } : { slug: input.eventId },
     select: { id: true, judul: true, isPublished: true, tipeBayar: true },
   });
   if (!event || !event.isPublished) throw NotFound('Event tidak ditemukan');

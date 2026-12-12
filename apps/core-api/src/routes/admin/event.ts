@@ -1406,7 +1406,9 @@ eventRouter.post('/:id/peserta', lockEventParam, async (req, res) => {
   }
 
   // Quota guard — applies untuk new registration & reactivate BATAL.
-  if (event.quotaPeserta != null && event._count.partisipasi >= event.quotaPeserta) {
+  // Pengelola event di Portal ("Daftarkan Jemaat") tidak dibatasi kuota (2026-12):
+  // kuota hanya membatasi pendaftaran sendiri dari app / website.
+  if (!portalManager && event.quotaPeserta != null && event._count.partisipasi >= event.quotaPeserta) {
     throw Conflict(
       `Quota peserta ${event.quotaPeserta} sudah penuh untuk event "${event.judul}".`,
     );

@@ -115,6 +115,7 @@ export default async function EventPembayaranPage(
   const nowMs = Date.now();
   const givingNotOpen = isBebas && !!event.givingOpensAt && nowMs < new Date(event.givingOpensAt).getTime();
   const givingClosed = isBebas && !!event.givingClosesAt && nowMs >= new Date(event.givingClosesAt).getTime();
+  const givingOpen = !givingNotOpen && !givingClosed;
   // Info pembayaran: rekening dan/atau QRIS (salah satu cukup).
   const hasBank = !!event.bankNomor;
   const hasQris = !!event.qrisImageUrl;
@@ -173,6 +174,9 @@ export default async function EventPembayaranPage(
           L('Simpan bukti transfer (screenshot / foto struk).', 'Keep your transfer receipt (screenshot / photo of the slip).'),
           L('Kembali ke Els App untuk upload bukti transfer & konfirmasi pendaftaran.', 'Return to Els App to upload the receipt & confirm your registration.'),
         ];
+  // Di luar periode memberi, bukti transfer untuk pendaftaran yang SUDAH ada tetap
+  // bisa diunggah (server tidak membatasi upload bukti) — mis. lupa upload.
+  const pendingUpload = waParticipations.some((p) => p.status === 'DAFTAR' || p.status === 'MENUNGGU_VERIFIKASI');
   const cardCls = 'bg-white border border-orange-100 rounded-3xl shadow-[0_20px_40px_-30px_rgba(124,45,18,.55)]';
   const eyebrowCls = 'text-[11px] font-bold uppercase tracking-[0.2em] text-brand-600 flex items-center gap-2';
 
@@ -317,11 +321,18 @@ export default async function EventPembayaranPage(
                     'Pemberian online untuk event ini sudah ditutup karena event sudah selesai.',
                     'Online giving for this event has closed because the event has ended.',
                   )}
+              {waSession && pendingUpload
+                ? ` ${L(
+                    'Bukti transfer untuk pendaftaran yang sudah ada tetap bisa diunggah di bawah.',
+                    'Transfer receipts for existing registrations can still be uploaded below.',
+                  )}`
+                : ''}
             </p>
           </div>
         )}
-        {waSession && !givingNotOpen && !givingClosed && (
+        {waSession && (givingOpen || waParticipations.length > 0) && (
           <WebActionPanel
+            givingOpen={givingOpen}
             eventId={event.id}
             tipeBayar={event.tipeBayar}
             nominalEvent={event.nominal}

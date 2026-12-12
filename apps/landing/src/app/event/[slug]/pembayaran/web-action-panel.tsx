@@ -3,6 +3,8 @@
 /**
  * Panel daftar + upload bukti di web (mode ber-session).
  * Aktif hanya kalau app membuka halaman dengan ?wt= dan exchange sukses.
+ * Di luar periode memberi (event sukarela belum mulai / sudah selesai) hanya
+ * bagian upload bukti untuk pendaftaran yang sudah ada yang tampil.
  * Semua call lewat proxy /api/web-action/* (session di cookie httpOnly).
  */
 import { useEffect, useState } from 'react';
@@ -25,6 +27,8 @@ function rupiah(n: number) {
 }
 
 interface Props {
+  /** false = di luar periode memberi: daftar & beri lagi disembunyikan, upload bukti tetap. */
+  givingOpen?: boolean;
   eventId: string;
   tipeBayar: string;
   nominalEvent: number | null;
@@ -34,6 +38,7 @@ interface Props {
 }
 
 export function WebActionPanel({
+  givingOpen = true,
   eventId,
   tipeBayar,
   nominalEvent,
@@ -189,7 +194,7 @@ export function WebActionPanel({
     <div className="bg-white border-2 border-orange-200 rounded-2xl overflow-hidden">
       <div className="px-6 py-4 bg-brand-grad text-white">
         <h2 className="font-bold text-lg flex items-center gap-2">
-          <UserCheck className="w-5 h-5" /> {L('Pendaftaran', 'Registration')}
+          <UserCheck className="w-5 h-5" /> {givingOpen ? L('Pendaftaran', 'Registration') : L('Upload bukti transfer', 'Upload transfer receipt')}
         </h2>
         <p className="text-xs text-white/90 mt-0.5">{L('Masuk sebagai', 'Signed in as')} {session.jemaat.namaLengkap}</p>
       </div>
@@ -206,6 +211,7 @@ export function WebActionPanel({
         )}
 
         {/* 1. Pilih peserta */}
+        {givingOpen && (
         <section>
           <h3 className="text-sm font-semibold text-neutral-900 mb-2">1. {L('Pilih peserta', 'Choose participants')}</h3>
           <div className="space-y-2">
@@ -269,11 +275,15 @@ export function WebActionPanel({
             {selected.size > 0 ? `${selected.size} ${L('orang', selected.size === 1 ? 'person' : 'people')}` : ''}
           </button>
         </section>
+        )}
 
         {/* 2. Upload bukti */}
         {participations.length > 0 && (
           <section>
-            <h3 className="text-sm font-semibold text-neutral-900 mb-2">2. {L('Upload bukti transfer', 'Upload transfer receipt')}</h3>
+            <h3 className="text-sm font-semibold text-neutral-900 mb-2">
+              {givingOpen ? '2. ' : ''}
+              {L('Upload bukti transfer', 'Upload transfer receipt')}
+            </h3>
             <div className="space-y-2">
               {participations.map((p) => {
                 const st = statusOf(p.status);
@@ -324,7 +334,7 @@ export function WebActionPanel({
         )}
 
         {/* 3. Donasi lagi — event sukarela, boleh berkali-kali */}
-        {isBebas && participations.length > 0 && (
+        {isBebas && givingOpen && participations.length > 0 && (
           <section className="border-t border-neutral-100 pt-5">
             <h3 className="text-sm font-semibold text-neutral-900 mb-1 flex items-center gap-1.5">
               <HandHeart className="w-4 h-4 text-orange-500" /> 3. {L('Beri sukarela lagi', 'Give again')}

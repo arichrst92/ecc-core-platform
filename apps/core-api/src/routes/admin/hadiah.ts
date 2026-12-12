@@ -17,6 +17,8 @@ import { BadRequest, NotFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { saveHadiahPhoto, deleteHadiahPhoto } from '../../lib/storage.js';
+import { thumbUrl } from '../../lib/image-thumb.js';
+import { isMobileClient } from '../../lib/client-kind.js';
 
 export const hadiahRouter = Router();
 
@@ -79,9 +81,14 @@ hadiahRouter.get('/', async (req, res) => {
     prisma.hadiahKatalog.count({ where }),
   ]);
 
+  // App (katalog CKids, 2026-12): foto dikirim sebagai thumbnail 512 px supaya
+  // grid hadiah ringan di-scroll (Android mendekode gambar di ukuran aslinya).
+  const data = isMobileClient(req)
+    ? await Promise.all(items.map(async (it) => ({ ...it, fotoUrl: await thumbUrl(it.fotoUrl, 512) })))
+    : items;
   res.json({
     success: true,
-    data: items,
+    data,
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
   });
 });

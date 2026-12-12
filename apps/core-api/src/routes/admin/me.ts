@@ -64,6 +64,7 @@ import { otpRequestLimiter, authVerifyLimiter, familySearchLimiter } from '../..
 import { BadRequest, Conflict, Forbidden, NotFound, ServiceUnavailable, Unauthorized } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { setVerifiedPhone } from '../../lib/tamu-merge.js';
+import { thumbUrl } from '../../lib/image-thumb.js';
 import { audit } from '../../lib/audit.js';
 import { saveProfilePhoto } from '../../lib/storage.js';
 import { generateUniqueKode } from '../../lib/kode-reservasi.js';
@@ -2370,7 +2371,15 @@ meRouter.get('/children-redeem-history', async (req, res) => {
     },
   });
 
-  res.json({ success: true, data: rows });
+  // Foto ditampilkan 40 px di app → kirim thumbnail 160 px (2026-12, scroll ringan di Android).
+  const data = await Promise.all(
+    rows.map(async (r) => ({
+      ...r,
+      hadiahFotoUrl: await thumbUrl(r.hadiahFotoUrl, 160),
+      hadiah: r.hadiah ? { ...r.hadiah, fotoUrl: await thumbUrl(r.hadiah.fotoUrl, 160) } : r.hadiah,
+    })),
+  );
+  res.json({ success: true, data });
 });
 
 // ============================================================

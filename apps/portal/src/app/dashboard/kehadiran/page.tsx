@@ -1425,7 +1425,8 @@ function CheckinIbadahModal({
               </div>
             </div>
                     <p className="text-[11px] text-neutral-500">
-                      Kalau no HP ternyata milik jemaat terdaftar, jemaat itu yang dicatat hadir. Tamu lama dengan no HP sama dipakai ulang.
+                      Kalau no HP <strong>dan nama</strong> cocok dengan jemaat terdaftar, jemaat itu yang dicatat hadir; nama berbeda
+                      (mis. anak yang memakai nomor orang tua) dicatat sebagai tamu baru. Tamu lama dengan no HP & nama sama dipakai ulang.
                     </p>
                     <div className="flex justify-end gap-2">
                       <button onClick={() => setGuestOpen(false)} className="px-3 py-1.5 text-xs text-neutral-600 hover:bg-white rounded-lg">

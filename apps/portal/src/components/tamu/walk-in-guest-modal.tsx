@@ -3,7 +3,7 @@
 /**
  * Catat TAMU walk-in (orang yang datang tanpa daftar) — event.
  * Nama + no HP + kategori (Visitor / New Comer). Event berbayar: pilih cara bayar (diterima petugas) atau gratis.
- * No HP milik jemaat terdaftar → jemaat itu yang tercatat hadir.
+ * No HP + nama cocok dengan jemaat terdaftar → jemaat itu yang tercatat hadir; nama beda → tamu baru (nomor = kontak).
  * API: POST /admin/event/:id/walk-in-guest
  */
 import { useState } from 'react';
@@ -81,8 +81,9 @@ export function WalkInGuestModal({
           </div>
           <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 min-h-0">
             <p className="text-xs text-neutral-500">
-              Untuk orang yang datang ke <strong>{eventNama}</strong> tanpa mendaftar. Tamu langsung tercatat hadir. Kalau no HP-nya
-              ternyata milik jemaat terdaftar, jemaat itu yang dicatat.
+              Untuk orang yang datang ke <strong>{eventNama}</strong> tanpa mendaftar. Tamu langsung tercatat hadir. Kalau no HP{' '}
+              <strong>dan nama</strong> cocok dengan jemaat terdaftar, jemaat itu yang dicatat; nama berbeda (mis. anak yang
+              memakai nomor orang tua) dicatat sebagai tamu baru.
             </p>
             <label className="block">
               <span className="text-sm font-medium text-neutral-700">Nama</span>

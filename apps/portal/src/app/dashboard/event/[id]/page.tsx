@@ -965,9 +965,11 @@ export default function EventDetailPage() {
               Belum ada peserta dengan filter ini.
             </p>
           ) : (
-            <div className="space-y-1.5">
-              {peserta.map((p) => (
-                <PesertaRow
+            <>
+              {/* HP: kartu ringkas */}
+              <div className="md:hidden space-y-1.5">
+                {peserta.map((p) => (<PesertaRow
+                  layout="card"
                   key={p.id}
                   p={p}
                   apiBase={apiBase}
@@ -984,9 +986,46 @@ export default function EventDetailPage() {
                   onDelete={() => setDeletingPeserta(p)}
                   eventId={eventId}
                   tz={e.cabang?.timezone}
-                />
-              ))}
-            </div>
+                />))}
+              </div>
+              {/* Layar lebar: tabel dengan kolom menyamping (geser ke samping bila sempit) */}
+              <div className="hidden md:block overflow-x-auto rounded-lg border border-neutral-100">
+                <table className="w-full min-w-[960px] text-sm">
+                  <thead className="bg-neutral-50 text-[11px] uppercase tracking-wide text-neutral-500">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-semibold min-w-[220px]">Peserta</th>
+                      <th className="px-3 py-2 text-left font-semibold min-w-[150px]">Kontak</th>
+                      <th className="px-3 py-2 text-left font-semibold min-w-[180px]">Pastor & zona</th>
+                      <th className="px-3 py-2 text-left font-semibold">Daftar / hadir</th>
+                      {isPaid ? <th className="px-3 py-2 text-left font-semibold">Pembayaran</th> : null}
+                      <th className="px-3 py-2 text-left font-semibold">Status</th>
+                      <th className="px-3 py-2 text-right font-semibold">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100">
+                    {peserta.map((p) => (<PesertaRow
+                  layout="row"
+                  key={p.id}
+                  p={p}
+                  apiBase={apiBase}
+                  isPaid={isPaid}
+                  canVerify={canVerify}
+                  onApprove={() => approveMut.mutate(p.id)}
+                  onReject={() => {
+                    const alasan = window.prompt('Alasan bukti ditolak (dikirim ke jemaat):', 'Bukti transfer tidak terbaca / nominal tidak sesuai');
+                    if (alasan && alasan.trim().length >= 3) rejectMut.mutate({ id: p.id, alasan: alasan.trim() });
+                  }}
+                  onChangeStatus={(status) =>
+                    updatePesertaMut.mutate({ id: p.id, body: { status } })
+                  }
+                  onDelete={() => setDeletingPeserta(p)}
+                  eventId={eventId}
+                  tz={e.cabang?.timezone}
+                />))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -1216,6 +1255,7 @@ function PesertaRow({
   onChangeStatus,
   onDelete,
   tz,
+  layout = 'card',
 }: {
   p: Peserta;
   apiBase: string;
@@ -1229,6 +1269,8 @@ function PesertaRow({
   onReject: () => void;
   onChangeStatus: (status: ParticipationStatus) => void;
   onDelete: () => void;
+  /** 'row' = baris tabel (layar lebar, kolom menyamping); 'card' = kartu ringkas (HP). */
+  layout?: 'card' | 'row';
 }) {
   const buktiRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
@@ -1287,6 +1329,167 @@ function PesertaRow({
   const isWalkInBadge = !p.jemaat.isTamu && (p.addedVia === 'PORTAL' || p.checkinMethod === 'WALK_IN');
   const chip = 'text-[10px] leading-4 px-1.5 py-px rounded-full font-semibold';
   const btn = 'h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 shrink-0';
+  const actions = (
+    <>
+        {isPaid && (
+        <>
+          <input
+            ref={buktiRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            onChange={(ev) => {
+              const f = ev.target.files?.[0];
+              if (f) buktiUploadMut.mutate(f);
+              ev.target.value = '';
+            }}
+          />
+          <button onClick={() => buktiRef.current?.click()} className={`${btn} font-medium text-neutral-600 hover:bg-neutral-100`} title="Upload bukti transfer (mewakili jemaat)">
+            <Upload className="w-3 h-3" /> Bukti
+          </button>
+        </>
+      )}
+      {isPaid && canVerify && p.status === 'MENUNGGU_VERIFIKASI' && (
+        <>
+          <button onClick={onApprove} className={`${btn} font-semibold text-white bg-green-600 hover:bg-green-700`}>
+            <Check className="w-3 h-3" /> Approve
+          </button>
+          <button onClick={onReject} className={`${btn} font-medium text-amber-700 hover:bg-amber-50`} title="Tolak bukti — jemaat diminta unggah ulang">
+            Tolak
+          </button>
+        </>
+      )}
+      {p.status !== 'HADIR' && p.status !== 'BATAL' && (
+        <button onClick={() => onChangeStatus('HADIR')} className={`${btn} font-medium text-green-700 hover:bg-green-50`}>
+          Hadir
+        </button>
+      )}
+      {p.status !== 'BATAL' && (
+        <button onClick={() => onChangeStatus('BATAL')} className={`${btn} font-medium text-red-600 hover:bg-red-50`}>
+          Batal
+        </button>
+      )}
+      <button onClick={onDelete} className={`${btn} text-neutral-500 hover:bg-red-50 hover:text-red-600`} title="Hapus permanent" aria-label="Hapus permanent">
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    </>
+  );
+  const avatar = p.jemaat.fotoUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={`${apiBase}${p.jemaat.fotoUrl}`} alt={p.jemaat.namaLengkap} className="w-8 h-8 rounded-full object-cover shrink-0" />
+  ) : (
+    <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">
+      <UserIcon className="w-4 h-4" />
+    </div>
+  );
+  const chips =
+    isWalkInBadge || p.jemaat.isTamu ? (
+      <div className="mt-0.5 flex flex-wrap items-center gap-1">
+        {isWalkInBadge ? (
+          <span
+            className={`${chip} bg-amber-100 text-amber-800`}
+            title={p.addedVia === 'PORTAL' ? 'Didaftarkan langsung oleh admin di Portal' : 'Dicatat petugas di lokasi tanpa pendaftaran'}
+          >
+            Walk-in
+          </span>
+        ) : null}
+        {p.jemaat.isTamu ? (
+          <>
+            {p.jemaat.tamuKategori === 'NEW_COMER' ? (
+              <span className={`${chip} bg-emerald-100 text-emerald-800`}>New Comer</span>
+            ) : (
+              <span className={`${chip} bg-sky-100 text-sky-800`}>Visitor</span>
+            )}
+            <span className={`${chip} bg-violet-100 text-violet-700 max-w-full truncate`}>
+              {p.guestSource === 'WALK_IN' ? 'Tamu · walk-in' : p.invitedBy ? `Tamu · dibawa ${p.invitedBy.namaLengkap}` : 'Tamu'}
+            </span>
+          </>
+        ) : null}
+      </div>
+    ) : null;
+  const fmtJam = (iso: string) =>
+    new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) });
+
+  // Baris tabel: kolom menyamping (Peserta · Kontak · Pastor & zona · Daftar/Hadir · Pembayaran · Status · Aksi).
+  if (layout === 'row') {
+    const td = 'px-3 py-2 align-top';
+    const sub = 'text-[11px] leading-4 text-neutral-500';
+    return (
+      <tr className="hover:bg-neutral-50">
+        <td className={td}>
+          <div className="flex items-start gap-2.5 min-w-0">
+            {avatar}
+            <div className="min-w-0">
+              <Link
+                href={`/dashboard/jemaat/${p.jemaat.id}`}
+                className="block font-medium text-neutral-900 hover:text-brand-600 hover:underline text-sm leading-5 break-words"
+              >
+                {p.jemaat.namaLengkap}
+              </Link>
+              {chips}
+              {p.catatan ? (
+                <p className={`${sub} italic mt-0.5 line-clamp-2`} title={p.catatan}>
+                  {p.catatan}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </td>
+        <td className={td}>
+          <div className="text-xs text-neutral-800 whitespace-nowrap">{p.jemaat.noHp ?? <span className="text-neutral-400">—</span>}</div>
+          <div className={sub}>
+            {[p.jemaat.cabang?.nama, p.jemaat.usia != null ? `${p.jemaat.usia} th` : null].filter(Boolean).join(' · ') || '—'}
+            {p.jemaat.usia === null ? <span className="text-neutral-400" title="Tanggal lahir belum diisi"> · usia -</span> : null}
+          </div>
+        </td>
+        <td className={td}>
+          {p.jemaat.zonePastors === undefined ? (
+            <span className={sub}>—</span>
+          ) : p.jemaat.zonePastors.length > 0 ? (
+            <>
+              <div className="text-xs text-neutral-800 font-medium">{p.jemaat.zonePastors.join(', ')}</div>
+              {p.jemaat.zona && p.jemaat.zona.length > 0 ? <div className={sub}>{p.jemaat.zona.join(', ')}</div> : null}
+            </>
+          ) : (
+            <span
+              className={`${chip} bg-red-50 text-red-700 border border-red-200 inline-block`}
+              title={p.jemaat.zona && p.jemaat.zona.length > 0 ? `Zona ${p.jemaat.zona.join(', ')} belum punya pastor` : 'Belum masuk homecell / zona mana pun'}
+            >
+              Belum ada pastor
+            </span>
+          )}
+        </td>
+        <td className={`${td} whitespace-nowrap`}>
+          <div className="text-xs text-neutral-700">{formatTanggalShort(p.registeredAt)}</div>
+          {p.status === 'HADIR' && p.attendedAt ? <div className="text-[11px] leading-4 font-semibold text-green-700">Hadir {fmtJam(p.attendedAt)}</div> : null}
+        </td>
+        {isPaid ? (
+          <td className={`${td} whitespace-nowrap`}>
+            {p.buktiHidden ? (
+              <span className="inline-flex items-center gap-1 text-[11px] text-neutral-400" title="Butuh Role Access “Lihat Nominal Pemberian Sukarela”">
+                <Lock className="w-3 h-3" /> Tersembunyi
+              </span>
+            ) : (
+              <>
+                <div className="text-xs text-neutral-800">{p.nominalBayar ? formatNominal(p.nominalBayar) : '—'}</div>
+                {p.buktiTransferUrl ? (
+                  <a href={`${apiBase}${p.buktiTransferUrl}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-brand-600 hover:underline">
+                    <ExternalLink className="w-3 h-3" /> Bukti
+                  </a>
+                ) : null}
+              </>
+            )}
+          </td>
+        ) : null}
+        <td className={td}>
+          <span className={`${chip} uppercase whitespace-nowrap ${STATUS_COLOR[p.status]}`}>{STATUS_LABEL[p.status]}</span>
+        </td>
+        <td className={`${td} text-right`}>
+          <div className="flex items-center justify-end gap-1">{actions}</div>
+        </td>
+      </tr>
+    );
+  }
 
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-3 py-2.5 border border-neutral-100 rounded-lg hover:bg-neutral-50">
@@ -1376,47 +1579,7 @@ function PesertaRow({
       </div>
 
       <div className="col-span-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 flex flex-wrap items-center justify-end gap-1 sm:self-start">
-        {isPaid && (
-          <>
-            <input
-              ref={buktiRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              hidden
-              onChange={(ev) => {
-                const f = ev.target.files?.[0];
-                if (f) buktiUploadMut.mutate(f);
-                ev.target.value = '';
-              }}
-            />
-            <button onClick={() => buktiRef.current?.click()} className={`${btn} font-medium text-neutral-600 hover:bg-neutral-100`} title="Upload bukti transfer (mewakili jemaat)">
-              <Upload className="w-3 h-3" /> Bukti
-            </button>
-          </>
-        )}
-        {isPaid && canVerify && p.status === 'MENUNGGU_VERIFIKASI' && (
-          <>
-            <button onClick={onApprove} className={`${btn} font-semibold text-white bg-green-600 hover:bg-green-700`}>
-              <Check className="w-3 h-3" /> Approve
-            </button>
-            <button onClick={onReject} className={`${btn} font-medium text-amber-700 hover:bg-amber-50`} title="Tolak bukti — jemaat diminta unggah ulang">
-              Tolak
-            </button>
-          </>
-        )}
-        {p.status !== 'HADIR' && p.status !== 'BATAL' && (
-          <button onClick={() => onChangeStatus('HADIR')} className={`${btn} font-medium text-green-700 hover:bg-green-50`}>
-            Hadir
-          </button>
-        )}
-        {p.status !== 'BATAL' && (
-          <button onClick={() => onChangeStatus('BATAL')} className={`${btn} font-medium text-red-600 hover:bg-red-50`}>
-            Batal
-          </button>
-        )}
-        <button onClick={onDelete} className={`${btn} text-neutral-500 hover:bg-red-50 hover:text-red-600`} title="Hapus permanent" aria-label="Hapus permanent">
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+        {actions}
       </div>
     </div>
   );

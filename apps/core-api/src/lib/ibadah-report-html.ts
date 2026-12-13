@@ -284,7 +284,7 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
                 `<tr><td>${esc(label(r.ibadahId))}</td>${weeks.map((w) => `<td class="r">${r.cells[w] ? `<b>${r.cells[w]!.pelayan}</b>` : '<span class="muted">—</span>'}</td>`).join('')}</tr>`,
             )
             .join('')}<tr><td><b>Total</b></td>${weeks.map((w) => `<td class="r b">${n(pm.totalPerWeek[w] ?? 0)}</td>`).join('')}</tr></tbody></table>
-          <p class="muted small">Angka = pelayan (orang berbeda), semua dihitung hadir.</p>`;
+          <p class="muted small">Angka = pelayan (orang berbeda), semua dihitung hadir. Total = orang berbeda di semua ibadah pekan itu.</p>`;
         })()
       : '';
 

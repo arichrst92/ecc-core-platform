@@ -51,6 +51,24 @@ describe('buildTeamReport', () => {
     expect(r.perMinggu.rows[0]!.cells['2026-11-01']).toEqual({ pelayan: 2, hadir: 2 });
     expect(r.perMinggu.rows[0]!.cells['2026-11-08']).toEqual({ pelayan: 1, hadir: 1 });
     expect(r.perMinggu.totalPerWeek).toEqual({ '2026-11-01': 2, '2026-11-08': 1 });
+  });
+  it('total per pekan = orang berbeda di semua ibadah', () => {
+    const two = buildTeamReport(
+      [
+        { ibadahId: 'A', tanggal: '2026-11-08', total: 10 },
+        { ibadahId: 'B', tanggal: '2026-11-08', total: 10 },
+      ],
+      [
+        { ibadahId: 'A', pelayananId: 'usher', pelayananNama: 'Usher', petugas: [{ jemaatId: 'x', namaLengkap: 'X', role: 'A', tanggalIbadah: null }] },
+        { ibadahId: 'B', pelayananId: 'usher', pelayananNama: 'Usher', petugas: [{ jemaatId: 'x', namaLengkap: 'X', role: 'A', tanggalIbadah: null }] },
+      ],
+      new Set(),
+      20,
+    );
+    expect(two.perMinggu.totalPerWeek['2026-11-08']).toBe(1);
+    expect(two.tugas).toBe(2);
+    expect(two.petugas).toBe(1);
+    expect(two.totalDiLokasi).toBe(21);
     expect(r.perPertemuanMap['A|2026-11-08']).toEqual({ pelayan: 1, hadir: 1 });
   });
 });

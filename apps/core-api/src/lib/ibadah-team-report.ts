@@ -62,6 +62,7 @@ export interface TeamReport {
   perMinggu: {
     weeks: string[];
     rows: { ibadahId: string; cells: Record<string, { pelayan: number; hadir: number }>; total: number }[];
+    /** Orang berbeda yang melayani di pekan itu (semua ibadah; melayani 2 ibadah = 1 orang). */
     totalPerWeek: Record<string, number>;
   };
   /** Rinci per pekan × ibadah × pelayanan (Excel). */
@@ -96,6 +97,7 @@ export function buildTeamReport(
   const perPertemuanMap: TeamReport['perPertemuanMap'] = {};
   // pekan|ibadah → orang (union) ; pekan|ibadah|pelayanan → orang
   const wk = new Map<string, { ibadahId: string; week: string; orang: Set<string>; hadir: Set<string> }>();
+  const weekPeople = new Map<string, Set<string>>(); // pekan → orang berbeda (semua ibadah)
   const wkPel = new Map<string, { week: string; ibadahId: string; pelayanan: string; orang: Set<string>; hadir: Set<string> }>();
 
   for (const o of occurrences) {
@@ -126,6 +128,8 @@ export function buildTeamReport(
         pelayanKeys.add(`${o.tanggal}|${p.jemaatId}`);
         occPeople.add(p.jemaatId);
         w.orang.add(p.jemaatId);
+        if (!weekPeople.has(week)) weekPeople.set(week, new Set());
+        weekPeople.get(week)!.add(p.jemaatId);
         wp.orang.add(p.jemaatId);
         if (h) {
           occHadir.add(p.jemaatId);
@@ -166,8 +170,8 @@ export function buildTeamReport(
     r.cells[x.week] = { pelayan: x.orang.size, hadir: x.hadir.size };
     r.total += x.orang.size;
     rowsBy.set(x.ibadahId, r);
-    totalPerWeek[x.week] = (totalPerWeek[x.week] ?? 0) + x.orang.size;
   }
+  for (const [w, s] of weekPeople) totalPerWeek[w] = s.size;
   return {
     tim: perPel.size,
     petugas: allPetugas.size,

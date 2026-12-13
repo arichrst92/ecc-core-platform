@@ -652,7 +652,8 @@ reportRouter.get('/ibadah/export', async (req, res) => {
             ['Tim pelayanan terlibat', d.tim.tim, ''],
             ['Petugas (orang berbeda)', d.tim.petugas, ''],
             ['Tugas (1 orang × 1 pertemuan)', d.tim.tugas, `${d.tim.perPertemuan ?? ''} per pertemuan (${d.tim.pertemuan} pertemuan ada tim)`],
-            ['Pelayan dihitung hadir (tugas)', d.tim.hadir, 'semua pelayan yang ditugaskan (dikonfirmasi koordinator)'],
+            ['Pelayan dihitung hadir (orang berbeda)', d.tim.petugas, 'semua pelayan yang ditugaskan (dikonfirmasi koordinator)'],
+            ['Tugas pelayan (1 orang × 1 pertemuan × 1 pelayanan)', d.tim.tugas, 'orang yang melayani di 2 pelayanan / 2 ibadah = 2 tugas'],
             ['Pelayan yang juga check-in', d.tim.kehadiranPetugas, `sudah termasuk di ${d.summary.totalHadir} hadir (check-in)`],
             ['Pelayan tanpa check-in', d.tim.pelayanTanpaCheckin, ''],
             ['Total di lokasi', d.tim.totalDiLokasi, 'hadir (check-in) + pelayan tanpa check-in'],
@@ -660,7 +661,7 @@ reportRouter.get('/ibadah/export', async (req, res) => {
             ['Pelayanan', 'Petugas', 'Tugas (dihitung hadir)', 'Pertemuan', 'Per pertemuan', 'Pertemuan tanpa petugas'],
             ...d.tim.perPelayanan.map((p) => [p.nama, p.petugas, p.tugas, p.pertemuan, p.perPertemuan ?? '', p.kosong]),
             [],
-            ['PELAYAN PER IBADAH PER MINGGU (orang berbeda; tanggal = hari Minggu, pekan Senin–Minggu)'],
+            ['PELAYAN PER IBADAH PER MINGGU (orang berbeda; tanggal = hari Minggu, pekan Senin–Minggu; baris Total = orang berbeda di semua ibadah pekan itu)'],
             ['Ibadah', 'Jam', 'Cabang', ...d.tim.perMinggu.weeks, 'Total'],
             ...d.tim.perMinggu.rows.map((r) => {
               const l = ibadahLabelOf(d, r.ibadahId);

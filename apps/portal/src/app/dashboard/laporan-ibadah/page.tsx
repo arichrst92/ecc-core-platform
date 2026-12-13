@@ -144,7 +144,7 @@ function TeamWeekly({ t, labels }: { t: TeamData; labels: Map<string, IbadahLabe
     <div>
       <div className="text-sm font-semibold text-neutral-800 mb-1">Pelayan per ibadah per minggu</div>
       <p className="text-[11px] text-neutral-500 mb-2">
-        Jumlah orang berbeda yang melayani (semua dihitung hadir) · kolom = tanggal hari Minggu (pekan Senin–Minggu).
+        Jumlah orang berbeda yang melayani (semua dihitung hadir) · kolom = tanggal hari Minggu (pekan Senin–Minggu) · baris Total = orang berbeda di semua ibadah pekan itu (melayani 2 ibadah dihitung 1).
       </p>
       <div className="overflow-x-auto border border-neutral-100 rounded-lg">
         <table className="text-sm min-w-full">

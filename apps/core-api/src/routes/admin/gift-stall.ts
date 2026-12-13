@@ -130,22 +130,29 @@ giftStallRouter.post('/redeem', requireCkids(['gift']), async (req, res) => {
   }
 
   // Atomic transaction: stock -1, balance -pointCost, insert tx + redeem.
+  // Stok & saldo dicek ULANG di dalam transaksi secara atomik (2026-12): dua
+  // penukaran bersamaan (dua petugas / tombol ditekan dobel) tidak boleh membuat
+  // stok minus atau saldo anak minus.
   const result = await prisma.$transaction(async (tx) => {
-    // Decrement stock (re-check dalam transaction untuk avoid race)
-    const stockUpdate = await tx.hadiahKatalog.update({
-      where: { id: hadiahId },
+    const stockUpdate = await tx.hadiahKatalog.updateMany({
+      where: { id: hadiahId, stock: { gt: 0 } },
       data: { stock: { decrement: 1 } },
     });
-    if (stockUpdate.stock < 0) {
-      throw new Error('Stock race — retry');
-    }
+    if (stockUpdate.count === 0) throw BadRequest(`Stok "${hadiah.nama}" habis.`);
 
-    // Deduct balance
-    await tx.jemaatPointBalance.upsert({
-      where: { jemaatId_cabangId: { jemaatId, cabangId: hadiah.cabangId } },
-      create: { jemaatId, cabangId: hadiah.cabangId, balance: -hadiah.pointCost },
-      update: { balance: { decrement: hadiah.pointCost } },
-    });
+    if (hadiah.pointCost > 0) {
+      const deducted = await tx.jemaatPointBalance.updateMany({
+        where: { jemaatId, cabangId: hadiah.cabangId, balance: { gte: hadiah.pointCost } },
+        data: { balance: { decrement: hadiah.pointCost } },
+      });
+      if (deducted.count === 0) {
+        const now = await tx.jemaatPointBalance.findUnique({
+          where: { jemaatId_cabangId: { jemaatId, cabangId: hadiah.cabangId } },
+          select: { balance: true },
+        });
+        throw BadRequest(`Point tidak cukup. Balance ${now?.balance ?? 0}, butuh ${hadiah.pointCost}.`);
+      }
+    }
 
     // Create redeem record dengan snapshot
     const redeem = await tx.hadiahRedeem.create({
@@ -175,7 +182,12 @@ giftStallRouter.post('/redeem', requireCkids(['gift']), async (req, res) => {
       },
     });
 
-    return redeem;
+    const bal = await tx.jemaatPointBalance.findUnique({
+      where: { jemaatId_cabangId: { jemaatId, cabangId: hadiah.cabangId } },
+      select: { balance: true },
+    });
+    const stk = await tx.hadiahKatalog.findUnique({ where: { id: hadiahId }, select: { stock: true } });
+    return Object.assign(redeem, { _newBalance: bal?.balance ?? 0, _newStock: stk?.stock ?? 0 });
   });
 
   audit(req, {
@@ -186,16 +198,16 @@ giftStallRouter.post('/redeem', requireCkids(['gift']), async (req, res) => {
     metadata: { jemaatId, hadiahId, pointDeducted: hadiah.pointCost },
   });
 
-  // Notif guardian anak — transparency + anti-fraud
-  const newBalance = currentBalance - hadiah.pointCost;
+  // Notif guardian anak — transparency + anti-fraud (saldo sebenarnya setelah transaksi).
+  const { _newBalance: newBalance, _newStock: newStock, ...redeemRow } = result;
   void notifyGiftRedeemed(jemaat.id, jemaat.namaLengkap, hadiah.nama, hadiah.pointCost, newBalance, result.id);
 
   res.status(201).json({
     success: true,
     data: {
-      redeem: result,
+      redeem: redeemRow,
       newBalance,
-      newStock: hadiah.stock - 1,
+      newStock,
     },
     message: `Redeem berhasil. Sisa balance: ${newBalance}`,
   });
@@ -250,6 +262,8 @@ giftStallRouter.post('/adjust-point', requireCkids(['adjust-point'], { manage: t
     select: { id: true, namaLengkap: true, isActive: true },
   });
   if (!jemaat || !jemaat.isActive) throw BadRequest('Jemaat tidak valid');
+  const cab = await prisma.cabangGereja.findUnique({ where: { id: cabangId }, select: { id: true } });
+  if (!cab) throw BadRequest('Cabang tidak valid');
 
   const result = await prisma.$transaction(async (tx) => {
     const balance = await tx.jemaatPointBalance.upsert({

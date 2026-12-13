@@ -747,6 +747,15 @@ reservasiRouter.post('/award-point', requireCkidsPoint, async (req, res) => {
   const cabangId = reservasi.ibadah.cabangId;
 
   const result = await prisma.$transaction(async (tx) => {
+    // Kunci per reservasi — kunci yang sama dengan point otomatis saat check-in
+    // (awardKidsCheckinPoint), supaya tombol "Beri poin" yang ditekan dobel / berbarengan
+    // dengan point otomatis tidak memberi point dua kali (2026-12).
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`kids-point:${reservasiId}`}))`;
+    const dup = await tx.pointTransaction.findFirst({
+      where: { source: 'KEHADIRAN_KIDS', referenceId: reservasiId },
+      select: { amount: true },
+    });
+    if (dup) throw BadRequest(`Point kehadiran untuk anak ini sudah diberikan (${dup.amount} pts).`);
     const balance = await tx.jemaatPointBalance.upsert({
       where: { jemaatId_cabangId: { jemaatId: reservasi.jemaatId, cabangId } },
       create: { jemaatId: reservasi.jemaatId, cabangId, balance: amount },

@@ -11,6 +11,7 @@ import { calendarDateOf, eventDateLabel, jamWithZone, tzOr } from './tz.js';
 import { eventEndsAt, eventStartsAt } from './event-time.js';
 import { eventReviews, toItem } from './service-review.js';
 import { rekapPendaftar } from './event-rekap.js';
+import { thumbDataUri } from './image-thumb.js';
 
 const DAY = 86_400_000;
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -297,7 +298,13 @@ export async function buildEventRecap(eventId: string) {
     prisma.eventPelayanan.findMany({ where: { eventId }, select: { pelayanan: { select: { nama: true } } } }),
     prisma.eventParticipation.groupBy({
       by: ['invitedByJemaatId'],
-      where: { eventId, status: { not: 'BATAL' }, invitedByJemaatId: { not: null } },
+      // Jiwa baru yang dibawa = tamu yang diajak; event yang mencatat kehadiran → yang hadir saja.
+      where: {
+        eventId,
+        invitedByJemaatId: { not: null },
+        jemaat: { isTamu: true },
+        ...(ev.butuhKehadiran ? { status: 'HADIR' as const } : { status: { not: 'BATAL' as const } }),
+      },
       _count: { _all: true },
       orderBy: { _count: { invitedByJemaatId: 'desc' } },
       take: 3,
@@ -305,12 +312,16 @@ export async function buildEventRecap(eventId: string) {
   ]);
   const rekap = rekapPendaftar(allRows, ev.quotaPeserta);
   const inviterNames = invites.length
-    ? await prisma.jemaat.findMany({ where: { id: { in: invites.map((i) => i.invitedByJemaatId!) } }, select: { id: true, namaLengkap: true } })
+    ? await prisma.jemaat.findMany({ where: { id: { in: invites.map((i) => i.invitedByJemaatId!) } }, select: { id: true, namaLengkap: true, fotoUrl: true } })
     : [];
-  const pengundang = invites.map((i) => ({
-    nama: inviterNames.find((j) => j.id === i.invitedByJemaatId)?.namaLengkap ?? '—',
-    jumlah: i._count._all,
-  }));
+  // Foto dikirim sebagai data URI kecil (thumbnail 160 px) supaya bisa digambar di
+  // canvas recap & tetap bisa diunduh (gambar dari /uploads langsung membuat canvas "tercemar").
+  const pengundang = await Promise.all(
+    invites.map(async (i) => {
+      const j = inviterNames.find((x) => x.id === i.invitedByJemaatId);
+      return { nama: j?.namaLengkap ?? '—', jumlah: i._count._all, foto: await thumbDataUri(j?.fotoUrl, 160) };
+    }),
+  );
   const n = (s: string) => grouped.find((g) => g.status === s)?._count._all ?? 0;
   const hadir = n('HADIR');
   const aktif = hadir + n('DAFTAR') + n('MENUNGGU_VERIFIKASI') + n('BAYAR');

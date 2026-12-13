@@ -61,3 +61,17 @@ export async function thumbUrl(url: string | null | undefined, size: number): Pr
   if (!ok) return url;
   return `${PUBLIC_UPLOADS_PREFIX}/_thumb/${size}/${relOut}${query ? `?${query}` : ''}`;
 }
+
+/** Thumbnail sebagai data URI (untuk canvas / embed). Null bila bukan gambar upload lokal atau gagal. */
+export async function thumbDataUri(url: string | null | undefined, size: number): Promise<string | null> {
+  if (!url) return null;
+  const t = await thumbUrl(url, size);
+  if (!t || !t.startsWith(`${PUBLIC_UPLOADS_PREFIX}/_thumb/`)) return null;
+  const rel = t.split('?')[0]!.slice(PUBLIC_UPLOADS_PREFIX.length + 1);
+  try {
+    const buf = await fs.readFile(path.join(UPLOADS_DIR, rel));
+    return `data:image/webp;base64,${buf.toString('base64')}`;
+  } catch {
+    return null;
+  }
+}

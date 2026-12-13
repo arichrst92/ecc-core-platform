@@ -3,7 +3,7 @@
 /**
  * Tab "Recap" detail event (2026-12): gambar recap untuk jemaat (16:9 untuk
  * presentasi / grup, 9:16 untuk story) — info esensial saja: gambar event, judul,
- * waktu, lokasi, hadir, New Comer, Visitor, pelayan & tim pelayanan. Rincian
+ * waktu, lokasi, hadir, New Comer, Visitor, pelayan & top 3 pembawa jiwa baru. Rincian
  * pendaftar (daftar lebih dulu vs walk-in) tampil sebagai tabel di bawah gambar. Digambar di browser (canvas) → unduh PNG.
  * Data: GET /admin/event/:id/recap.
  */
@@ -54,7 +54,8 @@ interface Recap {
     persenHadir: number | null;
   };
   pelayananNama?: string[];
-  pengundang?: { nama: string; jumlah: number }[];
+  /** Top 3 pembawa jiwa baru — foto = data URI thumbnail (null = tanpa foto). */
+  pengundang?: { nama: string; jumlah: number; foto?: string | null }[];
   adaGambar?: boolean;
 }
 interface Rincian {
@@ -119,11 +120,18 @@ function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, 
 /**
  * Gambar recap untuk dibagikan ke jemaat — hanya info esensial (2026-12):
  * gambar event (rasio asli, hero 3:2 = 1600×1067), judul, waktu, lokasi,
- * maks 4 angka (hadir, New Comer, Visitor, pelayan) dan ucapan terima kasih untuk
- * tim pelayanan. Angka internal (kuota, batal, walk-in, pengundang) serta ulasan &
+ * maks 4 angka (hadir, New Comer, Visitor, pelayan) dan top 3 pembawa jiwa baru
+ * (foto + nama + jumlah). Angka internal (kuota, batal, walk-in, pengundang) serta ulasan &
  * rating tidak ditampilkan di sini.
  */
-function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement | null, logo: HTMLImageElement | null) {
+function draw(
+  cv: HTMLCanvasElement,
+  d: Recap,
+  fmt: Fmt,
+  hero: HTMLImageElement | null,
+  logo: HTMLImageElement | null,
+  fotos: (HTMLImageElement | null)[] = [],
+) {
   const [W, H] = SIZE[fmt];
   cv.width = W;
   cv.height = H;
@@ -222,7 +230,7 @@ function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement 
   const cols = story || (!story && hero) ? 2 : tiles.length;
   const gap = 20;
   const tWidth = (tw - gap * (cols - 1)) / cols;
-  const tH = story ? 190 : 176;
+  const tH = 176;
   y += story ? 40 : 36;
   tiles.forEach((t, k) => {
     const cx = tx + (k % cols) * (tWidth + gap);
@@ -237,44 +245,79 @@ function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement 
       size -= 2;
       ctx.font = `900 ${size}px ${FONT}`;
     }
-    ctx.fillText(t.v, cx + 24, cy + (story ? 84 : 78));
-    if (t.star) star(ctx, cx + 24 + ctx.measureText(t.v).width + 30, cy + (story ? 60 : 56), 20, '#FDE047');
+    ctx.fillText(t.v, cx + 24, cy + 78);
+    if (t.star) star(ctx, cx + 24 + ctx.measureText(t.v).width + 30, cy + 56, 20, '#FDE047');
     ctx.fillStyle = '#fff';
     ctx.font = `700 ${story ? 30 : 28}px ${FONT}`;
-    ctx.fillText(t.l, cx + 24, cy + (story ? 128 : 120));
+    ctx.fillText(t.l, cx + 24, cy + 120);
     if (t.s) {
       ctx.font = `500 ${story ? 22 : 21}px ${FONT}`;
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fillText(wrap(ctx, t.s, tWidth - 48, 1)[0] ?? '', cx + 24, cy + (story ? 162 : 154));
+      ctx.fillText(wrap(ctx, t.s, tWidth - 48, 1)[0] ?? '', cx + 24, cy + 154);
     }
   });
   y += Math.ceil(tiles.length / cols) * (tH + gap);
 
-  // ---- Terima kasih untuk tim pelayanan yang bertugas (bila ada & muat)
+  // ---- Top 3 pembawa jiwa baru: foto + nama + jumlah jiwa baru yang dibawa (bila ada & muat)
   const footerY = H - (story ? 70 : 44);
-  const pel = d.pelayananNama ?? [];
-  if (pel.length) {
+  const top = (d.pengundang ?? []).filter((x) => x.jumlah > 0).slice(0, 3);
+  if (top.length) {
     // Wide + gambar: di bawah gambar (kolom kiri); selainnya di bawah angka.
     const underHero = !story && !!hero;
     const qy = (underHero ? hy + hh : y) + (story ? 20 : 26);
     const qx = P;
     const qw = underHero ? hw : W - P * 2;
-    const room = footerY - 34 - qy;
-    if (room >= (story ? 150 : 110)) {
-      ctx.font = `600 ${story ? 30 : 27}px ${FONT}`;
-      const lh = story ? 42 : 36;
-      const maxL = Math.max(1, Math.min(3, Math.floor((room - (story ? 84 : 70)) / lh)));
-      const ls = wrap(ctx, pel.join(' · '), qw - 56, maxL);
-      const boxH = Math.min(room, ls.length * lh + (story ? 84 : 70));
+    const boxH = story ? 224 : 210;
+    if (footerY - 34 - qy >= boxH) {
       ctx.fillStyle = '#fff';
       rr(ctx, qx, qy, qw, boxH, 26);
       ctx.fill();
       ctx.font = `800 ${story ? 24 : 21}px ${FONT}`;
       ctx.fillStyle = '#C2410C';
-      ctx.fillText('TERIMA KASIH TIM PELAYANAN', qx + 28, qy + (story ? 42 : 38));
-      ctx.font = `600 ${story ? 30 : 27}px ${FONT}`;
-      ctx.fillStyle = '#7C2D12';
-      ls.forEach((l, k) => ctx.fillText(l, qx + 28, qy + (story ? 84 : 74) + k * lh));
+      ctx.fillText('TOP 3 PEMBAWA JIWA BARU', qx + 28, qy + (story ? 44 : 38));
+      const colW = (qw - 56) / 3;
+      const av = story ? 84 : 80;
+      top.forEach((p, k) => {
+        const cx = qx + 28 + k * colW + colW / 2;
+        const ay = qy + (story ? 60 : 56);
+        // Foto bulat (atau inisial)
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, ay + av / 2, av / 2, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        const img = fotos[d.pengundang!.indexOf(p)] ?? null;
+        if (img) {
+          const sc = Math.max(av / img.width, av / img.height);
+          ctx.drawImage(img, cx - (img.width * sc) / 2, ay + av / 2 - (img.height * sc) / 2, img.width * sc, img.height * sc);
+        } else {
+          const gg = ctx.createLinearGradient(cx - av / 2, ay, cx + av / 2, ay + av);
+          gg.addColorStop(0, '#FB923C');
+          gg.addColorStop(1, '#C2410C');
+          ctx.fillStyle = gg;
+          ctx.fillRect(cx - av / 2, ay, av, av);
+          ctx.fillStyle = '#fff';
+          ctx.font = `800 ${Math.round(av * 0.38)}px ${FONT}`;
+          const ini = p.nama
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase() ?? '')
+            .join('');
+          ctx.textAlign = 'center';
+          ctx.fillText(ini, cx, ay + av / 2 + av * 0.13);
+          ctx.textAlign = 'left';
+        }
+        ctx.restore();
+        // Nama (1 baris) + jumlah
+        ctx.textAlign = 'center';
+        ctx.font = `700 ${story ? 26 : 22}px ${FONT}`;
+        ctx.fillStyle = '#7C2D12';
+        ctx.fillText(wrap(ctx, p.nama, colW - 16, 1)[0] ?? '', cx, ay + av + (story ? 36 : 34));
+        ctx.font = `600 ${story ? 22 : 19}px ${FONT}`;
+        ctx.fillStyle = '#C2410C';
+        ctx.fillText(`${nf(p.jumlah)} jiwa baru`, cx, ay + av + (story ? 64 : 60));
+        ctx.textAlign = 'left';
+      });
     }
   }
   // Kaki
@@ -293,7 +336,11 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
     queryFn: async () => (await apiClient.get<{ data: Recap }>(`/admin/event/${eventId}/recap`)).data.data,
     staleTime: 60_000,
   });
-  const [imgs, setImgs] = useState<{ hero: HTMLImageElement | null; logo: HTMLImageElement | null }>({ hero: null, logo: null });
+  const [imgs, setImgs] = useState<{ hero: HTMLImageElement | null; logo: HTMLImageElement | null; fotos: (HTMLImageElement | null)[] }>({
+    hero: null,
+    logo: null,
+    fotos: [],
+  });
 
   useEffect(() => {
     if (!q.data) return;
@@ -312,8 +359,9 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
           hero = null;
         }
       }
+      const fotos = await Promise.all((q.data!.pengundang ?? []).map((p) => (p.foto ? loadImg(p.foto, false) : Promise.resolve(null))));
       if (!off) {
-        setImgs({ hero, logo });
+        setImgs({ hero, logo, fotos });
         setHeroBlocked(!!q.data!.heroImageUrl && !hero);
       }
     })();
@@ -324,8 +372,8 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
 
   const useHero = withHero && !heroBlocked ? imgs.hero : null;
   useEffect(() => {
-    if (q.data && cv.current) draw(cv.current, q.data, fmt, useHero, imgs.logo);
-  }, [q.data, fmt, useHero, imgs.logo]);
+    if (q.data && cv.current) draw(cv.current, q.data, fmt, useHero, imgs.logo, imgs.fotos);
+  }, [q.data, fmt, useHero, imgs.logo, imgs.fotos]);
 
   const download = () => {
     const c = cv.current;

@@ -34,6 +34,27 @@ interface Recap {
   kutipan: { teks: string; nama: string; rating: number } | null;
   /** Hadir: daftar lebih dulu vs walk-in (null = event tidak mencatat kehadiran). */
   rincian?: { terdaftar: Rincian; walkIn: Rincian } | null;
+  // Info lengkap (server 2026-12)
+  ringkasan?: string | null;
+  target?: string;
+  biaya?: string;
+  tags?: string[];
+  eventAnak?: boolean;
+  rekap?: {
+    totalPendaftar: number;
+    hadir: number;
+    hadirDaftar: number;
+    hadirWalkIn: number;
+    belumHadir: number;
+    batal: Record<'NO_SHOW' | 'MANDIRI' | 'ADMIN' | 'FORM_AUTO' | 'LAINNYA', number>;
+    batalTotal: number;
+    kuota: number | null;
+    kehadiranDari: number;
+    persenHadir: number | null;
+  };
+  pelayananNama?: string[];
+  pengundang?: { nama: string; jumlah: number }[];
+  adaGambar?: boolean;
 }
 interface Rincian {
   total: number;
@@ -43,8 +64,8 @@ interface Rincian {
 }
 
 type Fmt = 'wide' | 'story';
-const SIZE: Record<Fmt, [number, number]> = { wide: [1280, 720], story: [1080, 1920] };
-const apiBase = process.env.NEXT_PUBLIC_CORE_API_URL ?? '';
+// Resolusi tinggi supaya semua info muat & tajam (16:9 Full HD, story 9:16).
+const SIZE: Record<Fmt, [number, number]> = { wide: [1920, 1080], story: [1080, 1920] };
 const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
 function loadImg(src: string, cors: boolean): Promise<HTMLImageElement | null> {
@@ -100,6 +121,7 @@ function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement 
   cv.height = H;
   const ctx = cv.getContext('2d')!;
   const story = fmt === 'story';
+  const nf = (n: number) => n.toLocaleString('id-ID');
   // Latar gradasi oranye ECC
   const g = ctx.createLinearGradient(0, 0, W, H);
   g.addColorStop(0, '#FB923C');
@@ -109,136 +131,204 @@ function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement 
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(255,255,255,0.08)';
   ctx.beginPath();
-  ctx.arc(W * 0.92, H * 0.1, W * 0.22, 0, Math.PI * 2);
+  ctx.arc(W * 0.92, H * 0.08, W * 0.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(W * 0.05, H * 0.95, W * 0.18, 0, Math.PI * 2);
+  ctx.arc(W * 0.04, H * 0.96, W * 0.16, 0, Math.PI * 2);
   ctx.fill();
 
-  const P = story ? 80 : 64;
-  let y = story ? 110 : 64;
-  // Gambar event (bila boleh dimuat)
+  const P = story ? 70 : 80;
+  // ---- Baris atas: label + logo
+  let y = story ? 70 : 60;
+  ctx.font = `800 ${story ? 28 : 26}px ${FONT}`;
+  const pill = (text: string, x: number, bg: string) => {
+    const w = ctx.measureText(text).width + 40;
+    ctx.fillStyle = bg;
+    rr(ctx, x, y, w, story ? 52 : 50, 26);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, x + 20, y + (story ? 36 : 35));
+    return x + w + 12;
+  };
+  let px = pill('RECAP EVENT', P, 'rgba(255,255,255,0.22)');
+  if (d.eventAnak) px = pill('EVENT ANAK', px, 'rgba(124,45,18,0.35)');
+  if (logo) {
+    const lh = story ? 64 : 60;
+    const lw = (logo.width / logo.height) * lh;
+    ctx.fillStyle = '#fff';
+    rr(ctx, W - P - lw - 24, y - 6, lw + 24, lh + 12, 16);
+    ctx.fill();
+    ctx.drawImage(logo, W - P - lw - 12, y, lw, lh);
+  }
+  y += story ? 90 : 92;
+
+  // ---- Gambar event: wide = kanan atas, story = selebar kartu di atas judul
+  const heroW = story ? W - P * 2 : 720;
+  // Story: gambar dipotong lebih pendek supaya semua info muat.
+  const heroH = story ? 330 : Math.round((heroW * 9) / 16);
+  const heroX = story ? P : W - P - heroW;
+  const heroY = y;
   if (hero) {
-    const hw = story ? W - P * 2 : 420;
-    const hh = story ? Math.round(hw * 9 / 16) : 236;
-    const hx = story ? P : W - P - hw;
-    const hy = story ? y + 130 : 150;
     ctx.save();
-    rr(ctx, hx, hy, hw, hh, 28);
+    rr(ctx, heroX, heroY, heroW, heroH, 28);
     ctx.clip();
-    const s = Math.max(hw / hero.width, hh / hero.height);
-    ctx.drawImage(hero, hx + (hw - hero.width * s) / 2, hy + (hh - hero.height * s) / 2, hero.width * s, hero.height * s);
+    const sc = Math.max(heroW / hero.width, heroH / hero.height);
+    ctx.drawImage(hero, heroX + (heroW - hero.width * sc) / 2, heroY + (heroH - hero.height * sc) / 2, hero.width * sc, hero.height * sc);
     ctx.restore();
   }
-  // Label + logo
-  ctx.fillStyle = 'rgba(255,255,255,0.2)';
-  ctx.font = `700 ${story ? 30 : 20}px ${FONT}`;
-  const lab = 'RECAP EVENT';
-  const lw = ctx.measureText(lab).width + 36;
-  rr(ctx, P, y, lw, story ? 54 : 38, 30);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.fillText(lab, P + 18, y + (story ? 38 : 26));
-  if (logo) {
-    const lh = story ? 70 : 46;
-    const lwid = (logo.width / logo.height) * lh;
+  if (story && hero) y += heroH + 40;
+  // Lebar kolom teks (wide + gambar → kolom kiri).
+  const tw = !story && hero ? W - P * 2 - heroW - 60 : W - P * 2;
+
+  const lines = (text: string, font: string, color: string, maxLines: number, lh: number) => {
+    ctx.font = font;
+    ctx.fillStyle = color;
+    for (const l of wrap(ctx, text, tw, maxLines)) {
+      y += lh;
+      ctx.fillText(l, P, y);
+    }
+  };
+  // ---- Judul & ringkasan
+  lines(d.judul, `800 ${story ? 70 : 66}px ${FONT}`, '#fff', 2, story ? 80 : 76);
+  if (d.ringkasan) {
+    y += 8;
+    lines(d.ringkasan, `500 ${story ? 32 : 28}px ${FONT}`, 'rgba(255,255,255,0.92)', 2, story ? 42 : 38);
+  }
+  // ---- Info: waktu, lokasi (dibungkus, tidak menembus batas), sasaran & biaya
+  y += story ? 22 : 18;
+  const info = (label: string, value: string, maxLines: number) => {
+    ctx.font = `700 ${story ? 26 : 24}px ${FONT}`;
+    const lw = ctx.measureText(label).width + 14;
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillText(label, P, y + (story ? 36 : 32));
+    ctx.font = `600 ${story ? 30 : 28}px ${FONT}`;
     ctx.fillStyle = '#fff';
-    rr(ctx, W - P - lwid - 20, y - 6, lwid + 20, lh + 12, 14);
-    ctx.fill();
-    ctx.drawImage(logo, W - P - lwid - 10, y, lwid, lh);
+    const ls = wrap(ctx, value, tw - lw, maxLines);
+    ls.forEach((l, k) => ctx.fillText(l, P + lw, y + (story ? 36 : 32) + k * (story ? 40 : 36)));
+    y += Math.max(1, ls.length) * (story ? 40 : 36) + (story ? 10 : 8);
+  };
+  info('WAKTU', `${d.tanggal} · ${d.jam}`, 2);
+  if (d.lokasi) info('LOKASI', d.lokasi, 2);
+  info('UNTUK', [d.target ?? d.tempat, d.biaya ? `Biaya: ${d.biaya}` : null].filter(Boolean).join(' · '), 2);
+  if (d.tags?.length) {
+    ctx.font = `600 ${story ? 24 : 22}px ${FONT}`;
+    let tx = P;
+    const th = story ? 40 : 38;
+    for (const t of d.tags.slice(0, 8)) {
+      const w = ctx.measureText(`#${t}`).width + 26;
+      if (tx + w > P + tw) break;
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      rr(ctx, tx, y + 4, w, th, 19);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(`#${t}`, tx + 13, y + 4 + th * 0.68);
+      tx += w + 10;
+    }
+    y += th + 14;
   }
-  y += story ? 100 : 72;
-  if (story && hero) y += Math.round((W - P * 2) * 9 / 16) + 60;
-  // Judul
-  ctx.fillStyle = '#fff';
-  ctx.font = `800 ${story ? 76 : 50}px ${FONT}`;
-  const tw = story ? W - P * 2 : hero ? W - P * 2 - 460 : W - P * 2;
-  for (const l of wrap(ctx, d.judul, tw, 2)) {
-    y += story ? 84 : 56;
-    ctx.fillText(l, P, y);
-  }
-  ctx.font = `500 ${story ? 32 : 22}px ${FONT}`;
-  ctx.fillStyle = 'rgba(255,255,255,0.88)';
-  y += story ? 66 : 42;
-  ctx.fillText(`${d.tanggal} · ${d.jam}`, P, y);
-  const loc = [d.lokasi, d.tempat].filter(Boolean).join(' · ');
-  if (loc) {
-    y += story ? 44 : 30;
-    ctx.fillText(loc, P, y);
-  }
-  // Angka besar
-  y += story ? 210 : 136;
-  ctx.fillStyle = '#fff';
-  ctx.font = `900 ${story ? 190 : 120}px ${FONT}`;
-  const big = d.angka.utama.toLocaleString('id-ID');
-  ctx.fillText(big, P, y);
-  const bw = ctx.measureText(big).width;
-  ctx.font = `700 ${story ? 40 : 28}px ${FONT}`;
-  ctx.fillText(d.angka.utamaLabel, P + bw + 20, y - (story ? 30 : 18));
-  if (d.angka.persenHadir != null) {
-    ctx.font = `500 ${story ? 30 : 20}px ${FONT}`;
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillText(`${d.angka.persenHadir}% dari ${d.angka.terdaftar.toLocaleString('id-ID')} terdaftar`, P + bw + 20, y + 6);
-  }
-  if (d.rincian) {
-    y += story ? 64 : 38;
-    ctx.font = `600 ${story ? 32 : 21}px ${FONT}`;
-    ctx.fillStyle = '#fff';
-    const f = (n: number) => n.toLocaleString('id-ID');
-    ctx.fillText(`${f(d.rincian.terdaftar.total)} daftar lebih dulu  ·  ${f(d.rincian.walkIn.total)} walk-in (datang tanpa daftar)`, P, y);
-  }
-  // Kartu angka
-  const tiles = [
-    { v: d.angka.newComer, l: 'New Comer' },
-    { v: d.angka.visitor, l: 'Visitor' },
-    { v: d.angka.petugas, l: `petugas · ${d.angka.pelayanan} pelayanan` },
-    ...(d.angka.rating != null ? [{ v: d.angka.rating, l: `rating · ${d.angka.ulasan} ulasan`, star: true }] : []),
-  ];
-  const cols = story ? 2 : tiles.length;
-  const gap = story ? 24 : 16;
-  const tWidth = ((story ? W : hero ? W - 460 : W) - P * 2 - gap * (cols - 1)) / cols;
-  const tH = story ? 170 : 112;
-  y += story ? 60 : 36;
-  tiles.forEach((t, i) => {
-    const cx = P + (i % cols) * (tWidth + gap);
-    const cy = y + Math.floor(i / cols) * (tH + gap);
+  if (!story && hero) y = Math.max(y, heroY + heroH);
+
+  // ---- Kartu angka
+  const r = d.rekap;
+  const ad = d.butuhKehadiran;
+  type Tile = { v: string; l: string; s?: string; star?: boolean };
+  const tiles: Tile[] = r
+    ? [
+        { v: `${nf(r.totalPendaftar)}${r.kuota ? `/${nf(r.kuota)}` : ''}`, l: 'Total pendaftar', s: r.kuota ? 'dari kuota' : '' },
+        ...(ad
+          ? [
+              { v: `${nf(r.hadir)}${r.persenHadir != null ? ` · ${r.persenHadir}%` : ''}`, l: 'Hadir', s: r.kuota ? `dari kuota ${nf(r.kuota)}` : 'dari pendaftar' },
+              { v: nf(r.hadirWalkIn), l: 'Walk-in', s: `+ ${nf(r.hadirDaftar)} pendaftar hadir` },
+            ]
+          : []),
+        { v: nf(d.angka.newComer), l: 'New Comer' },
+        { v: nf(d.angka.visitor), l: 'Visitor' },
+        { v: nf(r.batalTotal), l: 'Batal', s: `Tidak hadir ${nf(r.batal.NO_SHOW)} · Mandiri ${nf(r.batal.MANDIRI)} · Admin ${nf(r.batal.ADMIN)}` },
+        { v: nf(d.angka.petugas), l: 'Petugas', s: `${nf(d.angka.pelayanan)} pelayanan` },
+        ...(d.angka.rating != null ? [{ v: String(d.angka.rating), l: 'Rating', s: `${nf(d.angka.ulasan)} ulasan`, star: true }] : []),
+      ]
+    : [
+        { v: nf(d.angka.utama), l: d.angka.utamaLabel },
+        { v: nf(d.angka.newComer), l: 'New Comer' },
+        { v: nf(d.angka.visitor), l: 'Visitor' },
+        { v: nf(d.angka.petugas), l: 'Petugas', s: `${nf(d.angka.pelayanan)} pelayanan` },
+      ];
+  const cols = story ? 3 : Math.min(tiles.length, 8);
+  const gap = story ? 20 : 16;
+  const tWidth = (W - P * 2 - gap * (cols - 1)) / cols;
+  const tH = story ? 164 : 196;
+  y += story ? 34 : 30;
+  tiles.forEach((t, k) => {
+    const cx = P + (k % cols) * (tWidth + gap);
+    const cy = y + Math.floor(k / cols) * (tH + gap);
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    rr(ctx, cx, cy, tWidth, tH, 22);
+    rr(ctx, cx, cy, tWidth, tH, 24);
     ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.font = `800 ${story ? 64 : 42}px ${FONT}`;
-    const txt = typeof t.v === 'number' && !('star' in t) ? t.v.toLocaleString('id-ID') : String(t.v);
-    ctx.fillText(txt, cx + 22, cy + (story ? 82 : 54));
-    if ('star' in t) star(ctx, cx + 22 + ctx.measureText(txt).width + (story ? 34 : 24), cy + (story ? 60 : 40), story ? 24 : 16, '#FDE047');
-    ctx.font = `500 ${story ? 28 : 18}px ${FONT}`;
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillText(t.l, cx + 22, cy + (story ? 130 : 88));
+    let size = story ? 50 : 52;
+    ctx.font = `800 ${size}px ${FONT}`;
+    while (ctx.measureText(t.v).width > tWidth - 44 - (t.star ? 40 : 0) && size > 26) {
+      size -= 2;
+      ctx.font = `800 ${size}px ${FONT}`;
+    }
+    ctx.fillText(t.v, cx + 22, cy + (story ? 66 : 70));
+    if (t.star) star(ctx, cx + 22 + ctx.measureText(t.v).width + 26, cy + (story ? 48 : 52), 17, '#FDE047');
+    // Label diperkecil bila tidak muat (tidak dipotong "…").
+    let ls = story ? 25 : 24;
+    ctx.font = `700 ${ls}px ${FONT}`;
+    while (ctx.measureText(t.l).width > tWidth - 44 && ls > 16) {
+      ls -= 1;
+      ctx.font = `700 ${ls}px ${FONT}`;
+    }
+    ctx.fillStyle = '#fff';
+    ctx.fillText(t.l, cx + 22, cy + (story ? 102 : 108));
+    if (t.s) {
+      ctx.font = `500 ${story ? 19 : 18}px ${FONT}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      wrap(ctx, t.s, tWidth - 44, 3).forEach((l, k2) => ctx.fillText(l, cx + 22, cy + (story ? 130 : 136) + k2 * 22));
+    }
   });
   y += Math.ceil(tiles.length / cols) * (tH + gap);
-  // Kutipan
-  if (d.kutipan) {
-    const qh = story ? 300 : 0;
-    if (story || H - y > 120) {
-      const qx = P;
-      const qw = (story ? W : hero ? W - 460 : W) - P * 2;
-      const qy = y + (story ? 30 : 12);
-      ctx.font = `italic 500 ${story ? 36 : 22}px ${FONT}`;
-      const lines = wrap(ctx, `“${d.kutipan.teks}”`, qw - 48, story ? 4 : 2);
-      const boxH = Math.max(qh, lines.length * (story ? 48 : 30) + (story ? 90 : 56));
-      ctx.fillStyle = '#fff';
-      rr(ctx, qx, qy, qw, boxH, 24);
+
+  // ---- Kotak bawah: pengundang teratas, pelayanan, ulasan terbaik
+  let boxes: { judul: string; isi: string[]; quote?: boolean }[] = [];
+  if (d.pengundang?.length) boxes.push({ judul: 'Pengundang teratas', isi: d.pengundang.map((x, k) => `${k + 1}. ${x.nama} — ${nf(x.jumlah)} tamu`) });
+  if (d.pelayananNama?.length) boxes.push({ judul: 'Pelayanan bertugas', isi: [d.pelayananNama.join(' · ')] });
+  if (d.kutipan) boxes.push({ judul: `Kata jemaat — ${d.kutipan.nama}`, isi: [`“${d.kutipan.teks}”`], quote: true });
+  const footerY = H - (story ? 70 : 44);
+  const spaceLeft = footerY - y - (story ? 40 : 30);
+  if (story) {
+    // Story: dua kotak berdampingan per baris, sebanyak yang muat (ulasan & pengundang didahulukan).
+    const rows = Math.max(0, Math.floor((spaceLeft + 18) / (170 + 18)));
+    boxes = [...boxes.filter((b) => b.quote), ...boxes.filter((b) => !b.quote)].slice(0, rows * 2);
+  }
+  if (boxes.length && spaceLeft > 140) {
+    const bCols = story ? Math.min(2, boxes.length) : boxes.length;
+    const bGap = story ? 18 : 16;
+    const bW = (W - P * 2 - bGap * (bCols - 1)) / bCols;
+    const bRows = Math.ceil(boxes.length / bCols);
+    const bH = story ? Math.min(260, (spaceLeft - bGap * (bRows - 1)) / bRows) : Math.min(230, spaceLeft);
+    boxes.forEach((b, k) => {
+      const bx = P + (k % bCols) * (bW + bGap);
+      const by = y + Math.floor(k / bCols) * (bH + bGap);
+      ctx.fillStyle = b.quote ? '#fff' : 'rgba(255,255,255,0.16)';
+      rr(ctx, bx, by, bW, bH, 24);
       ctx.fill();
-      ctx.fillStyle = '#9A3412';
-      lines.forEach((l, i) => ctx.fillText(l, qx + 24, qy + (story ? 60 : 38) + i * (story ? 48 : 30)));
-      ctx.font = `700 ${story ? 28 : 17}px ${FONT}`;
-      ctx.fillStyle = '#C2410C';
-      ctx.fillText(`— ${d.kutipan.nama}`, qx + 24, qy + boxH - (story ? 30 : 16));
-    }
+      ctx.font = `800 ${story ? 24 : 21}px ${FONT}`;
+      ctx.fillStyle = b.quote ? '#C2410C' : 'rgba(255,255,255,0.8)';
+      ctx.fillText(wrap(ctx, b.judul.toUpperCase(), bW - 44, 1)[0] ?? '', bx + 22, by + (story ? 42 : 38));
+      ctx.font = `${b.quote ? 'italic 500' : '600'} ${story ? 28 : 24}px ${FONT}`;
+      ctx.fillStyle = b.quote ? '#9A3412' : '#fff';
+      const lh = story ? 38 : 32;
+      const maxL = Math.max(1, Math.floor((bH - (story ? 64 : 58)) / lh));
+      const out = b.isi.flatMap((t) => wrap(ctx, t, bW - 44, maxL)).slice(0, maxL);
+      out.forEach((l, k2) => ctx.fillText(l, bx + 22, by + (story ? 86 : 76) + k2 * lh));
+    });
   }
   // Kaki
-  ctx.font = `600 ${story ? 28 : 16}px ${FONT}`;
+  ctx.font = `600 ${story ? 28 : 24}px ${FONT}`;
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fillText('Els App · ECC Church', P, H - (story ? 70 : 28));
+  ctx.fillText('Els App · ECC Church', P, footerY);
 }
 
 export function EventRecapTab({ eventId }: { eventId: string }) {
@@ -258,14 +348,27 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
     let off = false;
     void (async () => {
       const logo = await loadImg('/logo-ecc-church.webp', false);
-      const h = q.data!.heroImageUrl;
-      const hero = h ? await loadImg(/^https?:/.test(h) ? h : `${apiBase}${h}`, true) : null;
-      if (!off) setImgs({ hero, logo });
+      // Gambar event diambil lewat API (blob) — bukan langsung dari /uploads — supaya
+      // canvas tetap boleh diunduh sebagai PNG (2026-12).
+      let hero: HTMLImageElement | null = null;
+      if (q.data!.heroImageUrl) {
+        try {
+          const blob = (await apiClient.get(`/admin/event/${eventId}/recap/hero`, { responseType: 'blob' })).data as Blob;
+          const url = URL.createObjectURL(blob);
+          hero = await loadImg(url, false);
+        } catch {
+          hero = null;
+        }
+      }
+      if (!off) {
+        setImgs({ hero, logo });
+        setHeroBlocked(!!q.data!.heroImageUrl && !hero);
+      }
     })();
     return () => {
       off = true;
     };
-  }, [q.data]);
+  }, [q.data, eventId]);
 
   const useHero = withHero && !heroBlocked ? imgs.hero : null;
   useEffect(() => {
@@ -324,7 +427,7 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
         </button>
       </div>
       {q.data.rincian ? <RincianTable r={q.data.rincian} /> : null}
-      {heroBlocked ? <p className="text-xs text-amber-700">Gambar event tidak bisa ikut diunduh dari server ini, jadi recap dibuat tanpa gambar event.</p> : null}
+      {heroBlocked ? <p className="text-xs text-amber-700">Gambar event tidak bisa dimuat, jadi recap dibuat tanpa gambar event.</p> : null}
       <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-3 flex justify-center">
         <canvas ref={cv} className="rounded-xl shadow-sm" style={{ width: fmt === 'wide' ? '100%' : 'min(360px, 100%)', maxWidth: fmt === 'wide' ? 960 : 360, height: 'auto' }} />
       </div>

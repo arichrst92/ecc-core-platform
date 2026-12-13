@@ -78,6 +78,8 @@ import { createWalkInParticipation, walkInAllowed } from '../../lib/event-walkin
 import { buildEventVisual } from '../../lib/event-visual.js';
 import { buildEventAnalisa } from '../../lib/event-analisa.js';
 import { buildEventDampak, buildEventLive, buildEventRecap } from '../../lib/event-impact.js';
+import path from 'node:path';
+import { PUBLIC_UPLOADS_PREFIX, UPLOADS_DIR } from '../../lib/storage.js';
 import { BATAL_KETERANGAN, BATAL_LABEL, rekapPendaftar } from '../../lib/event-rekap.js';
 import { buildEventRules } from '../../lib/event-rules-text.js';
 import {
@@ -1827,6 +1829,21 @@ eventRouter.get('/:id/live', W('read'), async (req, res) => {
 });
 eventRouter.get('/:id/recap', W('read'), async (req, res) => {
   res.json({ success: true, data: await buildEventRecap(req.params.id) });
+});
+// Gambar event untuk recap (2026-12): dikirim lewat API (bukan /uploads langsung) supaya
+// canvas di Portal boleh mengekspor PNG — gambar dari domain lain tanpa izin CORS
+// membuat canvas "tercemar" dan tombol Unduh gagal.
+eventRouter.get('/:id/recap/hero', W('read'), async (req, res) => {
+  const ev = await prisma.event.findUnique({ where: { id: req.params.id }, select: { heroImageUrl: true } });
+  const url = ev?.heroImageUrl?.split('?')[0] ?? '';
+  if (!url.startsWith(`${PUBLIC_UPLOADS_PREFIX}/`)) throw NotFound('Event ini belum punya gambar.');
+  const rel = path.posix.normalize(url.slice(PUBLIC_UPLOADS_PREFIX.length + 1));
+  const abs = path.join(UPLOADS_DIR, rel);
+  if (rel.startsWith('..') || !abs.startsWith(UPLOADS_DIR + path.sep)) throw NotFound('Gambar tidak ditemukan.');
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.sendFile(abs, (err) => {
+    if (err && !res.headersSent) res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Gambar tidak ditemukan.' } });
+  });
 });
 
 // Analisa (Portal → detail event, 2026-12): temuan & saran berbahasa sederhana.

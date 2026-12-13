@@ -10,6 +10,7 @@ import { NotFound } from './errors.js';
 import { calendarDateOf, eventDateLabel, jamWithZone, tzOr } from './tz.js';
 import { eventEndsAt, eventStartsAt } from './event-time.js';
 import { eventReviews, toItem } from './service-review.js';
+import { rekapPendaftar } from './event-rekap.js';
 
 const DAY = 86_400_000;
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -29,6 +30,11 @@ async function loadEvent(eventId: string) {
       heroImageUrl: true,
       quotaPeserta: true,
       butuhKehadiran: true,
+      ringkasan: true,
+      tags: true,
+      tipeBayar: true,
+      nominal: true,
+      isKidsEvent: true,
       cabang: { select: { nama: true, kota: true, timezone: true } },
       sinode: { select: { nama: true } },
     },
@@ -282,6 +288,29 @@ export async function buildEventRecap(eventId: string) {
     eventReviews([eventId]),
     hadirRincian(eventId),
   ]);
+  // Rekap pendaftar (rumus sama dengan detail event & export) + pengundang teratas & pelayanan.
+  const [allRows, pelNames, invites] = await Promise.all([
+    prisma.eventParticipation.findMany({
+      where: { eventId },
+      select: { status: true, cancelReason: true, checkinMethod: true, registeredAt: true, attendedAt: true },
+    }),
+    prisma.eventPelayanan.findMany({ where: { eventId }, select: { pelayanan: { select: { nama: true } } } }),
+    prisma.eventParticipation.groupBy({
+      by: ['invitedByJemaatId'],
+      where: { eventId, status: { not: 'BATAL' }, invitedByJemaatId: { not: null } },
+      _count: { _all: true },
+      orderBy: { _count: { invitedByJemaatId: 'desc' } },
+      take: 3,
+    }),
+  ]);
+  const rekap = rekapPendaftar(allRows, ev.quotaPeserta);
+  const inviterNames = invites.length
+    ? await prisma.jemaat.findMany({ where: { id: { in: invites.map((i) => i.invitedByJemaatId!) } }, select: { id: true, namaLengkap: true } })
+    : [];
+  const pengundang = invites.map((i) => ({
+    nama: inviterNames.find((j) => j.id === i.invitedByJemaatId)?.namaLengkap ?? '—',
+    jumlah: i._count._all,
+  }));
   const n = (s: string) => grouped.find((g) => g.status === s)?._count._all ?? 0;
   const hadir = n('HADIR');
   const aktif = hadir + n('DAFTAR') + n('MENUNGGU_VERIFIKASI') + n('BAYAR');
@@ -319,5 +348,15 @@ export async function buildEventRecap(eventId: string) {
     // Hanya event yang mencatat kehadiran: hadir terdaftar vs walk-in.
     rincian: ad ? rincian : null,
     kutipan: quote ? { teks: quote.komentar!.trim(), nama: quote.nama, rating: quote.rating } : null,
+    // Info tambahan (2026-12) — semua yang ada di kartu detail event.
+    ringkasan: ev.ringkasan?.trim() || null,
+    target: ev.cabang ? `Cabang ${ev.cabang.nama}` : ev.sinode ? `Sinode ${ev.sinode.nama}` : 'Semua cabang',
+    biaya: ev.tipeBayar === 'GRATIS' ? 'Gratis' : ev.tipeBayar === 'NOMINAL_BEBAS' ? 'Sukarela' : `Rp ${Number(ev.nominal ?? 0).toLocaleString('id-ID')}`,
+    tags: ev.tags ?? [],
+    eventAnak: ev.isKidsEvent,
+    rekap,
+    pelayananNama: pelNames.map((p) => p.pelayanan.nama),
+    pengundang,
+    adaGambar: !!ev.heroImageUrl,
   };
 }

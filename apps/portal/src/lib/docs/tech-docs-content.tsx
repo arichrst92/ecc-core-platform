@@ -732,6 +732,7 @@ pm2 status`,
           ['Tamu → jemaat', 'POST /admin/jemaat/:id/jadikan-jemaat, POST /admin/jemaat-duplicate/:id/merge-tamu, lib/tamu-merge.ts', 'GET /admin/jemaat?jenis=jemaat = anggota + tamu ber-akun'],
           ['CKids', 'routes/admin/gift-stall.ts (redeem atomik updateMany stok/saldo), lib/image-thumb.ts thumbUrl', 'Katalog 512 px (mobile), riwayat 160 px — /uploads/_thumb/<size>/…'],
           ['Ulasan keluarga', 'routes/admin/me-review.ts canReviewFor', 'Keluarga / invitedByJemaatId; service_review.jemaatId = pemilik tiket'],
+          ['Simulasi di Els App', 'POST /admin/simulasi/:jemaatId (menu simulasi-app), POST /auth/simulasi { kode }, lib/simulasi.ts (simulasiGuard, installSimulasiPrismaGuard)', 'Kode sekali pakai 60 detik (memori) → access token 30 menit klaim sim {by, byJemaatId, byNama}, tanpa refresh token. Token sim: selain GET/HEAD/OPTIONS → 403 SIMULASI_READONLY (logout & /telemetry dijawab no-op); semua tulisan Prisma dalam request dilewati lewat AsyncLocalStorage + prisma.$use (update/delete → baris saat ini, create → objek semu, *Many → count 0). Audit LOGIN/LOGOUT resource simulasi atas nama admin. Els App web: app/auth/simulasi.tsx, features/simulasi (banner, isSimulasi), skrip <head> di scripts/deploy-web.sh mengganti localStorage tab dengan sessionStorage; ConsentGate & popup Announcement tidak tampil'],
         ],
       },
       {

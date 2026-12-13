@@ -21,6 +21,8 @@ import {
   globalLimiter,
 } from './middleware/rate-limit.js';
 import { authRouter } from './routes/auth.js';
+import { simulasiAuthRouter } from './routes/simulasi-auth.js';
+import { installSimulasiPrismaGuard, simulasiGuard } from './lib/simulasi.js';
 import { adminRouter } from './routes/admin/index.js';
 import { publicRouter } from './routes/public/index.js';
 import { publicUnauthRouter } from './routes/public-unauth.js';
@@ -90,6 +92,9 @@ export function createApp(): Express {
   app.use(compression());
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
+  // Simulasi di Els App (2026-12): token `sim` = hanya lihat — tulisan HTTP & database diblokir.
+  installSimulasiPrismaGuard();
+  app.use(simulasiGuard);
   app.use(morgan('dev'));
   // Latency & status per endpoint → menu Analitik (Performa API).
   app.use(apiMetricsMiddleware);
@@ -125,6 +130,7 @@ export function createApp(): Express {
   // Web action token mint (POST /auth/web-action-token) — sebelum authRouter.
   app.use('/auth', webActionMintRouter);
   // Auth: per-endpoint limiter di dalam authRouter (lihat routes/auth.ts)
+  app.use('/auth', simulasiAuthRouter);
   app.use('/auth', authRouter);
 
   // Web action session (landing web SSR, header X-Web-Session) — scoped 1 jemaat + 1 event.

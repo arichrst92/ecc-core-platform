@@ -46,6 +46,7 @@ import { SertifikatSection } from '@/components/jemaat/sertifikat-section';
 import { PurgePersonalDataButton } from '@/components/jemaat/purge-personal-data';
 import { LoginCodeButton } from '@/components/jemaat/login-code-button';
 import { JadikanJemaatButton } from '@/components/jemaat/jadikan-jemaat-button';
+import { SimulasiButton } from '@/components/jemaat/simulasi-button';
 import { JemaatFotoEditor } from '@/components/jemaat/jemaat-foto-editor';
 import { ResolusiSection } from '@/components/jemaat/resolusi-section';
 import { FormModal } from '@/components/crud/form-modal';
@@ -304,6 +305,7 @@ export default function JemaatDetailPage() {
         </button>
         {j.isTamu && !j.dataPurgedAt ? <JadikanJemaatButton jemaatId={j.id} nama={j.namaLengkap} tamuKategori={j.tamuKategori} /> : null}
         {!j.isTamu && !j.dataPurgedAt ? <LoginCodeButton jemaatId={j.id} nama={j.namaLengkap} disabled={!j.noHp && !j.email} /> : null}
+        {!j.isTamu && !j.dataPurgedAt ? <SimulasiButton jemaatId={j.id} nama={j.namaLengkap} /> : null}
         {!j.dataPurgedAt && <PurgePersonalDataButton jemaatId={j.id} nama={j.namaLengkap} />}
         </div>
       </div>

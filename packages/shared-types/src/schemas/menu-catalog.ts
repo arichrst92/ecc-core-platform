@@ -57,6 +57,7 @@ export const MENU_CATALOG: MenuItem[] = [
 
   // People
   { key: 'jemaat', label: 'Jemaat', href: '/dashboard/jemaat', group: 'People', approval: 'Write juga = memproses Cek Duplikat jemaat' },
+  { key: 'simulasi-app', label: 'Simulasi Els App', href: '/dashboard/jemaat#simulasi', group: 'People', parent: 'jemaat', approval: 'Read = tombol "Simulasi di Els App" di detail jemaat: membuka Els App web sebagai jemaat itu (hanya lihat, 30 menit, tercatat di Audit Log). Hanya untuk tim perbaikan terpercaya.' },
   { key: 'role-jemaat', label: 'Role Jemaat', href: '/dashboard/role', group: 'People' },
   { key: 'tipe-relasi', label: 'Relasi Jemaat', href: '/dashboard/tipe-relasi', group: 'People' },
   { key: 'feedback', label: 'Kritik & Saran', href: '/dashboard/feedback', group: 'People', approval: 'Write = membalas & mengubah status kritik / saran' },

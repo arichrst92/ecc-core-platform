@@ -1036,6 +1036,7 @@ export const SECTIONS: Section[] = [
         kind: 'bullet',
         title: 'Lainnya',
         items: [
+          'Detail jemaat → "Simulasi di Els App" (hanya untuk Role Access "Simulasi Els App", tim perbaikan): membuka Els App web di tab baru sebagai jemaat itu — melihat persis yang dilihat jemaat. Hanya lihat (semua perubahan ditolak, termasuk tanda "sudah dibaca"), tidak ada WhatsApp / email / notifikasi ke jemaat, berlaku 30 menit, terpisah dari login Els App web Anda, dan tercatat di Audit Log (mulai & selesai). Syarat: jemaat sudah punya akun Els App & selesai pendaftaran.',
           'Detail event → tab Recap: gambar ringkasan untuk jemaat (16:9 / 9:16) — lihat bagian Ibadah & Event.',
           'Detail event & daftar peserta rapi di HP (nama + status satu baris, tombol aksi rata kanan, judul & alamat tidak terpotong).',
           'Daftarkan jemaat ke event dari Portal tidak dibatasi kuota.',

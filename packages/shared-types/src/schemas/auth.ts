@@ -148,6 +148,11 @@ export interface JwtPayload {
   jemaatId: string;
   roles: string[];        // contoh: ["Fulltimer:Pastoral:Lead Pastor", "Jemaat:Jemaat Tetap"]
   isFulltimer: boolean;   // shortcut untuk portal access check
+  /**
+   * Mode "Simulasi di Els App" (2026-12): token sementara untuk melihat Els App
+   * sebagai jemaat ini — HANYA LIHAT. by = userId admin yang mensimulasikan.
+   */
+  sim?: { by: string; byJemaatId: string; byNama: string };
   iat: number;
   exp: number;
 }

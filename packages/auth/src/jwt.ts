@@ -15,6 +15,11 @@ export function signAccessToken(payload: Omit<JwtPayload, 'iat' | 'exp'>): strin
   return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN } as jwt.SignOptions);
 }
 
+/** Access token dengan masa berlaku khusus (mis. sesi Simulasi Els App 30 menit). */
+export function signAccessTokenWithTtl(payload: Omit<JwtPayload, 'iat' | 'exp'>, expiresInSeconds: number): string {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: expiresInSeconds } as jwt.SignOptions);
+}
+
 export function signRefreshToken(userId: string): string {
   return jwt.sign({ sub: userId, type: 'refresh' }, JWT_SECRET, {
     expiresIn: JWT_REFRESH_EXPIRES_IN,

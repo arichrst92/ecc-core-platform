@@ -5,6 +5,7 @@ import { requireAuth } from '../../middleware/require-auth.js';
 import { sinodeRouter } from './sinode.js';
 import { cabangRouter } from './cabang.js';
 import { jemaatRouter } from './jemaat.js';
+import { simulasiRouter } from './simulasi.js';
 import { pendingCountsRouter } from './pending-counts.js';
 import { needsFillCountsRouter } from './needs-fill-counts.js';
 import { jemaatDuplicateRouter } from './jemaat-duplicate.js';
@@ -140,6 +141,8 @@ adminRouter.use('/jemaat/:jemaatId/sertifikat', fullGuard('jemaat', 'spiritual-j
 // Resolusi tahunan jemaat (read-only) — sebelum jemaatRouter.
 adminRouter.use('/jemaat/:jemaatId/resolusi', jemaatResolusiRouter);
 adminRouter.use('/jemaat', jemaatRouter);
+// Simulasi di Els App (hanya lihat) — Role Access "Simulasi Els App".
+adminRouter.use('/simulasi', simulasiRouter);
 // Kritik & Saran jemaat (inbox admin portal).
 adminRouter.use('/feedback', feedbackRouter);
 // Prayer Request (Doa) — inbox, assign petugas, konfigurasi role petugas.

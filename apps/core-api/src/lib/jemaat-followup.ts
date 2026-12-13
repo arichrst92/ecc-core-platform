@@ -2,7 +2,9 @@
  * "Butuh Followup" di halaman Jemaat Portal (2026-11).
  *
  * Jemaat (bukan tamu, aktif) yang SEBELUMNYA RUTIN hadir ibadah lalu tidak
- * terlihat lagi:
+ * terlihat lagi. Hadir = check-in ATAU bertugas sebagai pelayan ibadah itu
+ * (lib/pelayan-hadir.ts, 2026-12) — pelayan yang melayani tiap minggu tanpa
+ * check-in tidak masuk daftar followup.
  *   - rutin   = hadir ≥ 3 tanggal berbeda dalam 12 minggu sebelum kehadiran terakhirnya;
  *   - absen   = sejak kehadiran terakhir sudah ≥ 4 minggu (sampai 26 minggu).
  * Tingkat: MULAI_JARANG (4–7 minggu) · LAMA (8–26 minggu). Lebih dari 26 minggu
@@ -14,6 +16,7 @@
  */
 import { prisma } from '@ecc/database';
 import { todayWib } from './last-attendance.js';
+import { ibadahHadirSql } from './pelayan-hadir.js';
 
 export const FOLLOWUP = { minHadir: 3, baseDays: 84, mulaiDays: 28, lamaDays: 56, maxDays: 182 } as const;
 
@@ -45,19 +48,21 @@ async function compute(): Promise<Map<string, FollowupInfo>> {
   const today = todayWib();
   const upper = new Date(today.getTime() - FOLLOWUP.mulaiDays * DAY);
   const lower = new Date(today.getTime() - FOLLOWUP.maxDays * DAY);
+  // h = kehadiran efektif (check-in + tanggal bertugas pelayan), anggota aktif.
   const rows = await prisma.$queryRaw<{ jid: string; l: Date; c: bigint; ib: string | null }[]>`
-    WITH last AS (
-      SELECT r.jemaat_id, max(r.tanggal_ibadah) AS l
-      FROM reservasi r JOIN jemaat j ON j.id = r.jemaat_id
-      WHERE r.status = 'JOIN' AND j.is_tamu = false AND j.is_active = true AND r.tanggal_ibadah <= ${today}::date
-      GROUP BY r.jemaat_id
-      HAVING max(r.tanggal_ibadah) <= ${upper}::date AND max(r.tanggal_ibadah) >= ${lower}::date
+    WITH h AS MATERIALIZED (${ibadahHadirSql({ to: today, activeOnly: true })}),
+    last AS (
+      SELECT h.jemaat_id, max(h.tanggal_ibadah) AS l
+      FROM h JOIN jemaat j ON j.id = h.jemaat_id
+      WHERE j.is_tamu = false AND j.is_active = true
+      GROUP BY h.jemaat_id
+      HAVING max(h.tanggal_ibadah) <= ${upper}::date AND max(h.tanggal_ibadah) >= ${lower}::date
     )
     SELECT last.jemaat_id AS jid, last.l, count(DISTINCT r.tanggal_ibadah) AS c,
-      (SELECT i.nama || ' ' || i.jam_mulai FROM reservasi r2 JOIN ibadah i ON i.id = r2.ibadah_id
-        WHERE r2.jemaat_id = last.jemaat_id AND r2.status = 'JOIN' AND r2.tanggal_ibadah = last.l LIMIT 1) AS ib
+      (SELECT i.nama || ' ' || i.jam_mulai FROM h h2 JOIN ibadah i ON i.id = h2.ibadah_id
+        WHERE h2.jemaat_id = last.jemaat_id AND h2.tanggal_ibadah = last.l LIMIT 1) AS ib
     FROM last
-    JOIN reservasi r ON r.jemaat_id = last.jemaat_id AND r.status = 'JOIN'
+    JOIN h r ON r.jemaat_id = last.jemaat_id
       AND r.tanggal_ibadah > last.l - ${FOLLOWUP.baseDays}::int AND r.tanggal_ibadah <= last.l
     GROUP BY last.jemaat_id, last.l
     HAVING count(DISTINCT r.tanggal_ibadah) >= ${FOLLOWUP.minHadir}`;

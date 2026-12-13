@@ -9,6 +9,7 @@
 import { prisma, Prisma } from '@ecc/database';
 import { backtest, fitForecast, type FitResult } from './forecast-model.js';
 import { todayInTz } from './tz.js';
+import { ibadahHadirCount } from './pelayan-hadir.js';
 
 const TZ = 'Asia/Jakarta';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -303,18 +304,15 @@ async function computeForecastData(input: ForecastInput) {
     ? await Promise.all([
         prisma.homecellMember.findMany({ where: { jemaatId: { in: activeIds }, isActive: true, homecell: { isActive: true } }, select: { jemaatId: true }, distinct: ['jemaatId'] }),
         prisma.jemaatPelayanan.findMany({ where: { jemaatId: { in: activeIds }, isActive: true }, select: { jemaatId: true }, distinct: ['jemaatId'] }),
-        prisma.reservasi.groupBy({
-          by: ['jemaatId'],
-          where: { jemaatId: { in: activeIds }, status: 'JOIN', tanggalIbadah: { gte: lastFull, lt: curMonth } },
-          _count: { _all: true },
-        }),
+        // Hadir = check-in + bertugas sebagai pelayan (2026-12).
+        ibadahHadirCount({ jemaatIds: activeIds, from: lastFull, to: new Date(curMonth.getTime() - 86_400_000) }),
       ])
-    : [[], [], []];
+    : [[], [], new Map<string, number>()];
   const inHc = new Set(hcMembers.map((r) => r.jemaatId));
   const keterlibatan = [
     { key: 'homecell', label: 'Ikut homecell', persen: pct(inHc.size, activeIds.length) },
     { key: 'pelayanan', label: 'Melayani di pelayanan', persen: pct(pelMembers.length, activeIds.length) },
-    { key: 'hadir2', label: 'Hadir ibadah ≥ 2× sebulan', persen: pct(hadir2.filter((r) => r._count._all >= 2).length, activeIds.length) },
+    { key: 'hadir2', label: 'Hadir ibadah ≥ 2× sebulan', persen: pct([...(hadir2 as Map<string, number>).values()].filter((c) => c >= 2).length, activeIds.length) },
   ];
 
   // ---------------- homecell (efek & kapasitas)

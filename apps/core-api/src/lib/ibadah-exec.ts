@@ -8,6 +8,7 @@
  */
 import { prisma } from '@ecc/database';
 import { todayWib } from './last-attendance.js';
+import { ibadahHadirRows } from './pelayan-hadir.js';
 
 const DAY = 86_400_000;
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -71,32 +72,24 @@ export async function ibadahRetention(
   const today = todayWib();
   const to = period.to.getTime() > today.getTime() ? today : period.to;
   const since = new Date(to.getTime() - (RETENSI.recentDays + RETENSI.baseDays - 1) * DAY);
-  const raw = ids.length
-    ? await prisma.reservasi.findMany({
-        where: { ibadahId: { in: ids }, status: 'JOIN', tanggalIbadah: { gte: since, lte: to }, guestSource: null, jemaat: { isTamu: false, isActive: true } },
-        select: { jemaatId: true, tanggalIbadah: true, ibadahId: true },
-      })
-    : [];
+  // Hadir = check-in ATAU bertugas sebagai pelayan ibadah itu (2026-12, lib/pelayan-hadir.ts).
+  const raw = ids.length ? await ibadahHadirRows({ ibadahIds: ids, from: since, to, memberOnly: true, activeOnly: true }) : [];
   const c = classifyRetention(
-    raw.map((r) => ({ jemaatId: r.jemaatId, tanggal: ymd(r.tanggalIbadah), ibadahId: r.ibadahId })),
+    raw.map((r) => ({ jemaatId: r.jemaatId, tanggal: ymd(r.tanggal), ibadahId: r.ibadahId })),
     to,
   );
   // Pertama kali hadir (sepanjang waktu, di ibadah mana pun) jatuh di periode laporan.
-  const inPeriod = ids.length
-    ? await prisma.reservasi.findMany({
-        where: { ibadahId: { in: ids }, status: 'JOIN', tanggalIbadah: { gte: period.from, lte: period.to }, guestSource: null, jemaat: { isTamu: false } },
-        select: { jemaatId: true },
-        distinct: ['jemaatId'],
-      })
+  const inPeriodIds = ids.length
+    ? [...new Set((await ibadahHadirRows({ ibadahIds: ids, from: period.from, to: period.to, memberOnly: true })).map((r) => r.jemaatId))]
     : [];
-  const firsts = inPeriod.length
-    ? await prisma.reservasi.groupBy({
-        by: ['jemaatId'],
-        where: { jemaatId: { in: inPeriod.map((r) => r.jemaatId) }, status: 'JOIN' },
-        _min: { tanggalIbadah: true },
-      })
-    : [];
-  const pertamaKali = firsts.filter((f) => f._min.tanggalIbadah && f._min.tanggalIbadah >= period.from).length;
+  const firstBy = new Map<string, number>();
+  if (inPeriodIds.length) {
+    for (const r of await ibadahHadirRows({ jemaatIds: inPeriodIds })) {
+      const t = r.tanggal.getTime();
+      if (!firstBy.has(r.jemaatId) || t < firstBy.get(r.jemaatId)!) firstBy.set(r.jemaatId, t);
+    }
+  }
+  const pertamaKali = [...firstBy.values()].filter((t) => t >= period.from.getTime()).length;
 
   const top = c.mulaiJarang.slice(0, 300);
   const people = top.length

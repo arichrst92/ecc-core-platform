@@ -7,6 +7,7 @@
  * Saring per cabang & kategori homecell (Single / Couple / Anak).
  */
 import { prisma, type Prisma } from '@ecc/database';
+import { eventPelayanRows, ibadahHadirCount } from './pelayan-hadir.js';
 
 export const LB_WEIGHTS = { hc: 25, ibadah: 20, event: 10, app: 15, sj: 10, anggota: 10, tamu: 10 } as const;
 export type LbType = 'homecell' | 'zona';
@@ -86,16 +87,16 @@ export async function buildLeaderboard(f: LbFilter) {
   const memberIds = [...new Set(hcs.flatMap((h) => h.members.map((m) => m.jemaatId)))];
   const [ib, ev, act, sjAny, sjNew, tamuIb, tamuEv] = memberIds.length
     ? await Promise.all([
-        prisma.reservasi.groupBy({
-          by: ['jemaatId'],
-          where: { jemaatId: { in: memberIds }, status: 'JOIN', tanggalIbadah: { gte: fromDay, lte: now } },
-          _count: { _all: true },
-        }),
-        prisma.eventParticipation.groupBy({
-          by: ['jemaatId'],
-          where: { jemaatId: { in: memberIds }, status: 'HADIR', attendedAt: { gte: fromDay, lte: now } },
-          _count: { _all: true },
-        }),
+        // Kehadiran ibadah = check-in + bertugas sebagai pelayan (2026-12).
+        ibadahHadirCount({ jemaatIds: memberIds, from: fromDay, to: now }),
+        Promise.all([
+          prisma.eventParticipation.groupBy({
+            by: ['jemaatId'],
+            where: { jemaatId: { in: memberIds }, status: 'HADIR', attendedAt: { gte: fromDay, lte: now } },
+            _count: { _all: true },
+          }),
+          eventPelayanRows({ jemaatIds: memberIds, from: fromDay, to: now }),
+        ]).then(([a, b]) => [...a.map((r) => r.jemaatId), ...b.map((r) => r.jemaatId)]),
         prisma.jemaatActivityMonthly.findMany({ where: { jemaatId: { in: memberIds }, month: { gte: fromMonth } }, select: { jemaatId: true }, distinct: ['jemaatId'] }),
         // Spiritual journey: sudah punya tahap (disetujui kapan pun / level terisi) & naik tahap dalam periode.
         prisma.jemaat.findMany({
@@ -122,10 +123,9 @@ export async function buildLeaderboard(f: LbFilter) {
           distinct: ['invitedByJemaatId', 'jemaatId'],
         }),
       ])
-    : [[], [], [], [], [], [], []];
-  const ibadahBy = new Map<string, number>();
-  for (const r of ib) ibadahBy.set(r.jemaatId, r._count._all);
-  const eventHadir = new Set(ev.map((r) => r.jemaatId));
+    : [new Map<string, number>(), [] as string[], [], [], [], [], []];
+  const ibadahBy = ib;
+  const eventHadir = new Set<string>(ev);
   const appActive = new Set(act.map((a) => a.jemaatId));
   const sjPunya = new Set(sjAny.map((j) => j.id));
   const sjNaik = new Set(sjNew.map((r) => r.jemaatId));

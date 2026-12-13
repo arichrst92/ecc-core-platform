@@ -65,6 +65,7 @@ import { BadRequest, Conflict, Forbidden, NotFound, ServiceUnavailable, Unauthor
 import { logger } from '../../lib/logger.js';
 import { setVerifiedPhone } from '../../lib/tamu-merge.js';
 import { thumbUrl } from '../../lib/image-thumb.js';
+import { eventPelayanRows, ibadahHadirRows } from '../../lib/pelayan-hadir.js';
 import { audit } from '../../lib/audit.js';
 import { saveProfilePhoto } from '../../lib/storage.js';
 import { generateUniqueKode } from '../../lib/kode-reservasi.js';
@@ -641,18 +642,19 @@ function isoWeekKey(d: Date): string {
 meRouter.get('/stats', async (req, res) => {
   const jemaatId = assertJemaatId(req);
 
-  // 1. Streak — ambil reservasi JOIN 52 minggu terakhir
+  // 1. Streak — kehadiran ibadah 52 minggu terakhir. Hadir = check-in (reservasi
+  //    JOIN) ATAU bertugas sebagai pelayan ibadah itu (2026-12, lib/pelayan-hadir.ts).
   const sinceStreak = new Date();
   sinceStreak.setDate(sinceStreak.getDate() - 52 * 7);
-  const joins = await prisma.reservasi.findMany({
-    where: {
-      jemaatId,
-      status: 'JOIN',
-      tanggalIbadah: { gte: sinceStreak },
-    },
-    select: { tanggalIbadah: true },
-    orderBy: { tanggalIbadah: 'desc' },
+  const startOfYear = new Date(new Date().getFullYear(), 0, 1);
+  const hadirRows = await ibadahHadirRows({
+    jemaatIds: [jemaatId],
+    from: startOfYear < sinceStreak ? startOfYear : sinceStreak,
   });
+  const joins = hadirRows
+    .filter((r) => r.tanggal >= sinceStreak)
+    .map((r) => ({ tanggalIbadah: r.tanggal }))
+    .sort((a, b) => b.tanggalIbadah.getTime() - a.tanggalIbadah.getTime());
 
   const weekSet = new Set<string>();
   for (const r of joins) {
@@ -676,16 +678,15 @@ meRouter.get('/stats', async (req, res) => {
     }
   }
 
-  // 2. Attended this year (reservasi JOIN)
-  const startOfYear = new Date(new Date().getFullYear(), 0, 1);
-  const attendedThisYear = await prisma.reservasi.count({
-    where: { jemaatId, status: 'JOIN', tanggalIbadah: { gte: startOfYear } },
-  });
+  // 2. Attended this year (check-in + bertugas sebagai pelayan)
+  const attendedThisYear = hadirRows.filter((r) => r.tanggal >= startOfYear).length;
 
-  // 3. Event participation count (status != BATAL)
-  const eventsJoined = await prisma.eventParticipation.count({
-    where: { jemaatId, status: { not: 'BATAL' } },
-  });
+  // 3. Event yang diikuti (terdaftar, status != BATAL) + event yang dilayani.
+  const [joinedEvents, servedEvents] = await Promise.all([
+    prisma.eventParticipation.findMany({ where: { jemaatId, status: { not: 'BATAL' } }, select: { eventId: true } }),
+    eventPelayanRows({ jemaatIds: [jemaatId] }),
+  ]);
+  const eventsJoined = new Set([...joinedEvents.map((e) => e.eventId), ...servedEvents.map((e) => e.eventId)]).size;
 
   // 4. Homecell membership count (active)
   const homecellsActive = await prisma.homecellMember.count({

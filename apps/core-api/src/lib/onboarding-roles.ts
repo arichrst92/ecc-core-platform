@@ -7,6 +7,7 @@
  * dari Portal lewat tombol "Terapkan").
  */
 import { prisma, type Prisma } from '@ecc/database';
+import { ibadahHadirCount } from './pelayan-hadir.js';
 
 export const ONBOARDING_JENIS = ['JEMAAT_TETAP', 'NEW_COMER', 'SEMUA', 'TANPA_ROLE'] as const;
 export type OnboardingJenis = (typeof ONBOARDING_JENIS)[number];
@@ -175,13 +176,9 @@ export async function newComerEligible(minHadir: number): Promise<{ jemaatId: st
   const out: { jemaatId: string; hadir: number }[] = [];
   for (let i = 0; i < ids.length; i += 5000) {
     const chunk = ids.slice(i, i + 5000);
-    const rows = await prisma.reservasi.groupBy({
-      by: ['jemaatId'],
-      where: { jemaatId: { in: chunk }, status: 'JOIN' },
-      _count: { _all: true },
-      having: { jemaatId: { _count: { gte: minHadir } } },
-    });
-    for (const r of rows) out.push({ jemaatId: r.jemaatId, hadir: r._count._all });
+    // Hadir = check-in + bertugas sebagai pelayan ibadah (2026-12).
+    const counts = await ibadahHadirCount({ jemaatIds: chunk });
+    for (const [jemaatId, hadir] of counts) if (hadir >= minHadir) out.push({ jemaatId, hadir });
   }
   return out.sort((a, b) => b.hadir - a.hadir);
 }

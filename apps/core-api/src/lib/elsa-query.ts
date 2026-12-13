@@ -135,7 +135,7 @@ export const ENTITY_MAP: Record<string, EntityConfig> = {
   },
   reservasi: {
     prismaKey: 'reservasi',
-    description: 'Reservasi/kehadiran ibadah per jemaat per tanggal. Status: RESERVE (terdaftar) / JOIN (hadir) / CANCEL (batal; cancelReason NO_SHOW = Auto Ketidakhadiran, SELF = Batal Mandiri, ADMIN / TIADA = Dibatalkan Admin / ibadah ditiadakan, null = data lama). checkinMethod: SCAN / MANUAL / WALK_IN (tamu/datang tanpa reservasi) / LATE (sudah reservasi, discan petugas lewat 30 menit setelah mulai; sejak 2026-11) / SELF.',
+    description: 'Reservasi/kehadiran ibadah per jemaat per tanggal. Status: RESERVE (terdaftar) / JOIN (hadir) / CANCEL (batal; cancelReason NO_SHOW = Auto Ketidakhadiran, SELF = Batal Mandiri, ADMIN / TIADA = Dibatalkan Admin / ibadah ditiadakan, null = data lama). checkinMethod: SCAN / MANUAL / WALK_IN (tamu/datang tanpa reservasi) / LATE (sudah reservasi, discan petugas lewat 30 menit setelah mulai; sejak 2026-11) / SELF / PELAYAN ("Pelayanan": pelayan yang bertugas, dicatat hadir otomatis oleh server sejak 2026-12 — bukan jemaat yang datang beribadah; di ibadah anak bukan anak).',
     allowedInclude: ['jemaat', 'ibadah'],
     keyFields: ['id', 'jemaatId', 'ibadahId', 'tanggalIbadah', 'status', 'kode', 'joinedAt', 'checkinMethod', 'cancelledAt', 'cancelReason', 'checkedOutAt', 'pickedUpAt', 'pickupCode'],
   },
@@ -245,9 +245,9 @@ export const ENTITY_MAP: Record<string, EntityConfig> = {
   },
   event_participation: {
     prismaKey: 'eventParticipation',
-    description: 'Peserta event + status (DAFTAR/MENUNGGU_VERIFIKASI/BAYAR/HADIR/BATAL).',
+    description: 'Peserta event + status (DAFTAR/MENUNGGU_VERIFIKASI/BAYAR/HADIR/BATAL). cancelReason: NO_SHOW = Auto Ketidakhadiran, SELF = Batal Mandiri, ADMIN = Dibatalkan Admin. checkinMethod: SCAN / SELF / WALK_IN / LATE / MANUAL / PELAYAN ("Pelayanan": pelayan event, dicatat hadir otomatis sejak 2026-12; di event berbayar tanpa bayar sendiri = bukan "Lunas"). invitedByJemaatId / invitedByNama = pengundang (jemaat / nama bebas).',
     allowedInclude: ['event', 'jemaat', 'approver'],
-    keyFields: ['id', 'eventId', 'jemaatId', 'status', 'nominalBayar', 'paidAt', 'attendedAt'],
+    keyFields: ['id', 'eventId', 'jemaatId', 'status', 'nominalBayar', 'paidAt', 'attendedAt', 'checkinMethod', 'cancelReason', 'invitedByJemaatId', 'invitedByNama'],
   },
   visit: {
     prismaKey: 'visit',

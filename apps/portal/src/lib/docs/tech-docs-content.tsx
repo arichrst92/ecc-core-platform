@@ -709,6 +709,48 @@ pm2 status`,
     ],
   },
   {
+    id: 'changes-2026-12',
+    title: 'Perubahan Desember 2026 — Kehadiran Pelayan, Rekap Batal, Walk-in, Recap',
+    icon: Smartphone,
+    summary: 'Pelayan otomatis hadir (metode PELAYAN), kehadiran per orang termasuk tugas pelayanan, rekap pendaftar & jenis batal, walk-in Jemaat + pengundang, recap event. 3 migrasi.',
+    blocks: [
+      {
+        kind: 'table',
+        headers: ['Area', 'Endpoint / lokasi', 'Catatan'],
+        rows: [
+          ['Pelayan otomatis hadir', 'lib/pelayan-autohadir.ts autoHadirPelayanIbadah / autoHadirPelayanEvent (scheduled-jobs.ts, job auto-cancel-no-show tiap 10 menit, sebelum auto-cancel)', 'Ibadah: −10 menit sebelum self check-in dibuka; event (butuhKehadiran): 30 menit sebelum mulai s.d. selesai + 2 jam. Buat / ubah reservasi → JOIN, partisipasi → HADIR, checkinMethod PELAYAN (addedVia PELAYAN bila dibuat), joinedAt/attendedAt = jam mulai, reservedAt/registeredAt = min(ditugaskan, mulai − 1 jam). Tanpa kuota & tanpa role event. Termasuk ibadah/event anak. Tiket batal ADMIN tidak diubah'],
+          ['Pelayan dibatalkan / diganti', 'reconcilePelayanIbadah / reconcilePelayanEvent, afterPetugasChanged (pelayanan.ts, ministry.ts, event.ts) + tiap putaran job', 'Hapus tiket PELAYAN yang orangnya tidak lagi bertugas — hanya ibadah tanggal ≥ hari ini & event belum selesai. Partisipasi event yang didaftarkan sendiri / berbayar dikembalikan ke DAFTAR/BAYAR'],
+          ['Penanda "Anda melayani"', 'ibadahServingKeys / eventServingKeys; GET /admin/me/reservasi melayani; me-event-tiket melayani + relasi', 'App ≤ 2.5.1: tiket JOIN/HADIR tanpa tombol geser, badge relasi event dari server; build berikutnya membaca melayani (i18n tiket.serving_*)'],
+          ['Status bayar PELAYANAN', 'lib/event-payment.ts paymentStatusOf → PELAYANAN; lib/event-attendance.ts myEventStatusMap payment null', 'Pelayan tanpa bayar sendiri di event berbayar/sukarela; yang membayar tetap LUNAS / MENUNGGU. Universal Form tidak meminta pelayan mengisi'],
+          ['Metode PELAYAN', 'lib/attendance-report.ts CHECKIN_METHODS + METHOD_LABEL "Pelayanan"', 'isWalkIn mengecualikan PELAYAN; event-visual & ibadah-visual tidak memasukkan PELAYAN ke grafik jam datang / ketepatan / pendaftaran H-30; laporan CKids, /admin/reservasi/today?kids=1 & daftar checkout/pickup mengecualikan PELAYAN; tiket PELAYAN requiresCheckout=false'],
+          ['Kehadiran per orang', 'lib/pelayan-hadir.ts ibadahHadirSql / ibadahHadirRows / ibadahHadirCount / eventPelayanRows', 'Check-in ∪ tanggal bertugas (ibadah berlangsung = ada JOIN; petugas khusus tanggal menggantikan bawaan; bawaan mulai created_at; pelayanan aktif). Dipakai jemaat-followup, /me/stats, ibadah-exec retensi, homecell-leaderboard, forecast, onboarding-roles newComerEligible'],
+          ['Laporan agregat pelayan', 'lib/ibadah-team-report.ts (totalDiLokasi, pelayanTanpaCheckin, totalPerWeek = orang berbeda), lib/event-exec.ts eventServants (hadir = pelayan, checkin, tanpaCheckin), event-impact buildEventRecap', 'Excel Laporan Ibadah: pelayan orang vs tugas; Laporan Event: kolom Total di lokasi'],
+          ['Rekap pendaftar & batal', 'lib/event-rekap.ts rekapPendaftar / batalJenis; GET /admin/event/:id/peserta meta.rekap; reservasi summary + ?batal=', 'Total = non-BATAL + NO_SHOW; kehadiran ÷ kuota (tanpa kuota ÷ pendaftar). cancelReason SELF / ADMIN / TIADA / NO_SHOW / FORM_*; migrasi event_cancel_reason_backfill & reservasi_cancel_reason_backfill'],
+          ['Kategori tamu', 'PATCH /admin/event/:id/peserta/:pid/tamu-kategori, PATCH /admin/reservasi/:id/tamu-kategori', 'Melekat ke jemaat.tamuKategori'],
+          ['Walk-in event', 'POST /admin/event/:id/walk-in-guest { kategori: JEMAAT|NEW_COMER|VISITOR, jenisJemaat, pengundangId | pengundangNama }', 'JEMAAT → isTamu=false + grantRegisterRoles, cabang = cabang event; pengundang jemaat → invitedByJemaatId + jemaat_tamu; nama bebas → event_participation.invited_by_nama (migrasi event_participation_invited_by_nama)'],
+          ['Recap event', 'GET /admin/event/:id/recap, GET /admin/event/:id/recap/hero', 'Hero lewat API (canvas tidak tercemar CORS); pengundang = top 3 invitedByJemaatId tamu hadir + foto thumbDataUri 160 px; Portal components/event/event-recap-tab.tsx (warna dari gambar, logo bila kosong)'],
+          ['Tamu → jemaat', 'POST /admin/jemaat/:id/jadikan-jemaat, POST /admin/jemaat-duplicate/:id/merge-tamu, lib/tamu-merge.ts', 'GET /admin/jemaat?jenis=jemaat = anggota + tamu ber-akun'],
+          ['CKids', 'routes/admin/gift-stall.ts (redeem atomik updateMany stok/saldo), lib/image-thumb.ts thumbUrl', 'Katalog 512 px (mobile), riwayat 160 px — /uploads/_thumb/<size>/…'],
+          ['Ulasan keluarga', 'routes/admin/me-review.ts canReviewFor', 'Keluarga / invitedByJemaatId; service_review.jemaatId = pemilik tiket'],
+        ],
+      },
+      {
+        kind: 'code',
+        lang: 'bash',
+        content: `# Konsolidasi pelayan untuk pertemuan yang sudah lewat (sekali jalan, aman diulang)
+cd /var/www/ecc-core-platform/apps/core-api
+node -r dotenv/config dist/scripts/backfill-pelayan-hadir.js dotenv_config_path=../../.env            # uji coba
+node -r dotenv/config dist/scripts/backfill-pelayan-hadir.js dotenv_config_path=../../.env --apply    # jalankan (backup dulu)
+node -r dotenv/config dist/scripts/backfill-pelayan-hadir.js dotenv_config_path=../../.env --undo ~/backfill-pelayan-<waktu>.json`,
+      },
+      {
+        kind: 'callout',
+        variant: 'warning',
+        text: 'Angka Hadir, kuota terisi & okupansi kini termasuk pelayan (metode PELAYAN). Statistik khusus anak & grafik jam datang harus mengecualikan PELAYAN — gunakan filter OR [{ checkinMethod: null }, { checkinMethod: { not: "PELAYAN" } }] (NOT di Prisma membuang baris NULL).',
+      },
+    ],
+  },
+  {
     id: 'map-view',
     title: 'Map View & Pemetaan Alamat',
     icon: Globe,

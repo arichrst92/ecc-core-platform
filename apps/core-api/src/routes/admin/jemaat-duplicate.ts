@@ -70,6 +70,9 @@ jemaatDuplicateRouter.patch('/:id', requireMenu('jemaat', 'write'), async (req, 
   res.json({ success: true, data: updated });
 });
 
+// Satukan riwayat tamu ke akun jemaat kandidat duplikat (2026-12): semua data tamu
+// (reservasi, partisipasi event, homecell, dll.) dipindah ke jemaat (lib/tamu-merge.ts
+// absorbTamu); tamu dinonaktifkan.
 jemaatDuplicateRouter.post('/:id/merge-tamu', requireMenu('jemaat', 'write'), async (req, res) => {
   const cand = await prisma.duplicateCandidate.findUnique({ where: { id: req.params.id } });
   if (!cand) throw NotFound('Kandidat tidak ditemukan');

@@ -1829,6 +1829,9 @@ eventRouter.get('/:id/dampak', W('read'), async (req, res) => {
 eventRouter.get('/:id/live', W('read'), async (req, res) => {
   res.json({ success: true, data: await buildEventLive(req.params.id) });
 });
+// Data recap event (tab Recap, 2026-12): judul, waktu, lokasi, angka hadir / New Comer /
+// Visitor / pelayan bertugas (orang berbeda), total di lokasi, rekap pendaftar, top 3
+// pembawa jiwa baru (foto thumbnail data URI) — gambar digambar di browser (canvas → PNG).
 eventRouter.get('/:id/recap', W('read'), async (req, res) => {
   res.json({ success: true, data: await buildEventRecap(req.params.id) });
 });

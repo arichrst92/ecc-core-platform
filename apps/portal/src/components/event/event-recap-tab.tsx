@@ -9,7 +9,16 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardCheck, Download, Footprints, Image as ImageIcon, Loader2, RectangleHorizontal, RectangleVertical, Users } from 'lucide-react';
+import {
+  ClipboardCheck,
+  Download,
+  Footprints,
+  Image as ImageIcon,
+  Loader2,
+  RectangleHorizontal,
+  RectangleVertical,
+  Users,
+} from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 
 interface Recap {
@@ -80,7 +89,12 @@ function loadImg(src: string, cors: boolean): Promise<HTMLImageElement | null> {
   });
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number, maxLines: number): string[] {
+function wrap(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxW: number,
+  maxLines: number,
+): string[] {
   const words = text.split(/\s+/);
   const out: string[] = [];
   let line = '';
@@ -93,7 +107,8 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number, maxLine
     } else line = t;
   }
   if (out.length < maxLines && line) out.push(line);
-  if (out.length === maxLines && words.join(' ') !== out.join(' ')) out[maxLines - 1] = out[maxLines - 1]!.replace(/\s*\S*$/, '') + '…';
+  if (out.length === maxLines && words.join(' ') !== out.join(' '))
+    out[maxLines - 1] = out[maxLines - 1]!.replace(/\s*\S*$/, '') + '…';
   return out;
 }
 
@@ -124,6 +139,68 @@ function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, 
  * (foto + nama + jumlah). Angka internal (kuota, batal, walk-in, pengundang) serta ulasan &
  * rating tidak ditampilkan di sini.
  */
+/** Tiga warna gradasi latar (terang → gelap). Bawaan = oranye ECC. */
+type Theme = [string, string, string];
+const ORANGE: Theme = ['#FB923C', '#F97316', '#C2410C'];
+
+function hsl(h: number, s: number, l: number) {
+  return `hsl(${Math.round(h)}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)`;
+}
+
+/**
+ * Warna dominan gambar event → gradasi latar recap (2026-12). Piksel dikelompokkan
+ * per rona (hue); kelompok dengan bobot terbesar (warna cukup jenuh) dipakai.
+ * Kecerahan dijaga gelap-sedang supaya tulisan putih tetap terbaca.
+ */
+function themeFromImage(img: HTMLImageElement | null): Theme {
+  if (!img) return ORANGE;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 48;
+    c.height = 48;
+    const x = c.getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(img, 0, 0, 48, 48);
+    const px = x.getImageData(0, 0, 48, 48).data;
+    const bins = Array.from({ length: 24 }, () => ({ w: 0, h: 0, s: 0, l: 0 }));
+    let grey = { w: 0, l: 0 };
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i]! / 255;
+      const g = px[i + 1]! / 255;
+      const b = px[i + 2]! / 255;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const l = (max + min) / 2;
+      const dlt = max - min;
+      const sat = dlt === 0 ? 0 : dlt / (1 - Math.abs(2 * l - 1));
+      if (sat < 0.18 || l < 0.08 || l > 0.94) {
+        grey = { w: grey.w + 1, l: grey.l + l };
+        continue;
+      }
+      let h = 0;
+      if (max === r) h = ((g - b) / dlt) % 6;
+      else if (max === g) h = (b - r) / dlt + 2;
+      else h = (r - g) / dlt + 4;
+      h = (h * 60 + 360) % 360;
+      const bin = bins[Math.floor(h / 15) % 24]!;
+      const w = sat * (1 - Math.abs(l - 0.5)); // warna jenuh & tidak terlalu gelap/terang lebih berbobot
+      bin.w += w;
+      bin.h += h * w;
+      bin.s += sat * w;
+      bin.l += l * w;
+    }
+    const best = bins.reduce((a, b) => (b.w > a.w ? b : a));
+    if (best.w < 2) {
+      // Gambar hampir tanpa warna → abu-abu gelap netral.
+      return ['#525252', '#3f3f46', '#18181b'];
+    }
+    const h = best.h / best.w;
+    const sat = Math.min(0.75, Math.max(0.4, best.s / best.w));
+    return [hsl(h, sat, 0.46), hsl(h, sat, 0.36), hsl(h, sat * 0.95, 0.22)];
+  } catch {
+    return ORANGE;
+  }
+}
+
 function draw(
   cv: HTMLCanvasElement,
   d: Recap,
@@ -131,6 +208,10 @@ function draw(
   hero: HTMLImageElement | null,
   logo: HTMLImageElement | null,
   fotos: (HTMLImageElement | null)[] = [],
+  brand: { eccWhite: HTMLImageElement | null; elsIcon: HTMLImageElement | null } = {
+    eccWhite: null,
+    elsIcon: null,
+  },
 ) {
   const [W, H] = SIZE[fmt];
   cv.width = W;
@@ -138,11 +219,12 @@ function draw(
   const ctx = cv.getContext('2d')!;
   const story = fmt === 'story';
   const nf = (n: number) => n.toLocaleString('id-ID');
-  // Latar gradasi oranye ECC
+  // Latar gradasi mengikuti warna dominan gambar event (tanpa gambar: oranye ECC).
+  const theme = themeFromImage(hero);
   const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, '#FB923C');
-  g.addColorStop(0.55, '#F97316');
-  g.addColorStop(1, '#C2410C');
+  g.addColorStop(0, theme[0]);
+  g.addColorStop(0.55, theme[1]);
+  g.addColorStop(1, theme[2]);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(255,255,255,0.08)';
@@ -204,7 +286,7 @@ function draw(
 
   // ---- Kolom teks: wide + gambar → kanan gambar; selainnya di bawah gambar / penuh.
   const tx = !story && hero ? hx + hw + 64 : P;
-  const tw = (!story && hero ? W - P - tx : W - P * 2);
+  const tw = !story && hero ? W - P - tx : W - P * 2;
   let y = story ? (hero ? hy + hh + 30 : contentY) : contentY - 10;
   const lines = (text: string, font: string, color: string, maxLines: number, lh: number) => {
     ctx.font = font;
@@ -216,16 +298,29 @@ function draw(
   };
   lines(d.judul, `800 ${story ? 70 : 64}px ${FONT}`, '#fff', 2, story ? 80 : 74);
   y += story ? 16 : 14;
-  lines(`${d.tanggal} · ${d.jam}`, `600 ${story ? 32 : 30}px ${FONT}`, 'rgba(255,255,255,0.95)', 2, story ? 42 : 40);
+  lines(
+    `${d.tanggal} · ${d.jam}`,
+    `600 ${story ? 32 : 30}px ${FONT}`,
+    'rgba(255,255,255,0.95)',
+    2,
+    story ? 42 : 40,
+  );
   const loc = d.lokasi || d.tempat;
-  if (loc) lines(loc, `500 ${story ? 30 : 28}px ${FONT}`, 'rgba(255,255,255,0.85)', 2, story ? 40 : 38);
+  if (loc)
+    lines(loc, `500 ${story ? 30 : 28}px ${FONT}`, 'rgba(255,255,255,0.85)', 2, story ? 40 : 38);
 
   // ---- Angka utama (maks 4): hadir, New Comer, Visitor, pelayan. (Ulasan & rating tidak ditampilkan.)
   const tiles: { v: string; l: string; s?: string; star?: boolean }[] = [
-    { v: nf(d.angka.utama), l: d.butuhKehadiran ? 'Hadir' : 'Peserta', s: d.butuhKehadiran ? 'jemaat & tamu' : '' },
+    {
+      v: nf(d.angka.utama),
+      l: d.butuhKehadiran ? 'Hadir' : 'Peserta',
+      s: d.butuhKehadiran ? 'jemaat & tamu' : '',
+    },
     ...(d.angka.newComer ? [{ v: nf(d.angka.newComer), l: 'New Comer', s: 'jiwa baru' }] : []),
     ...(d.angka.visitor ? [{ v: nf(d.angka.visitor), l: 'Visitor', s: 'tamu berkunjung' }] : []),
-    ...(d.angka.petugas ? [{ v: nf(d.angka.petugas), l: 'Pelayan', s: `${nf(d.angka.pelayanan)} pelayanan` }] : []),
+    ...(d.angka.petugas
+      ? [{ v: nf(d.angka.petugas), l: 'Pelayan', s: `${nf(d.angka.pelayanan)} pelayanan` }]
+      : []),
   ];
   const cols = story || (!story && hero) ? 2 : tiles.length;
   const gap = 20;
@@ -261,19 +356,53 @@ function draw(
   // ---- Top 3 pembawa jiwa baru: foto + nama + jumlah jiwa baru yang dibawa (bila ada & muat)
   const footerY = H - (story ? 70 : 44);
   const top = (d.pengundang ?? []).filter((x) => x.jumlah > 0).slice(0, 3);
-  if (top.length) {
-    // Wide + gambar: di bawah gambar (kolom kiri); selainnya di bawah angka.
-    const underHero = !story && !!hero;
-    const qy = (underHero ? hy + hh : y) + (story ? 20 : 26);
-    const qx = P;
-    const qw = underHero ? hw : W - P * 2;
-    const boxH = story ? 224 : 210;
-    if (footerY - 34 - qy >= boxH) {
+  // Wide + gambar: di bawah gambar (kolom kiri); selainnya di bawah angka.
+  const underHero = !story && !!hero;
+  const qy = (underHero ? hy + hh : y) + (story ? 20 : 26);
+  const qx = P;
+  const qw = underHero ? hw : W - P * 2;
+  const room = footerY - 34 - qy;
+  const showBrand = !top.length && room >= 120;
+  if (showBrand) {
+    // Belum ada pembawa jiwa baru → logo ECC Church & Els App.
+    const lh = Math.min(story ? 150 : 140, room - 20);
+    const items: { img: HTMLImageElement | null; text: string; ratio: number; rounded: boolean }[] =
+      [
+        { img: brand.eccWhite, text: 'ECC Church', ratio: 3870.7 / 5217.7, rounded: false },
+        { img: brand.elsIcon, text: 'Els App', ratio: 1, rounded: true },
+      ];
+    ctx.font = `800 ${story ? 40 : 36}px ${FONT}`;
+    const widths = items.map(
+      (it) => (it.img ? lh * it.ratio + 22 : 0) + ctx.measureText(it.text).width,
+    );
+    const gapX = story ? 70 : 80;
+    let lx = qx + Math.max(0, (qw - widths.reduce((a, b) => a + b, 0) - gapX) / 2);
+    const ly = qy + Math.max(0, (Math.min(room, 220) - lh) / 2);
+    items.forEach((it) => {
+      if (it.img) {
+        const iw = lh * it.ratio;
+        if (it.rounded) {
+          ctx.save();
+          rr(ctx, lx, ly, iw, lh, lh * 0.22);
+          ctx.clip();
+          ctx.drawImage(it.img, lx, ly, iw, lh);
+          ctx.restore();
+        } else ctx.drawImage(it.img, lx, ly, iw, lh);
+        lx += iw + 22;
+      }
       ctx.fillStyle = '#fff';
+      ctx.fillText(it.text, lx, ly + lh / 2 + (story ? 14 : 12));
+      lx += ctx.measureText(it.text).width + gapX;
+    });
+  }
+  if (top.length) {
+    const boxH = story ? 224 : 210;
+    if (room >= boxH) {
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
       rr(ctx, qx, qy, qw, boxH, 26);
       ctx.fill();
       ctx.font = `800 ${story ? 24 : 21}px ${FONT}`;
-      ctx.fillStyle = '#C2410C';
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fillText('TOP 3 PEMBAWA JIWA BARU', qx + 28, qy + (story ? 44 : 38));
       const colW = (qw - 56) / 3;
       const av = story ? 84 : 80;
@@ -289,12 +418,15 @@ function draw(
         const img = fotos[d.pengundang!.indexOf(p)] ?? null;
         if (img) {
           const sc = Math.max(av / img.width, av / img.height);
-          ctx.drawImage(img, cx - (img.width * sc) / 2, ay + av / 2 - (img.height * sc) / 2, img.width * sc, img.height * sc);
+          ctx.drawImage(
+            img,
+            cx - (img.width * sc) / 2,
+            ay + av / 2 - (img.height * sc) / 2,
+            img.width * sc,
+            img.height * sc,
+          );
         } else {
-          const gg = ctx.createLinearGradient(cx - av / 2, ay, cx + av / 2, ay + av);
-          gg.addColorStop(0, '#FB923C');
-          gg.addColorStop(1, '#C2410C');
-          ctx.fillStyle = gg;
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
           ctx.fillRect(cx - av / 2, ay, av, av);
           ctx.fillStyle = '#fff';
           ctx.font = `800 ${Math.round(av * 0.38)}px ${FONT}`;
@@ -308,22 +440,30 @@ function draw(
           ctx.textAlign = 'left';
         }
         ctx.restore();
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, ay + av / 2, av / 2, 0, Math.PI * 2);
+        ctx.stroke();
         // Nama (1 baris) + jumlah
         ctx.textAlign = 'center';
         ctx.font = `700 ${story ? 26 : 22}px ${FONT}`;
-        ctx.fillStyle = '#7C2D12';
+        ctx.fillStyle = '#fff';
         ctx.fillText(wrap(ctx, p.nama, colW - 16, 1)[0] ?? '', cx, ay + av + (story ? 36 : 34));
         ctx.font = `600 ${story ? 22 : 19}px ${FONT}`;
-        ctx.fillStyle = '#C2410C';
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.fillText(`${nf(p.jumlah)} jiwa baru`, cx, ay + av + (story ? 64 : 60));
         ctx.textAlign = 'left';
       });
     }
   }
   // Kaki
-  ctx.font = `600 ${story ? 28 : 24}px ${FONT}`;
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fillText('Els App · ECC Church', P, footerY);
+  // Logo sudah tampil → teks kaki tidak perlu diulang.
+  if (!showBrand) {
+    ctx.font = `600 ${story ? 28 : 24}px ${FONT}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText('Els App · ECC Church', P, footerY);
+  }
 }
 
 export function EventRecapTab({ eventId }: { eventId: string }) {
@@ -333,35 +473,48 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const q = useQuery({
     queryKey: ['event', eventId, 'recap'],
-    queryFn: async () => (await apiClient.get<{ data: Recap }>(`/admin/event/${eventId}/recap`)).data.data,
+    queryFn: async () =>
+      (await apiClient.get<{ data: Recap }>(`/admin/event/${eventId}/recap`)).data.data,
     staleTime: 60_000,
   });
-  const [imgs, setImgs] = useState<{ hero: HTMLImageElement | null; logo: HTMLImageElement | null; fotos: (HTMLImageElement | null)[] }>({
-    hero: null,
-    logo: null,
-    fotos: [],
-  });
+  const [imgs, setImgs] = useState<{
+    hero: HTMLImageElement | null;
+    logo: HTMLImageElement | null;
+    fotos: (HTMLImageElement | null)[];
+    eccWhite: HTMLImageElement | null;
+    elsIcon: HTMLImageElement | null;
+  }>({ hero: null, logo: null, fotos: [], eccWhite: null, elsIcon: null });
 
   useEffect(() => {
     if (!q.data) return;
     let off = false;
     void (async () => {
-      const logo = await loadImg('/logo-ecc-church.webp', false);
+      const [logo, eccWhite, elsIcon] = await Promise.all([
+        loadImg('/logo-ecc-church.webp', false),
+        loadImg('/logo-ecc-white.svg', false),
+        loadImg('/els-app-icon.png', false),
+      ]);
       // Gambar event diambil lewat API (blob) — bukan langsung dari /uploads — supaya
       // canvas tetap boleh diunduh sebagai PNG (2026-12).
       let hero: HTMLImageElement | null = null;
       if (q.data!.heroImageUrl) {
         try {
-          const blob = (await apiClient.get(`/admin/event/${eventId}/recap/hero`, { responseType: 'blob' })).data as Blob;
+          const blob = (
+            await apiClient.get(`/admin/event/${eventId}/recap/hero`, { responseType: 'blob' })
+          ).data as Blob;
           const url = URL.createObjectURL(blob);
           hero = await loadImg(url, false);
         } catch {
           hero = null;
         }
       }
-      const fotos = await Promise.all((q.data!.pengundang ?? []).map((p) => (p.foto ? loadImg(p.foto, false) : Promise.resolve(null))));
+      const fotos = await Promise.all(
+        (q.data!.pengundang ?? []).map((p) =>
+          p.foto ? loadImg(p.foto, false) : Promise.resolve(null),
+        ),
+      );
       if (!off) {
-        setImgs({ hero, logo, fotos });
+        setImgs({ hero, logo, fotos, eccWhite, elsIcon });
         setHeroBlocked(!!q.data!.heroImageUrl && !hero);
       }
     })();
@@ -372,8 +525,12 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
 
   const useHero = withHero && !heroBlocked ? imgs.hero : null;
   useEffect(() => {
-    if (q.data && cv.current) draw(cv.current, q.data, fmt, useHero, imgs.logo, imgs.fotos);
-  }, [q.data, fmt, useHero, imgs.logo, imgs.fotos]);
+    if (q.data && cv.current)
+      draw(cv.current, q.data, fmt, useHero, imgs.logo, imgs.fotos, {
+        eccWhite: imgs.eccWhite,
+        elsIcon: imgs.elsIcon,
+      });
+  }, [q.data, fmt, useHero, imgs]);
 
   const download = () => {
     const c = cv.current;
@@ -383,7 +540,10 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
         if (!b) return;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(b);
-        a.download = `recap-${q.data!.judul.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${fmt === 'wide' ? '16x9' : '9x16'}.png`;
+        a.download = `recap-${q
+          .data!.judul.toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .slice(0, 40)}-${fmt === 'wide' ? '16x9' : '9x16'}.png`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
       }, 'image/png');
@@ -394,8 +554,10 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
     }
   };
 
-  if (q.isLoading) return <Loader2 className="w-5 h-5 animate-spin text-neutral-400 mx-auto my-10" />;
-  if (q.isError || !q.data) return <p className="text-sm text-red-600 py-6 text-center">Recap belum bisa dimuat.</p>;
+  if (q.isLoading)
+    return <Loader2 className="w-5 h-5 animate-spin text-neutral-400 mx-auto my-10" />;
+  if (q.isError || !q.data)
+    return <p className="text-sm text-red-600 py-6 text-center">Recap belum bisa dimuat.</p>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -417,22 +579,44 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
         </div>
         {q.data.heroImageUrl ? (
           <label className="inline-flex items-center gap-1.5 text-sm text-neutral-700 cursor-pointer">
-            <input type="checkbox" checked={withHero && !heroBlocked} disabled={heroBlocked} onChange={(e) => setWithHero(e.target.checked)} className="accent-brand-500" />
+            <input
+              type="checkbox"
+              checked={withHero && !heroBlocked}
+              disabled={heroBlocked}
+              onChange={(e) => setWithHero(e.target.checked)}
+              className="accent-brand-500"
+            />
             <ImageIcon className="w-4 h-4 text-neutral-500" /> Pakai gambar event
           </label>
         ) : null}
         <span className="flex-1" />
-        <button onClick={download} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600">
+        <button
+          onClick={download}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600"
+        >
           <Download className="w-4 h-4" /> Unduh PNG
         </button>
       </div>
       {q.data.rincian ? <RincianTable r={q.data.rincian} /> : null}
-      {heroBlocked ? <p className="text-xs text-amber-700">Gambar event tidak bisa dimuat, jadi recap dibuat tanpa gambar event.</p> : null}
+      {heroBlocked ? (
+        <p className="text-xs text-amber-700">
+          Gambar event tidak bisa dimuat, jadi recap dibuat tanpa gambar event.
+        </p>
+      ) : null}
       <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-3 flex justify-center">
-        <canvas ref={cv} className="rounded-xl shadow-sm" style={{ width: fmt === 'wide' ? '100%' : 'min(360px, 100%)', maxWidth: fmt === 'wide' ? 960 : 360, height: 'auto' }} />
+        <canvas
+          ref={cv}
+          className="rounded-xl shadow-sm"
+          style={{
+            width: fmt === 'wide' ? '100%' : 'min(360px, 100%)',
+            maxWidth: fmt === 'wide' ? 960 : 360,
+            height: 'auto',
+          }}
+        />
       </div>
       <p className="text-[11px] text-neutral-400">
-        Angka diambil otomatis dari data event. Gambar recap untuk jemaat hanya memuat info esensial (tanpa ulasan &amp; rating).
+        Angka diambil otomatis dari data event. Gambar recap untuk jemaat hanya memuat info esensial
+        (tanpa ulasan &amp; rating).
       </p>
     </div>
   );
@@ -446,8 +630,19 @@ function RincianTable({ r }: { r: { terdaftar: Rincian; walkIn: Rincian } }) {
     newComer: r.terdaftar.newComer + r.walkIn.newComer,
     visitor: r.terdaftar.visitor + r.walkIn.visitor,
   };
-  const rows: { l: string; sub: string; v: Rincian; Icon: typeof ClipboardCheck; strong?: boolean }[] = [
-    { l: 'Daftar lebih dulu', sub: 'mendaftar sebelum datang', v: r.terdaftar, Icon: ClipboardCheck },
+  const rows: {
+    l: string;
+    sub: string;
+    v: Rincian;
+    Icon: typeof ClipboardCheck;
+    strong?: boolean;
+  }[] = [
+    {
+      l: 'Daftar lebih dulu',
+      sub: 'mendaftar sebelum datang',
+      v: r.terdaftar,
+      Icon: ClipboardCheck,
+    },
     { l: 'Walk-in', sub: 'datang langsung tanpa daftar', v: r.walkIn, Icon: Footprints },
     { l: 'Total hadir', sub: '', v: total, Icon: Users, strong: true },
   ];
@@ -474,14 +669,18 @@ function RincianTable({ r }: { r: { terdaftar: Rincian; walkIn: Rincian } }) {
                   </span>
                   <div>
                     <div className="text-neutral-900">{x.l}</div>
-                    {x.sub ? <div className="text-[11px] text-neutral-500 font-normal">{x.sub}</div> : null}
+                    {x.sub ? (
+                      <div className="text-[11px] text-neutral-500 font-normal">{x.sub}</div>
+                    ) : null}
                   </div>
                 </div>
               </td>
               <td className="px-3 py-2 text-right tabular-nums">{f(x.v.jemaat)}</td>
               <td className="px-3 py-2 text-right tabular-nums">{f(x.v.newComer)}</td>
               <td className="px-3 py-2 text-right tabular-nums">{f(x.v.visitor)}</td>
-              <td className="px-3 py-2 text-right tabular-nums font-bold text-neutral-900">{f(x.v.total)}</td>
+              <td className="px-3 py-2 text-right tabular-nums font-bold text-neutral-900">
+                {f(x.v.total)}
+              </td>
             </tr>
           ))}
         </tbody>

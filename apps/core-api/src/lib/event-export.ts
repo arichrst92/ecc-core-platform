@@ -12,6 +12,7 @@ import type { Request, Response } from 'express';
 import { prisma } from '@ecc/database';
 import { NotFound } from './errors.js';
 import { esc, sendCsv, summaryCards } from './print-report.js';
+import { BATAL_KETERANGAN, BATAL_LABEL, batalJenis, rekapPendaftar, type RekapPendaftar } from './event-rekap.js';
 import { CHECKIN_METHODS, METHOD_LABEL, type CheckinMethod } from './attendance-report.js';
 import { paymentStatusOf, type PaymentStatus } from './event-payment.js';
 import { buildReviewReport, eventReviews } from './service-review.js';
@@ -177,7 +178,9 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
         isTamu: p.jemaat.isTamu,
         keterangan: label,
         status: p.status,
-        statusLabel: p.status === 'BATAL' && p.cancelReason === 'NO_SHOW' ? 'Batal (tidak hadir)' : (STATUS_LABEL[p.status] ?? p.status),
+        // Batal dirinci: Auto Ketidakhadiran / Batal Mandiri / Dibatalkan Admin (2026-12).
+        statusLabel: p.status === 'BATAL' ? `Batal · ${BATAL_LABEL[batalJenis(p.cancelReason)]}` : (STATUS_LABEL[p.status] ?? p.status),
+        cancelReason: p.cancelReason,
         daftar: p.registeredAt,
         hadirAt: p.status === 'HADIR' ? p.attendedAt : null,
         metode: method ? METHOD_LABEL[method] ?? method : '',
@@ -330,6 +333,11 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
       totalConfirmed: rows.reduce((a, r) => a + r.nominalConfirmed, 0),
       totalPending: rows.reduce((a, r) => a + r.nominalPending, 0),
       methods,
+      /** Rekap pendaftar (satu rumus dengan detail event & app) — lib/event-rekap.ts. */
+      rekap: rekapPendaftar(
+        rows.map((r) => ({ status: r.status, cancelReason: r.cancelReason, checkinMethod: r.methodKey, registeredAt: r.daftar, attendedAt: r.hadirAt })),
+        ev.quotaPeserta,
+      ),
     },
   };
   }
@@ -439,14 +447,37 @@ ${d.rows
 </tbody></table>`;
 }
 
+/** Kalimat cara hitung untuk orang awam (PDF & Excel). */
+export function rekapCaraHitung(r: RekapPendaftar, butuhKehadiran: boolean): string {
+  const nf = (n: number) => n.toLocaleString('id-ID');
+  const isi = butuhKehadiran
+    ? `${nf(r.hadir)} hadir (${nf(r.hadirDaftar)} pendaftar + ${nf(r.hadirWalkIn)} walk-in) + ${nf(r.belumHadir)} belum hadir`
+    : `${nf(r.hadir + r.belumHadir)} terdaftar`;
+  return (
+    `Total pendaftar ${nf(r.totalPendaftar)} = ${isi} + ${nf(r.batal.NO_SHOW)} tidak datang (Auto Ketidakhadiran). ` +
+    `Batal Mandiri (${nf(r.batal.MANDIRI)}) & Dibatalkan Admin (${nf(r.batal.ADMIN)})${r.batal.FORM_AUTO || r.batal.LAINNYA ? ` serta batal lainnya (${nf(r.batal.FORM_AUTO + r.batal.LAINNYA)})` : ''} tidak dihitung.` +
+    (butuhKehadiran ? ` Kehadiran ${nf(r.hadir)} dibanding ${r.kuota ? `kuota ${nf(r.kuota)}` : `total pendaftar ${nf(r.totalPendaftar)}`}${r.persenHadir != null ? ` (${r.persenHadir}%)` : ''}.` : '')
+  );
+}
+
+/** Rincian batal ringkas: "Auto Ketidakhadiran 30 · Batal Mandiri 20 · Dibatalkan Admin 0". */
+export function rekapBatalText(r: RekapPendaftar): string {
+  return (['NO_SHOW', 'MANDIRI', 'ADMIN', 'FORM_AUTO', 'LAINNYA'] as const)
+    .filter((k) => k === 'NO_SHOW' || k === 'MANDIRI' || k === 'ADMIN' || r.batal[k] > 0)
+    .map((k) => `${BATAL_LABEL[k]} ${r.batal[k].toLocaleString('id-ID')}`)
+    .join(' · ');
+}
+
 export function eventSummaryHtml(d: ExportData): string {
   const s = d.summary;
+  const r = s.rekap;
   const cards: [string, string | number][] = [
-    ['Terdaftar', `${s.terdaftar}${d.ev.quotaPeserta != null ? ` / ${d.ev.quotaPeserta}` : ''}`],
-    ['Hadir', s.hadir],
-    ['% Hadir', s.persenHadir != null ? `${s.persenHadir}%` : '—'],
-    ['Belum hadir', s.belumHadir],
-    ['Batal', s.batal],
+    ['Total pendaftar', `${r.totalPendaftar}${r.kuota != null ? ` / ${r.kuota}` : ''}`],
+    ['Hadir', `${r.hadir} / ${r.kehadiranDari}`],
+    ['% Hadir', r.persenHadir != null ? `${r.persenHadir}%` : '—'],
+    ['Walk-in', r.hadirWalkIn],
+    ['Belum hadir', r.belumHadir],
+    ['Batal', r.batalTotal],
     ['Tamu hadir', `${s.tamuHadir} / ${s.tamuTerdaftar}`],
   ];
   if (d.paid) cards.push(['Terverifikasi', d.nominalHidden ? 'Tersembunyi' : rupiah(s.totalConfirmed)]);
@@ -462,7 +493,8 @@ export function eventSummaryHtml(d: ExportData): string {
         s.totalPending && !d.nominalHidden ? ` (${rupiah(s.totalPending)})` : ''
       } · Belum bayar ${s.belumBayar}</div>`
     : '';
-  return `${summaryCards(cards)}${meth}${pay}`;
+  const cara = `<div class="meth" style="margin-top:4px"><b>Batal:</b> ${esc(rekapBatalText(r))}</div><div class="meth" style="margin-top:4px"><b>Cara hitung:</b> ${esc(rekapCaraHitung(r, d.ev.butuhKehadiran))}</div>`;
+  return `${summaryCards(cards)}${meth}${pay}${cara}`;
 }
 
 export async function sendEventExport(req: Request, res: Response, eventId: string, format: string) {
@@ -483,7 +515,19 @@ export async function sendEventExport(req: Request, res: Response, eventId: stri
     const s = d.summary;
     const lines: unknown[][] = [
       ['LAPORAN EVENT', ...eventMeta(d)],
-      ['Terdaftar', s.terdaftar, 'Hadir', s.hadir, '% Hadir', s.persenHadir ?? '', 'Belum hadir', s.belumHadir, 'Batal', s.batal, 'Tamu hadir', s.tamuHadir],
+      [
+        'Total pendaftar', s.rekap.totalPendaftar,
+        'Kuota', s.rekap.kuota ?? 'tanpa kuota',
+        'Hadir', s.rekap.hadir,
+        'Hadir (pendaftar)', s.rekap.hadirDaftar,
+        'Hadir (walk-in)', s.rekap.hadirWalkIn,
+        '% Hadir', s.rekap.persenHadir != null ? `${s.rekap.persenHadir}% dari ${s.rekap.kehadiranDariLabel}` : '',
+        'Belum hadir', s.rekap.belumHadir,
+        'Tamu hadir', s.tamuHadir,
+      ],
+      ['Batal (total)', s.rekap.batalTotal, ...(['NO_SHOW', 'MANDIRI', 'ADMIN', 'FORM_AUTO', 'LAINNYA'] as const).flatMap((k) => [BATAL_LABEL[k], s.rekap.batal[k]])],
+      ['Cara hitung', rekapCaraHitung(s.rekap, d.ev.butuhKehadiran)],
+      ...(['NO_SHOW', 'MANDIRI', 'ADMIN'] as const).map((k) => [`Arti "${BATAL_LABEL[k]}"`, BATAL_KETERANGAN[k]]),
       ...(d.paid ? [['Lunas', s.lunas, 'Menunggu verifikasi', s.menunggu, 'Belum bayar', s.belumBayar, 'Total terverifikasi', d.nominalHidden ? 'Tersembunyi' : s.totalConfirmed, 'Total menunggu', d.nominalHidden ? 'Tersembunyi' : s.totalPending]] : []),
       ['Cara check-in', ...CHECKIN_METHODS.flatMap((m) => [METHOD_LABEL[m], s.methods[m]])],
       ...(d.nominalHidden ? [[GIVING_HIDDEN_NOTE]] : []),
@@ -580,14 +624,14 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
 
   const quota = ev.quotaPeserta ? ` / ${nf(ev.quotaPeserta)}` : '';
   const kpis = [
-    kpi('users', '#EA580C', 'Terdaftar aktif', `${nf(s.terdaftar)}${quota}`, ev.quotaPeserta ? `${pct(s.terdaftar, ev.quotaPeserta)}% kuota` : 'tanpa batas kuota', ev.quotaPeserta ? pct(s.terdaftar, ev.quotaPeserta) : undefined),
+    kpi('users', '#EA580C', 'Total pendaftar', `${nf(s.rekap.totalPendaftar)}${quota}`, ev.quotaPeserta ? `${pct(s.rekap.totalPendaftar, ev.quotaPeserta)}% kuota · termasuk walk-in & tidak datang` : 'tanpa batas kuota', ev.quotaPeserta ? pct(s.rekap.totalPendaftar, ev.quotaPeserta) : undefined),
     ...(ev.butuhKehadiran
       ? [
-          kpi('userCheck', '#15803D', 'Hadir', nf(s.hadir), `${s.persenHadir ?? 0}% dari terdaftar`, s.persenHadir ?? 0),
-          kpi('hourglass', '#B45309', 'Belum hadir', nf(s.belumHadir), ''),
+          kpi('userCheck', '#15803D', 'Hadir', `${nf(s.rekap.hadir)} / ${nf(s.rekap.kehadiranDari)}`, `${s.rekap.persenHadir ?? 0}% dari ${s.rekap.kehadiranDariLabel} · ${nf(s.rekap.hadirDaftar)} pendaftar + ${nf(s.rekap.hadirWalkIn)} walk-in`, s.rekap.persenHadir ?? 0),
+          kpi('hourglass', '#B45309', 'Belum hadir', nf(s.rekap.belumHadir), ''),
         ]
       : []),
-    kpi('x', '#DC2626', 'Batal', nf(s.batal), ''),
+    kpi('x', '#DC2626', 'Batal', nf(s.rekap.batalTotal), esc(rekapBatalText(s.rekap))),
     kpi('userPlus', '#7C3AED', 'Tamu', `${nf(s.tamuHadir)} / ${nf(s.tamuTerdaftar)}`, 'hadir / terdaftar'),
     ...(d.paid ? [kpi('wallet', '#1D4ED8', 'Terverifikasi', d.nominalHidden ? 'Tersembunyi' : `Rp ${nf(s.totalConfirmed)}`, s.totalPending && !d.nominalHidden ? `Rp ${nf(s.totalPending)} menunggu` : `${nf(s.lunas)} lunas`)] : []),
     ...(d.reviews.overall.count ? [kpi('star', '#F59E0B', 'Rating', `${d.reviews.overall.avg} ★`, `${d.reviews.overall.count} ulasan`)] : []),
@@ -754,6 +798,7 @@ ${isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : ''}
 </div>
 ${d.filterLabels.length ? `<div class="filters">Disaring: ${d.filterLabels.map((f) => `<span class="f">${esc(f)}</span>`).join('')} <span class="muted">· ${nf(d.rows.length)} dari ${nf(d.totalSemua)} peserta</span></div>` : ''}
 <div class="kpis">${kpis.join('')}</div>
+<div class="filters" style="line-height:1.5"><b>Cara hitung:</b> ${esc(rekapCaraHitung(s.rekap, ev.butuhKehadiran))}<br/><span class="muted">${(['NO_SHOW', 'MANDIRI', 'ADMIN'] as const).map((k) => `<b>${esc(BATAL_LABEL[k])}</b>: ${esc(BATAL_KETERANGAN[k])}`).join(' · ')}</span></div>
 ${panels}
 ${visualHtml ? `<h2>${xi('chart', 13, '#C2410C')} Visualisasi Daftar &amp; Absen</h2>${visualHtml}` : ''}
 <h2>${xi('users', 13, '#C2410C')} Rekap per pastor zona</h2>

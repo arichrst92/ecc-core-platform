@@ -78,6 +78,7 @@ import { createWalkInParticipation, walkInAllowed } from '../../lib/event-walkin
 import { buildEventVisual } from '../../lib/event-visual.js';
 import { buildEventAnalisa } from '../../lib/event-analisa.js';
 import { buildEventDampak, buildEventLive, buildEventRecap } from '../../lib/event-impact.js';
+import { BATAL_KETERANGAN, BATAL_LABEL, rekapPendaftar } from '../../lib/event-rekap.js';
 import { buildEventRules } from '../../lib/event-rules-text.js';
 import {
   assertEventEligible,
@@ -1199,9 +1200,15 @@ eventRouter.get('/:id/peserta', W('read'), async (req, res) => {
   const inviterName = new Map(inviters.map((j) => [j.id, j.namaLengkap]));
   // Event sukarela: nominal per orang hanya untuk Role Access "Lihat Nominal Pemberian Sukarela".
   const hideNominal = await hideGivingFor(req.user, event.tipeBayar);
+  // Rekap pendaftar (2026-12): selalu dari SEMUA peserta (tidak ikut saringan status).
+  const rekapRows = await prisma.eventParticipation.findMany({
+    where: { eventId: event.id },
+    select: { status: true, cancelReason: true, checkinMethod: true, registeredAt: true, attendedAt: true },
+  });
+  const rekap = { ...rekapPendaftar(rekapRows, event.quotaPeserta), label: BATAL_LABEL, keterangan: BATAL_KETERANGAN };
   res.json({
     success: true,
-    ...(hideNominal ? { meta: { nominalHidden: true, note: GIVING_HIDDEN_NOTE } } : {}),
+    meta: { rekap, ...(hideNominal ? { nominalHidden: true, note: GIVING_HIDDEN_NOTE } : {}) },
     data: data.map((p) => {
       const { tanggalLahir, homecellMembership, homecellPic, areaPic, ...jemaat } = p.jemaat;
       const zonas = [
@@ -1260,6 +1267,7 @@ async function markParticipationHadir(
       status: 'HADIR',
       attendedAt: now,
       cancelledAt: null,
+      cancelReason: null,
       checkinMethod: 'MANUAL',
       checkedInBy: req.user?.sub ?? null,
       ...(recordPay ? { nominalBayar: opt.nominal, paidAt: now } : {}),
@@ -1645,6 +1653,7 @@ eventRouter.post('/:id/peserta/batch', lockEventParam, async (req, res) => {
               status: 'DAFTAR',
               registeredAt: new Date(),
               cancelledAt: null,
+              cancelReason: null,
               nominalBayar: nominal,
               catatan: input.catatan,
               // Reset payment artifacts — user daftar ulang, mulai dari nol.
@@ -2094,6 +2103,7 @@ eventRouter.delete('/:id/peserta/me', async (req, res) => {
     data: {
       status: 'BATAL',
       cancelledAt: new Date(),
+      cancelReason: 'SELF', // Batal Mandiri (2026-12)
     },
   });
   await revokeEventRole(existing.eventId, existing.jemaatId).catch(() => 0);
@@ -2318,7 +2328,7 @@ eventRouter.post('/:idOrSlug/peserta/:participationId/self-cancel', async (req, 
 
   const cancelled = await prisma.eventParticipation.update({
     where: { id: existing.id },
-    data: { status: 'BATAL', cancelledAt: new Date() },
+    data: { status: 'BATAL', cancelledAt: new Date(), cancelReason: 'SELF' }, // dibatalkan keluarga = Batal Mandiri
   });
   await revokeEventRole(existing.eventId, existing.jemaatId).catch(() => 0);
 
@@ -2929,6 +2939,32 @@ eventRouter.delete('/:id/donations/:donationId', async (req, res) => {
 });
 
 // Update partisipasi (status, nominal, catatan)
+// PATCH /admin/event/:id/peserta/:participationId/tamu-kategori { kategori: VISITOR | NEW_COMER }
+// Ubah kategori tamu (Visitor ↔ New Comer) dari detail event (2026-12). Kategori melekat
+// pada orangnya (jemaat.tamuKategori) — ikut berubah di event/ibadah lain & menu Tamu.
+eventRouter.patch('/:id/peserta/:participationId/tamu-kategori', W(), async (req, res) => {
+  const { kategori } = z.object({ kategori: z.enum(['VISITOR', 'NEW_COMER']) }).parse(req.body ?? {});
+  const p = await prisma.eventParticipation.findUnique({
+    where: { id: req.params.participationId },
+    select: { id: true, eventId: true, jemaat: { select: { id: true, namaLengkap: true, isTamu: true, tamuKategori: true } }, event: { select: { judul: true } } },
+  });
+  if (!p || p.eventId !== req.params.id) throw NotFound('Partisipasi tidak ditemukan');
+  if (!p.jemaat.isTamu) throw BadRequest(`${p.jemaat.namaLengkap} bukan tamu — kategori Visitor / New Comer hanya untuk tamu.`);
+  if (p.jemaat.tamuKategori !== kategori) {
+    await prisma.jemaat.update({ where: { id: p.jemaat.id }, data: { tamuKategori: kategori } });
+    audit(req, {
+      action: 'UPDATE',
+      resource: 'jemaat',
+      resourceId: p.jemaat.id,
+      resourceLabel: `Kategori tamu ${p.jemaat.namaLengkap}: ${kategori === 'NEW_COMER' ? 'New Comer' : 'Visitor'} (dari event ${p.event.judul})`,
+      before: { tamuKategori: p.jemaat.tamuKategori },
+      after: { tamuKategori: kategori },
+      metadata: { kind: 'tamu-kategori-event', eventId: p.eventId, participationId: p.id },
+    });
+  }
+  res.json({ success: true, data: { jemaatId: p.jemaat.id, tamuKategori: kategori } });
+});
+
 eventRouter.patch('/:id/peserta/:participationId', W(), async (req, res) => {
   const before = await prisma.eventParticipation.findUnique({
     where: { id: req.params.participationId },
@@ -2980,7 +3016,10 @@ eventRouter.patch('/:id/peserta/:participationId', W(), async (req, res) => {
       }
     } else if (input.status === 'BATAL') {
       data.cancelledAt = new Date();
+      data.cancelReason = 'ADMIN'; // Dibatalkan Admin (2026-12)
     }
+    // Diaktifkan kembali dari BATAL → alasan batal dihapus.
+    if (before.status === 'BATAL' && input.status && input.status !== 'BATAL') data.cancelReason = null;
   }
 
   const updated = await prisma.eventParticipation.update({

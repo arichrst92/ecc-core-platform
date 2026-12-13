@@ -135,7 +135,37 @@ interface Peserta {
   /** 'PORTAL' = didaftarkan langsung oleh admin di Portal (ditandai walk-in). */
   addedVia?: string | null;
   checkinMethod?: string | null;
+  /** NO_SHOW | SELF | ADMIN | FORM_AUTO | FORM_ADMIN | null (data lama). */
+  cancelReason?: string | null;
 }
+
+type BatalJenis = 'NO_SHOW' | 'MANDIRI' | 'ADMIN' | 'FORM_AUTO' | 'LAINNYA';
+/** Rekap pendaftar dari server (lib/event-rekap.ts) — satu rumus dengan export PDF/Excel. */
+interface Rekap {
+  totalPendaftar: number;
+  belumHadir: number;
+  hadir: number;
+  hadirDaftar: number;
+  hadirWalkIn: number;
+  batal: Record<BatalJenis, number>;
+  batalTotal: number;
+  batalTidakDihitung: number;
+  kuota: number | null;
+  kehadiranDari: number;
+  kehadiranDariLabel: 'kuota' | 'pendaftar';
+  persenHadir: number | null;
+  label: Record<BatalJenis, string>;
+  keterangan: Record<BatalJenis, string>;
+}
+const batalJenisOf = (r: string | null | undefined): BatalJenis =>
+  r === 'NO_SHOW' ? 'NO_SHOW' : r === 'SELF' ? 'MANDIRI' : r === 'ADMIN' || r === 'FORM_ADMIN' ? 'ADMIN' : r === 'FORM_AUTO' ? 'FORM_AUTO' : 'LAINNYA';
+const BATAL_CHIP: Record<BatalJenis, { label: string; cls: string }> = {
+  NO_SHOW: { label: 'Auto Ketidakhadiran', cls: 'bg-orange-100 text-orange-800' },
+  MANDIRI: { label: 'Batal Mandiri', cls: 'bg-neutral-100 text-neutral-700' },
+  ADMIN: { label: 'Dibatalkan Admin', cls: 'bg-red-100 text-red-700' },
+  FORM_AUTO: { label: 'Otomatis (formulir)', cls: 'bg-amber-100 text-amber-800' },
+  LAINNYA: { label: 'Batal (data lama)', cls: 'bg-neutral-100 text-neutral-500' },
+};
 
 const STATUS_LABEL: Record<ParticipationStatus, string> = {
   DAFTAR: 'Daftar',
@@ -178,6 +208,8 @@ export default function EventDetailPage() {
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [deletingPeserta, setDeletingPeserta] = useState<Peserta | null>(null);
   const [filterStatus, setFilterStatus] = useState<'all' | ParticipationStatus>('all');
+  // Saring jenis batal (hanya saat status = Batal).
+  const [batalFilter, setBatalFilter] = useState<'' | BatalJenis>('');
   // Hook HARUS sebelum early return (loading / tidak ditemukan) — React #310.
   const [pesertaSearch, setPesertaSearch] = useState('');
   // Tab bagian detail (Peserta / Pembayaran / Pelayanan / Ulasan) — supaya halaman tidak memanjang.
@@ -240,8 +272,8 @@ export default function EventDetailPage() {
     // Semua status sekaligus → ringkasan jumlah per status; filter status di klien.
     queryKey: ['event', eventId, 'peserta', 'all'],
     queryFn: async () => {
-      const res = await apiClient.get<{ data: Peserta[] }>(`/admin/event/${eventId}/peserta`);
-      return res.data.data;
+      const res = await apiClient.get<{ data: Peserta[]; meta?: { rekap?: Rekap } }>(`/admin/event/${eventId}/peserta`);
+      return { rows: res.data.data, rekap: res.data.meta?.rekap ?? null };
     },
   });
 
@@ -361,7 +393,8 @@ export default function EventDetailPage() {
   }
 
   const e = eventQ.data;
-  const pesertaAll = pesertaQ.data ?? [];
+  const pesertaAll = pesertaQ.data?.rows ?? [];
+  const rekap = pesertaQ.data?.rekap ?? null;
   // Ringkasan jumlah per status (dari semua peserta).
   const statusCount = pesertaAll.reduce(
     (acc, p) => ((acc[p.status] = (acc[p.status] ?? 0) + 1), acc),
@@ -436,6 +469,7 @@ export default function EventDetailPage() {
       : (p.jemaat.zonePastors ?? []).includes(pastorFilter));
   const peserta = pesertaAll
     .filter((p) => filterStatus === 'all' || p.status === filterStatus)
+    .filter((p) => filterStatus !== 'BATAL' || !batalFilter || batalJenisOf(p.cancelReason) === batalFilter)
     .filter(matchPastor)
     .filter((p) => tamuFilter === 'none' || (!!p.jemaat.isTamu && (tamuFilter === 'all' || kategoriTamu(p) === tamuFilter)))
     .filter(
@@ -567,7 +601,7 @@ export default function EventDetailPage() {
                 {e.lokasi}
               </InfoBlock>
             )}
-            <InfoBlock icon={Users} label="Peserta">
+            <InfoBlock icon={Users} label="Total pendaftar">
               {e.pesertaCount}
               {e.quotaPeserta != null ? ` / ${e.quotaPeserta}` : ''}
               {e.quotaPeserta ? (
@@ -762,7 +796,7 @@ export default function EventDetailPage() {
         </div>
       ) : null}
       {/* Walk-In: hadir tanpa mendaftar lebih dulu, urut yang datang lebih dulu */}
-      {e.butuhKehadiran ? <WalkInSection list={walkInList} apiBase={apiBase} tz={e.cabang?.timezone} /> : null}
+      {e.butuhKehadiran ? <WalkInSection list={walkInList} apiBase={apiBase} tz={e.cabang?.timezone} eventId={eventId} /> : null}
       {/* Peserta section */}
       <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-start justify-between gap-3 px-3 sm:px-6 py-4 border-b border-neutral-100">
@@ -832,11 +866,13 @@ export default function EventDetailPage() {
           </div>
         </div>
 
+        {/* Rekap pendaftar — total, hadir & rincian batal (satu rumus dengan export) */}
+        {rekap ? <RekapPendaftarCard r={rekap} butuhKehadiran={e.butuhKehadiran} /> : null}
         {/* Ringkasan jumlah per status — klik untuk menyaring daftar */}
         <div className="px-3 sm:px-6 py-3 border-b border-neutral-100 grid grid-cols-2 min-[480px]:grid-cols-3 lg:grid-cols-7 xl:grid-cols-4 2xl:grid-cols-7 gap-2">
           {(
             [
-              ['all', 'Terdaftar aktif', aktifCount, 'text-neutral-900', 'bg-neutral-50'],
+              ['all', 'Semua (tidak batal)', aktifCount, 'text-neutral-900', 'bg-neutral-50'],
               ...(e.butuhKehadiran ? [['HADIR', 'Hadir', statusCount.HADIR ?? 0, 'text-green-700', 'bg-green-50']] : []),
               ...(isPaid
                 ? [
@@ -902,6 +938,25 @@ export default function EventDetailPage() {
           </div>
         </div>
 
+        {filterStatus === 'BATAL' && rekap ? (
+          <div className="px-3 sm:px-6 py-2 border-b border-neutral-100 flex flex-wrap items-center gap-1.5 text-xs bg-red-50/40">
+            <span className="text-neutral-500 mr-1">Jenis batal:</span>
+            {(['', 'NO_SHOW', 'MANDIRI', 'ADMIN', 'FORM_AUTO', 'LAINNYA'] as const)
+              .filter((k) => k === '' || k === 'NO_SHOW' || k === 'MANDIRI' || k === 'ADMIN' || rekap.batal[k] > 0)
+              .map((k) => (
+                <button
+                  key={k || 'all'}
+                  type="button"
+                  onClick={() => setBatalFilter(k)}
+                  className={`px-2 py-1 rounded-full font-semibold ${
+                    batalFilter === k ? 'ring-2 ring-brand-400 ' : ''
+                  }${k ? BATAL_CHIP[k].cls : 'bg-white text-neutral-700 border border-neutral-200'}`}
+                >
+                  {k ? `${BATAL_CHIP[k].label} ${rekap.batal[k]}` : `Semua batal ${rekap.batalTotal}`}
+                </button>
+              ))}
+          </div>
+        ) : null}
         <div className="px-3 sm:px-6 py-3 border-b border-neutral-100 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs">
           <span className="hidden sm:inline text-neutral-500">Filter:</span>
           <select
@@ -1383,8 +1438,11 @@ function PesertaRow({
     </div>
   );
   const chips =
-    isWalkInBadge || p.jemaat.isTamu ? (
+    isWalkInBadge || p.jemaat.isTamu || p.status === 'BATAL' ? (
       <div className="mt-0.5 flex flex-wrap items-center gap-1">
+        {p.status === 'BATAL' ? (
+          <span className={`${chip} ${BATAL_CHIP[batalJenisOf(p.cancelReason)].cls}`}>{BATAL_CHIP[batalJenisOf(p.cancelReason)].label}</span>
+        ) : null}
         {isWalkInBadge ? (
           <span
             className={`${chip} bg-amber-100 text-amber-800`}
@@ -1395,11 +1453,7 @@ function PesertaRow({
         ) : null}
         {p.jemaat.isTamu ? (
           <>
-            {p.jemaat.tamuKategori === 'NEW_COMER' ? (
-              <span className={`${chip} bg-emerald-100 text-emerald-800`}>New Comer</span>
-            ) : (
-              <span className={`${chip} bg-sky-100 text-sky-800`}>Visitor</span>
-            )}
+            <TamuKategoriSelect eventId={eventId} p={p} />
             <span className={`${chip} bg-violet-100 text-violet-700 max-w-full truncate`}>
               {p.guestSource === 'WALK_IN' ? 'Tamu · walk-in' : p.invitedBy ? `Tamu · dibawa ${p.invitedBy.namaLengkap}` : 'Tamu'}
             </span>
@@ -1512,8 +1566,11 @@ function PesertaRow({
           </Link>
           <span className={`${chip} uppercase shrink-0 ${STATUS_COLOR[p.status]}`}>{STATUS_LABEL[p.status]}</span>
         </div>
-        {isWalkInBadge || p.jemaat.isTamu ? (
+        {isWalkInBadge || p.jemaat.isTamu || p.status === 'BATAL' ? (
           <div className="mt-1 flex flex-wrap items-center gap-1">
+            {p.status === 'BATAL' ? (
+              <span className={`${chip} ${BATAL_CHIP[batalJenisOf(p.cancelReason)].cls}`}>{BATAL_CHIP[batalJenisOf(p.cancelReason)].label}</span>
+            ) : null}
             {isWalkInBadge ? (
               <span
                 className={`${chip} bg-amber-100 text-amber-800`}
@@ -1524,11 +1581,7 @@ function PesertaRow({
             ) : null}
             {p.jemaat.isTamu ? (
               <>
-                {p.jemaat.tamuKategori === 'NEW_COMER' ? (
-                  <span className={`${chip} bg-emerald-100 text-emerald-800`}>New Comer</span>
-                ) : (
-                  <span className={`${chip} bg-sky-100 text-sky-800`}>Visitor</span>
-                )}
+                <TamuKategoriSelect eventId={eventId} p={p} />
                 <span className={`${chip} bg-violet-100 text-violet-700 max-w-full truncate`}>
                   {p.guestSource === 'WALK_IN' ? 'Tamu · walk-in' : p.invitedBy ? `Tamu · dibawa ${p.invitedBy.namaLengkap}` : 'Tamu'}
                 </span>
@@ -1585,6 +1638,141 @@ function PesertaRow({
   );
 }
 
+// ============== Kategori tamu (Visitor / New Comer) ==============
+
+/** Pilihan kategori tamu langsung di daftar (PATCH …/peserta/:id/tamu-kategori). */
+function TamuKategoriSelect({ eventId, p }: { eventId: string; p: Peserta }) {
+  const qc = useQueryClient();
+  const v = p.jemaat.tamuKategori === 'NEW_COMER' ? 'NEW_COMER' : 'VISITOR';
+  const mut = useMutation({
+    mutationFn: async (kategori: 'VISITOR' | 'NEW_COMER') =>
+      apiClient.patch(`/admin/event/${eventId}/peserta/${p.id}/tamu-kategori`, { kategori }),
+    onSuccess: (_r, k) => {
+      qc.invalidateQueries({ queryKey: ['event', eventId, 'peserta'] });
+      toast.success(`${p.jemaat.namaLengkap}: ${k === 'NEW_COMER' ? 'New Comer' : 'Visitor'}`);
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error?.message ?? 'Gagal mengubah kategori'),
+  });
+  return (
+    <select
+      value={v}
+      disabled={mut.isPending}
+      onChange={(ev) => mut.mutate(ev.target.value as 'VISITOR' | 'NEW_COMER')}
+      onClick={(ev) => ev.stopPropagation()}
+      title="Ubah kategori tamu"
+      aria-label={`Kategori tamu ${p.jemaat.namaLengkap}`}
+      className={`shrink-0 text-[10px] leading-4 font-semibold rounded-full pl-1.5 pr-5 py-px border-0 cursor-pointer appearance-none bg-no-repeat bg-[length:10px] bg-[right_4px_center] disabled:opacity-60 ${
+        v === 'NEW_COMER' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'
+      }`}
+      style={{
+        backgroundImage:
+          "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23525252'%3E%3Cpath d='M5.5 7.5 10 12l4.5-4.5'/%3E%3C/svg%3E\")",
+      }}
+    >
+      <option value="VISITOR">Visitor</option>
+      <option value="NEW_COMER">New Comer</option>
+    </select>
+  );
+}
+
+// ============== Rekap pendaftar ==============
+
+/**
+ * Ringkasan untuk orang awam: total pendaftar, hadir & rincian batal, dengan
+ * cara hitungnya. Angka sama dengan app ("N/kuota") & export PDF/Excel.
+ */
+function RekapPendaftarCard({ r, butuhKehadiran }: { r: Rekap; butuhKehadiran: boolean }) {
+  const f = (n: number) => n.toLocaleString('id-ID');
+  const pct = (n: number, d: number) => (d > 0 ? Math.min(100, Math.round((n / d) * 100)) : 0);
+  const pembanding = r.kuota ?? r.totalPendaftar;
+  const batalRows = (['NO_SHOW', 'MANDIRI', 'ADMIN', 'FORM_AUTO', 'LAINNYA'] as const).filter(
+    (k) => k === 'NO_SHOW' || k === 'MANDIRI' || k === 'ADMIN' || r.batal[k] > 0,
+  );
+  return (
+    <div className="px-3 sm:px-6 py-4 border-b border-neutral-100 bg-gradient-to-br from-brand-50/60 to-white">
+      <div className="grid gap-3 md:grid-cols-3">
+        {/* Total pendaftar */}
+        <div className="rounded-xl bg-white border border-neutral-200 p-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Total pendaftar</div>
+          <div className="mt-0.5 text-2xl font-extrabold text-neutral-900 tabular-nums">
+            {f(r.totalPendaftar)}
+            {r.kuota ? <span className="text-sm font-semibold text-neutral-400"> / {f(r.kuota)} kuota</span> : null}
+          </div>
+          {r.kuota ? (
+            <div className="h-1.5 mt-1.5 rounded-full bg-neutral-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full ${r.totalPendaftar > r.kuota ? 'bg-red-500' : 'bg-gradient-to-r from-brand-500 to-brand-700'}`}
+                style={{ width: `${pct(r.totalPendaftar, r.kuota)}%` }}
+              />
+            </div>
+          ) : null}
+          <p className="mt-1.5 text-[11px] leading-4 text-neutral-500">
+            Angka yang tampil di app. Termasuk walk-in dan yang tidak datang (Auto Ketidakhadiran).
+          </p>
+        </div>
+        {/* Hadir */}
+        {butuhKehadiran ? (
+          <div className="rounded-xl bg-white border border-neutral-200 p-3">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Kehadiran</div>
+            <div className="mt-0.5 text-2xl font-extrabold text-green-700 tabular-nums">
+              {f(r.hadir)}
+              <span className="text-sm font-semibold text-neutral-400">
+                {' '}
+                / {f(pembanding)} {r.kuota ? 'kuota' : 'pendaftar'}
+              </span>
+              {r.persenHadir != null ? <span className="ml-1 text-sm font-bold text-green-600">{r.persenHadir}%</span> : null}
+            </div>
+            <div className="h-1.5 mt-1.5 rounded-full bg-neutral-100 overflow-hidden">
+              <div className="h-full rounded-full bg-green-500" style={{ width: `${pct(r.hadir, pembanding)}%` }} />
+            </div>
+            <p className="mt-1.5 text-[11px] leading-4 text-neutral-500">
+              {f(r.hadirDaftar)} pendaftar + {f(r.hadirWalkIn)} walk-in yang sudah check-in
+              {r.belumHadir ? ` · ${f(r.belumHadir)} terdaftar belum hadir` : ''}.
+            </p>
+          </div>
+        ) : null}
+        {/* Batal */}
+        <div className="rounded-xl bg-white border border-neutral-200 p-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Batal ({f(r.batalTotal)})</div>
+          <ul className="mt-1 space-y-1">
+            {batalRows.map((k) => (
+              <li key={k} className="flex items-center justify-between gap-2 text-xs" title={r.keterangan[k]}>
+                <span className={`px-1.5 py-px rounded-full font-semibold ${BATAL_CHIP[k].cls}`}>{r.label[k]}</span>
+                <span className="font-bold tabular-nums text-neutral-800">
+                  {f(r.batal[k])}
+                  <span className="ml-1 text-[10px] font-medium text-neutral-400">{k === 'NO_SHOW' ? 'dihitung' : 'tidak dihitung'}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      {/* Cara hitung — kalimat sederhana */}
+      <p className="mt-3 text-xs leading-5 text-neutral-600">
+        <span className="font-semibold text-neutral-800">Cara hitung: </span>
+        Total pendaftar <b>{f(r.totalPendaftar)}</b> ={' '}
+        {butuhKehadiran ? (
+          <>
+            {f(r.hadir)} hadir ({f(r.hadirDaftar)} pendaftar + {f(r.hadirWalkIn)} walk-in) + {f(r.belumHadir)} belum hadir
+          </>
+        ) : (
+          <>{f(r.belumHadir + r.hadir)} terdaftar</>
+        )}{' '}
+        + {f(r.batal.NO_SHOW)} tidak datang (Auto Ketidakhadiran).{' '}
+        {r.batalTidakDihitung > 0
+          ? `${f(r.batalTidakDihitung)} yang membatalkan sebelum acara (Batal Mandiri / Dibatalkan Admin) tidak dihitung.`
+          : 'Batal Mandiri & Dibatalkan Admin tidak dihitung.'}
+        {butuhKehadiran ? (
+          <>
+            {' '}
+            Kehadiran {f(r.hadir)} dibanding {r.kuota ? `kuota ${f(r.kuota)}` : `total pendaftar ${f(r.totalPendaftar)}`}.
+          </>
+        ) : null}
+      </p>
+    </div>
+  );
+}
+
 // ============== Walk-In ==============
 
 const WALKIN_METODE: Record<string, string> = {
@@ -1596,7 +1784,7 @@ const WALKIN_METODE: Record<string, string> = {
 };
 
 /** Daftar peserta walk-in (datang tanpa daftar), urut yang datang lebih dulu, + kategori. */
-function WalkInSection({ list, apiBase, tz }: { list: Peserta[]; apiBase: string; tz?: string | null }) {
+function WalkInSection({ list, apiBase, tz, eventId }: { list: Peserta[]; apiBase: string; tz?: string | null; eventId: string }) {
   const [all, setAll] = useState(false);
   const kat = (p: Peserta) => (!p.jemaat.isTamu ? 'JEMAAT' : p.jemaat.tamuKategori === 'NEW_COMER' ? 'NEW_COMER' : 'VISITOR');
   const KAT = {
@@ -1650,7 +1838,11 @@ function WalkInSection({ list, apiBase, tz }: { list: Peserta[]; apiBase: string
                     <Link href={`/dashboard/jemaat/${p.jemaat.id}`} className="text-sm font-medium text-neutral-900 truncate hover:text-brand-600 hover:underline min-w-0">
                       {p.jemaat.namaLengkap}
                     </Link>
-                    <span className={`text-[10px] leading-4 px-1.5 py-px rounded-full font-semibold shrink-0 ${KAT[k].cls}`}>{KAT[k].label}</span>
+                    {p.jemaat.isTamu ? (
+                      <TamuKategoriSelect eventId={eventId} p={p} />
+                    ) : (
+                      <span className={`text-[10px] leading-4 px-1.5 py-px rounded-full font-semibold shrink-0 ${KAT[k].cls}`}>{KAT[k].label}</span>
+                    )}
                   </div>
                   <div className="text-[11px] leading-4 text-neutral-500 truncate">
                     {WALKIN_METODE[p.checkinMethod ?? ''] ?? (p.addedVia === 'PORTAL' ? 'Ditambahkan di Portal' : 'Check-in')}

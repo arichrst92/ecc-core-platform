@@ -283,7 +283,7 @@ meEventTiketRouter.post('/:id/cancel', async (req, res) => {
 
   const updated = await prisma.eventParticipation.update({
     where: { id: p.id },
-    data: { status: 'BATAL', cancelledAt: new Date() },
+    data: { status: 'BATAL', cancelledAt: new Date(), cancelReason: 'SELF' }, // Batal Mandiri (2026-12)
     select: { id: true, status: true, cancelledAt: true },
   });
   await revokeEventRole(p.eventId, p.jemaatId).catch(() => 0);

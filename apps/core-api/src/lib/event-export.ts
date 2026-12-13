@@ -99,6 +99,7 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
       nominalBayar: true,
       catatan: true,
       cancelReason: true,
+      cancelledAt: true,
       donations: { select: { status: true, nominalBayar: true, tambahan: true } },
       jemaat: {
         select: {
@@ -181,6 +182,9 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
         // Batal dirinci: Auto Ketidakhadiran / Batal Mandiri / Dibatalkan Admin (2026-12).
         statusLabel: p.status === 'BATAL' ? `Batal · ${BATAL_LABEL[batalJenis(p.cancelReason)]}` : (STATUS_LABEL[p.status] ?? p.status),
         cancelReason: p.cancelReason,
+        // Rincian batal (2026-12): jenis + waktu batal.
+        batalJenis: p.status === 'BATAL' ? BATAL_LABEL[batalJenis(p.cancelReason)] : '',
+        batalAt: p.status === 'BATAL' ? p.cancelledAt : null,
         daftar: p.registeredAt,
         hadirAt: p.status === 'HADIR' ? p.attendedAt : null,
         metode: method ? METHOD_LABEL[method] ?? method : '',
@@ -386,7 +390,7 @@ const KAT_TEXT = (r: { isTamu: boolean; tamuKat: string | null }) => (!r.isTamu 
 
 export function eventPesertaCsvLines(d: ExportData, rows: ExportData['rows'] = d.rows): unknown[][] {
   return [
-    ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Pastor zona pengajak', 'Keterangan', 'Status', 'Terdaftar', 'Hadir', 'Cara check-in', 'Petugas', ...(d.paid ? ['Pembayaran', 'Nominal terverifikasi', 'Nominal menunggu'] : []), 'Catatan'],
+    ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Pastor zona pengajak', 'Keterangan', 'Status', 'Jenis batal', 'Waktu batal', 'Terdaftar', 'Hadir', 'Cara check-in', 'Petugas', ...(d.paid ? ['Pembayaran', 'Nominal terverifikasi', 'Nominal menunggu'] : []), 'Catatan'],
     ...rows.map((r, i) => [
       i + 1,
       r.nama,
@@ -406,6 +410,8 @@ export function eventPesertaCsvLines(d: ExportData, rows: ExportData['rows'] = d
       r.pengajak?.pastors.join(', ') ?? '',
       r.keterangan,
       r.statusLabel,
+      r.batalJenis,
+      dt(r.batalAt, d.tz),
       dt(r.daftar, d.tz),
       dt(r.hadirAt, d.tz),
       r.metode,
@@ -433,7 +439,7 @@ ${d.rows
   .map(
     (r, i) => `<tr><td class="no">${i + 1}</td><td><b>${esc(r.nama)}</b>${r.kode ? ` <span class="muted">${esc(r.kode)}</span>` : ''}${
       r.keterangan ? `<div class="${r.isTamu ? 'tamu' : 'muted'}">${esc(r.keterangan)}</div>` : ''
-    }<div class="muted">Daftar ${esc(dt(r.daftar, d.tz))}</div></td><td>${contactHtml(r.noHp, r.email, r.nama)}</td><td>${esc(r.cabang)}</td><td><span class="tag st-${esc(r.status)}">${esc(r.statusLabel)}</span></td><td>${esc(dt(r.hadirAt, d.tz))}</td><td>${esc(r.metode)}${
+    }<div class="muted">Daftar ${esc(dt(r.daftar, d.tz))}</div></td><td>${contactHtml(r.noHp, r.email, r.nama)}</td><td>${esc(r.cabang)}</td><td><span class="tag st-${esc(r.status)}">${esc(r.statusLabel)}</span>${r.batalAt ? `<div class="muted">Dibatalkan ${esc(dt(r.batalAt, d.tz))}</div>` : ''}</td><td>${esc(dt(r.hadirAt, d.tz))}</td><td>${esc(r.metode)}${
       r.petugas ? `<div class="muted">oleh ${esc(r.petugas)}</div>` : ''
     }</td>${
       d.paid
@@ -675,7 +681,7 @@ ${bar != null ? `<div class="mini"><span style="width:${Math.min(100, bar)}%;bac
       : ''
   }</td>
   <td>${contactHtml(r.noHp, r.email, r.nama)}</td>
-  <td><span class="bd" style="background:${bg};color:${fg}">${esc(r.statusLabel)}</span><div class="sub">Daftar ${esc(dtf(r.daftar))}</div></td>
+  <td><span class="bd" style="background:${bg};color:${fg}">${esc(r.statusLabel)}</span>${r.batalAt ? `<div class="sub">Dibatalkan ${esc(dtf(r.batalAt))}</div>` : ''}<div class="sub">Daftar ${esc(dtf(r.daftar))}</div></td>
   <td>${r.hadirAt ? `<div class="ok">${xi('check', 10, '#15803D')} ${esc(dtf(r.hadirAt))}</div><div class="sub">${esc(r.metode)}${r.petugas ? ` · ${esc(r.petugas)}` : ''}</div>` : '<span class="sub">—</span>'}</td>
   ${d.paid ? `<td>${r.payment ? `<div>${esc(r.payment)}</div>` : ''}${d.nominalHidden ? '<div class="sub">Nominal tersembunyi</div>' : `${r.nominalConfirmed ? `<div class="sub">Rp ${nf(r.nominalConfirmed)}</div>` : ''}${r.nominalPending ? `<div class="sub warn">Rp ${nf(r.nominalPending)} menunggu</div>` : ''}`}</td>` : ''}
   <td class="sub">${esc(r.catatan)}</td>

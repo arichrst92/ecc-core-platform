@@ -60,6 +60,7 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
     select: {
       status: true,
       cancelReason: true,
+      cancelledAt: true,
       reservedAt: true,
       joinedAt: true,
       checkinMethod: true,
@@ -133,6 +134,9 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
         // Batal dirinci: Auto Ketidakhadiran / Batal Mandiri / Dibatalkan Admin (2026-12).
         statusLabel: r.status === 'CANCEL' ? `Batal · ${BATAL_LABEL[batalJenis(r.cancelReason)]}` : (STATUS_LABEL[r.status] ?? r.status),
         cancelReason: r.cancelReason,
+        // Rincian batal (2026-12): jenis + waktu batal.
+        batalJenis: r.status === 'CANCEL' ? BATAL_LABEL[batalJenis(r.cancelReason)] : '',
+        batalAt: r.status === 'CANCEL' ? r.cancelledAt : null,
         reservedAt: r.reservedAt,
         hadirAt: r.status === 'JOIN' ? r.joinedAt : null,
         metode: method ? (METHOD_LABEL[method] ?? method) : '',
@@ -273,7 +277,7 @@ export async function sendIbadahExport(req: Request, res: Response, where: Prism
   const dt = (x: Date | null) => (x ? x.toLocaleString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: d.tz }) : '');
   if (format === 'csv' || format === 'excel' || format === 'xlsx') {
     const s = d.summary;
-    const head = ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Pastor zona pengajak', 'Keterangan', 'Status', 'Jam hadir', 'Cara check-in', 'Petugas', ...(d.ib.isKidsIbadah ? ['Jemput / checkout'] : []), 'Catatan'];
+    const head = ['No', 'Nama', 'Kode', 'No HP', 'Email', 'Cabang', 'Jemaat / Tamu', 'Pastor zona', 'Zona', 'Homecell', 'Homecell leader', 'Diajak oleh', 'Homecell pengajak', 'Leader pengajak', 'Zona pengajak', 'Pastor zona pengajak', 'Keterangan', 'Status', 'Jenis batal', 'Waktu batal', 'Jam hadir', 'Cara check-in', 'Petugas', ...(d.ib.isKidsIbadah ? ['Jemput / checkout'] : []), 'Catatan'];
     const line = (r: D['rows'][number], i: number) => [
       i + 1,
       r.nama,
@@ -293,6 +297,8 @@ export async function sendIbadahExport(req: Request, res: Response, where: Prism
       r.pengajak?.pastors.join(', ') ?? '',
       r.keterangan,
       r.statusLabel,
+      r.batalJenis,
+      r.batalAt ? r.batalAt.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: d.tz }) : '',
       dt(r.hadirAt),
       r.metode,
       r.petugas,
@@ -392,7 +398,7 @@ function renderIbadahPdf(req: Request, d: D): string {
             : ''
         }</td>
 <td>${contactHtml(r.noHp, r.email, r.nama)}</td>
-<td><span class="bd" style="background:${bg};color:${fg}">${esc(r.statusLabel)}</span></td>
+<td><span class="bd" style="background:${bg};color:${fg}">${esc(r.statusLabel)}</span>${r.batalAt ? `<div class="sub">Dibatalkan ${esc(r.batalAt.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz }))}</div>` : ''}</td>
 <td>${r.hadirAt ? `<div class="ok">${xi('check', 10, '#15803D')} ${esc(dtf(r.hadirAt))}</div><div class="sub">${esc(r.metode)}${r.petugas ? ` · ${esc(r.petugas)}` : ''}</div>` : '<span class="sub">—</span>'}${
           r.keluar ? `<div class="sub">${esc(r.keluar)}</div>` : ''
         }</td>

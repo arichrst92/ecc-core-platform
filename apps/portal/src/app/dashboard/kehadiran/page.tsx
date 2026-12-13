@@ -841,10 +841,27 @@ export default function KehadiranPage() {
                         {STATUS_LABEL[r.status]}
                       </span>
                       {r.status === 'CANCEL' ? (
-                        <div className="mt-0.5">
+                        <div
+                          className="mt-0.5"
+                          title={
+                            batalJenisOf(r.cancelReason) === 'NO_SHOW'
+                              ? 'Sudah reservasi tetapi tidak check-in sampai self check-in ditutup — dibatalkan otomatis. Tetap dihitung sebagai pendaftar.'
+                              : batalJenisOf(r.cancelReason) === 'MANDIRI'
+                                ? 'Dibatalkan sendiri oleh jemaat / keluarganya dari app. Tidak dihitung sebagai pendaftar.'
+                                : batalJenisOf(r.cancelReason) === 'ADMIN'
+                                  ? 'Dibatalkan admin di Portal / ibadah ditiadakan. Tidak dihitung sebagai pendaftar.'
+                                  : 'Pembatalan lama yang sumbernya tidak tercatat.'
+                          }
+                        >
                           <span className={`inline-block text-[10px] font-semibold px-1.5 rounded-full ${BATAL_CHIP[batalJenisOf(r.cancelReason)].cls}`}>
                             {BATAL_CHIP[batalJenisOf(r.cancelReason)].label}
                           </span>
+                          {r.cancelledAt ? (
+                            <div className="text-[10px] text-neutral-400 mt-0.5">
+                              dibatalkan{' '}
+                              {new Date(r.cancelledAt).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          ) : null}
                         </div>
                       ) : null}
                       {r.status === 'JOIN' && r.checkinMethod && METHOD_LABEL[r.checkinMethod] ? (

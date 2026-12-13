@@ -1413,11 +1413,8 @@ function PesertaRow({
     </div>
   );
   const chips =
-    isWalkInBadge || p.jemaat.isTamu || p.status === 'BATAL' ? (
+    isWalkInBadge || p.jemaat.isTamu ? (
       <div className="mt-0.5 flex flex-wrap items-center gap-1">
-        {p.status === 'BATAL' ? (
-          <span className={`${chip} ${BATAL_CHIP[batalJenisOf(p.cancelReason)].cls}`}>{BATAL_CHIP[batalJenisOf(p.cancelReason)].label}</span>
-        ) : null}
         {isWalkInBadge ? (
           <span
             className={`${chip} bg-amber-100 text-amber-800`}
@@ -1438,6 +1435,21 @@ function PesertaRow({
     ) : null;
   const fmtJam = (iso: string) =>
     new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) });
+  // Info batal (2026-12): jenis (Auto Ketidakhadiran / Batal Mandiri / Dibatalkan Admin) + waktu batal.
+  const bj = p.status === 'BATAL' ? batalJenisOf(p.cancelReason) : null;
+  const BATAL_ARTI: Record<string, string> = {
+    NO_SHOW: 'Sudah daftar tetapi tidak datang sampai check-in ditutup — dibatalkan otomatis. Tetap dihitung sebagai pendaftar.',
+    MANDIRI: 'Dibatalkan sendiri oleh jemaat / keluarganya dari app. Tidak dihitung sebagai pendaftar.',
+    ADMIN: 'Dibatalkan admin di Portal (termasuk formulir ditolak). Tidak dihitung sebagai pendaftar.',
+    FORM_AUTO: 'Dibatalkan otomatis karena formulir wajib tidak diisi. Tidak dihitung sebagai pendaftar.',
+    LAINNYA: 'Pembatalan lama yang sumbernya tidak tercatat.',
+  };
+  const batalInfo = bj ? (
+    <span className="inline-flex flex-wrap items-center gap-1" title={BATAL_ARTI[bj]}>
+      <span className={`${chip} ${BATAL_CHIP[bj].cls}`}>{BATAL_CHIP[bj].label}</span>
+      {p.cancelledAt ? <span className="text-[11px] leading-4 text-neutral-500">dibatalkan {fmtJam(p.cancelledAt)}</span> : null}
+    </span>
+  ) : null;
 
   // Baris tabel: kolom menyamping (Peserta · Kontak · Pastor & zona · Daftar/Hadir · Pembayaran · Status · Aksi).
   if (layout === 'row') {
@@ -1512,6 +1524,7 @@ function PesertaRow({
         ) : null}
         <td className={td}>
           <span className={`${chip} uppercase whitespace-nowrap ${STATUS_COLOR[p.status]}`}>{STATUS_LABEL[p.status]}</span>
+          {batalInfo ? <div className="mt-1">{batalInfo}</div> : null}
         </td>
         <td className={`${td} text-right`}>
           <div className="flex items-center justify-end gap-1">{actions}</div>
@@ -1543,9 +1556,7 @@ function PesertaRow({
         </div>
         {isWalkInBadge || p.jemaat.isTamu || p.status === 'BATAL' ? (
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            {p.status === 'BATAL' ? (
-              <span className={`${chip} ${BATAL_CHIP[batalJenisOf(p.cancelReason)].cls}`}>{BATAL_CHIP[batalJenisOf(p.cancelReason)].label}</span>
-            ) : null}
+            {batalInfo}
             {isWalkInBadge ? (
               <span
                 className={`${chip} bg-amber-100 text-amber-800`}

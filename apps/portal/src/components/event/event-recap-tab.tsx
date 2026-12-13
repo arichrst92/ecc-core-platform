@@ -3,7 +3,7 @@
 /**
  * Tab "Recap" detail event (2026-12): gambar recap untuk jemaat (16:9 untuk
  * presentasi / grup, 9:16 untuk story) — info esensial saja: gambar event, judul,
- * waktu, lokasi, hadir, jiwa baru, pelayan, rating & satu kesan jemaat. Rincian
+ * waktu, lokasi, hadir, New Comer, Visitor, pelayan & tim pelayanan. Rincian
  * pendaftar (daftar lebih dulu vs walk-in) tampil sebagai tabel di bawah gambar. Digambar di browser (canvas) → unduh PNG.
  * Data: GET /admin/event/:id/recap.
  */
@@ -119,8 +119,9 @@ function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, 
 /**
  * Gambar recap untuk dibagikan ke jemaat — hanya info esensial (2026-12):
  * gambar event (rasio asli, hero 3:2 = 1600×1067), judul, waktu, lokasi,
- * 3–4 angka (hadir, jiwa baru, pelayan, rating) dan satu kesan jemaat.
- * Angka internal (kuota, batal, walk-in, pengundang) tidak ditampilkan di sini.
+ * maks 4 angka (hadir, New Comer, Visitor, pelayan) dan ucapan terima kasih untuk
+ * tim pelayanan. Angka internal (kuota, batal, walk-in, pengundang) serta ulasan &
+ * rating tidak ditampilkan di sini.
  */
 function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement | null, logo: HTMLImageElement | null) {
   const [W, H] = SIZE[fmt];
@@ -211,13 +212,12 @@ function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement 
   const loc = d.lokasi || d.tempat;
   if (loc) lines(loc, `500 ${story ? 30 : 28}px ${FONT}`, 'rgba(255,255,255,0.85)', 2, story ? 40 : 38);
 
-  // ---- Angka utama (maks 4): hadir, jiwa baru, pelayan, rating.
-  const jiwaBaru = d.angka.newComer + d.angka.visitor;
+  // ---- Angka utama (maks 4): hadir, New Comer, Visitor, pelayan. (Ulasan & rating tidak ditampilkan.)
   const tiles: { v: string; l: string; s?: string; star?: boolean }[] = [
-    { v: nf(d.angka.utama), l: d.butuhKehadiran ? 'Hadir' : 'Peserta' },
-    ...(jiwaBaru ? [{ v: nf(jiwaBaru), l: 'Jiwa baru', s: `New Comer ${nf(d.angka.newComer)} · Visitor ${nf(d.angka.visitor)}` }] : []),
+    { v: nf(d.angka.utama), l: d.butuhKehadiran ? 'Hadir' : 'Peserta', s: d.butuhKehadiran ? 'jemaat & tamu' : '' },
+    ...(d.angka.newComer ? [{ v: nf(d.angka.newComer), l: 'New Comer', s: 'jiwa baru' }] : []),
+    ...(d.angka.visitor ? [{ v: nf(d.angka.visitor), l: 'Visitor', s: 'tamu berkunjung' }] : []),
     ...(d.angka.petugas ? [{ v: nf(d.angka.petugas), l: 'Pelayan', s: `${nf(d.angka.pelayanan)} pelayanan` }] : []),
-    ...(d.angka.rating != null ? [{ v: String(d.angka.rating).replace('.', ','), l: 'Rating', s: `${nf(d.angka.ulasan)} ulasan`, star: true }] : []),
   ];
   const cols = story || (!story && hero) ? 2 : tiles.length;
   const gap = 20;
@@ -250,29 +250,31 @@ function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement 
   });
   y += Math.ceil(tiles.length / cols) * (tH + gap);
 
-  // ---- Satu kesan jemaat (bila ada & muat)
+  // ---- Terima kasih untuk tim pelayanan yang bertugas (bila ada & muat)
   const footerY = H - (story ? 70 : 44);
-  if (d.kutipan) {
-    // Wide + gambar: kesan jemaat di bawah gambar (kolom kiri); selainnya di bawah angka.
+  const pel = d.pelayananNama ?? [];
+  if (pel.length) {
+    // Wide + gambar: di bawah gambar (kolom kiri); selainnya di bawah angka.
     const underHero = !story && !!hero;
     const qy = (underHero ? hy + hh : y) + (story ? 20 : 26);
     const qx = P;
     const qw = underHero ? hw : W - P * 2;
     const room = footerY - 34 - qy;
-    if (room >= (story ? 170 : 120)) {
-      ctx.font = `italic 500 ${story ? 34 : 30}px ${FONT}`;
-      const lh = story ? 46 : 40;
-      const maxL = Math.max(1, Math.min(story ? 4 : 2, Math.floor((room - (story ? 90 : 70)) / lh)));
-      const ls = wrap(ctx, `“${d.kutipan.teks}”`, qw - 56, maxL);
-      const boxH = Math.min(room, ls.length * lh + (story ? 100 : 80));
+    if (room >= (story ? 150 : 110)) {
+      ctx.font = `600 ${story ? 30 : 27}px ${FONT}`;
+      const lh = story ? 42 : 36;
+      const maxL = Math.max(1, Math.min(3, Math.floor((room - (story ? 84 : 70)) / lh)));
+      const ls = wrap(ctx, pel.join(' · '), qw - 56, maxL);
+      const boxH = Math.min(room, ls.length * lh + (story ? 84 : 70));
       ctx.fillStyle = '#fff';
       rr(ctx, qx, qy, qw, boxH, 26);
       ctx.fill();
-      ctx.fillStyle = '#9A3412';
-      ls.forEach((l, k) => ctx.fillText(l, qx + 28, qy + (story ? 56 : 48) + k * lh));
-      ctx.font = `700 ${story ? 26 : 23}px ${FONT}`;
+      ctx.font = `800 ${story ? 24 : 21}px ${FONT}`;
       ctx.fillStyle = '#C2410C';
-      ctx.fillText(`— ${d.kutipan.nama}`, qx + 28, qy + boxH - (story ? 26 : 20));
+      ctx.fillText('TERIMA KASIH TIM PELAYANAN', qx + 28, qy + (story ? 42 : 38));
+      ctx.font = `600 ${story ? 30 : 27}px ${FONT}`;
+      ctx.fillStyle = '#7C2D12';
+      ls.forEach((l, k) => ctx.fillText(l, qx + 28, qy + (story ? 84 : 74) + k * lh));
     }
   }
   // Kaki
@@ -382,7 +384,7 @@ export function EventRecapTab({ eventId }: { eventId: string }) {
         <canvas ref={cv} className="rounded-xl shadow-sm" style={{ width: fmt === 'wide' ? '100%' : 'min(360px, 100%)', maxWidth: fmt === 'wide' ? 960 : 360, height: 'auto' }} />
       </div>
       <p className="text-[11px] text-neutral-400">
-        Angka & ulasan diambil otomatis dari data event. Ulasan yang ditampilkan: penilaian tertinggi dengan komentar singkat (anonim tetap anonim).
+        Angka diambil otomatis dari data event. Gambar recap untuk jemaat hanya memuat info esensial (tanpa ulasan &amp; rating).
       </p>
     </div>
   );

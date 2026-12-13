@@ -96,6 +96,7 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
       addedVia: true,
       guestSource: true,
       invitedByJemaatId: true,
+      invitedByNama: true,
       nominalBayar: true,
       catatan: true,
       cancelReason: true,
@@ -153,7 +154,9 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
       const method = (p.status === 'HADIR' ? (p.checkinMethod ?? 'UNKNOWN') : null) as CheckinMethod | null;
       const label = p.jemaat.isTamu
         ? `Tamu${p.jemaat.tamuKategori ? ` · ${KATEGORI_LABEL[p.jemaat.tamuKategori] ?? p.jemaat.tamuKategori}` : ''}${
-            p.guestSource === 'WALK_IN' ? ' · walk-in' : p.invitedByJemaatId ? ` · dibawa ${inviterBy.get(p.invitedByJemaatId) ?? '—'}` : ''
+            p.guestSource === 'WALK_IN' ? ' · walk-in' : ''
+          }${
+            p.invitedByJemaatId ? ` · dibawa ${inviterBy.get(p.invitedByJemaatId) ?? '—'}` : p.invitedByNama ? ` · dibawa ${p.invitedByNama}` : ''
           }`
         : p.addedVia === 'PORTAL'
           ? 'Didaftarkan admin (Portal)'
@@ -165,7 +168,10 @@ export async function eventExportData(eventId: string, filter: EventExportFilter
       return {
         pastors,
         zona: zp.zona,
-        pengajak: p.invitedByJemaatId ? (pengajakBy.get(p.invitedByJemaatId) ?? null) : null,
+        pengajak: p.invitedByJemaatId ? (pengajakBy.get(p.invitedByJemaatId) ?? null)
+          : p.invitedByNama
+            ? { nama: p.invitedByNama, homecell: [], leader: [], zona: [], pastors: [] }
+            : null,
         homecell: zp.homecell,
         leader: zp.leader,
         pastorFoto: zp.pastorFoto,

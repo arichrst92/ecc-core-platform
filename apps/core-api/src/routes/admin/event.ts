@@ -11,6 +11,7 @@
  *   - Participation lifecycle (DAFTAR → MENUNGGU_VERIFIKASI → BAYAR → HADIR / BATAL)
  *   - Bukti transfer upload per participation + admin approval
  */
+import { grantRegisterRoles } from '../../lib/onboarding-roles.js';
 import { isPortalFulltimer } from '../../lib/scan-access.js';
 import { pendingPaymentByEvent } from '../../lib/event-payment-pending.js';
 import { DEFAULT_TZ, cabangKota, calendarDateOf, eventDateLabel, instantInTzLabel, todayInTz, tzOr } from '../../lib/tz.js';
@@ -1957,6 +1958,7 @@ eventRouter.get('/:id/checkin/list', async (req, res) => {
       checkedInBy: true,
       guestSource: true,
       invitedByJemaatId: true,
+      invitedByNama: true,
       jemaat: { select: { id: true, namaLengkap: true, kode: true, fotoUrl: true, isTamu: true, tamuKategori: true } },
     },
     orderBy: belum ? [{ jemaat: { namaLengkap: 'asc' } }] : [{ attendedAt: 'desc' }, { updatedAt: 'desc' }],
@@ -1987,7 +1989,7 @@ eventRouter.get('/:id/checkin/list', async (req, res) => {
       method: r.checkinMethod,
       guest: !!r.guestSource,
       guestSource: r.guestSource,
-      invitedBy: r.invitedByJemaatId ? (inviters.get(r.invitedByJemaatId) ?? null) : null,
+      invitedBy: r.invitedByJemaatId ? (inviters.get(r.invitedByJemaatId) ?? null) : (r.invitedByNama ?? null),
       byMe: !!me && r.checkedInBy === me,
       scannedBy: r.checkedInBy ? (nameByUser.get(r.checkedInBy) ?? null) : null,
       checkedOutAt: null,
@@ -3371,13 +3373,22 @@ eventRouter.post('/:id/checkin', async (req, res) => {
 //  Walk-in TAMU (hari H) — POST /admin/event/:id/walk-in-guest
 // ============================================================
 // Petugas (volunteer scan / fulltimer) mencatat orang yang datang tanpa
-// daftar: { nama, noHp, pembayaran?, nominal?, force? }.
+// daftar: { nama, noHp, kategori?, jenisJemaat?, pengundangId?, pengundangNama?, pembayaran?, nominal?, force? }.
+//   - kategori VISITOR / NEW_COMER → tamu. kategori JEMAAT (Portal, 2026-12) → langsung
+//     dicatat sebagai jemaat (anggota) cabang event; jenisJemaat JEMAAT_TETAP / NEW_COMER
+//     menentukan role (Onboarding Config), sama dengan "Jadikan jemaat".
+//   - Pengundang: jemaat Els App (pengundangId → invitedByJemaatId + Tamu Saya) atau
+//     nama bebas (pengundangNama → invitedByNama).
 //   - No HP milik anggota → anggota itu yang didaftarkan + HADIR.
 //   - Selain itu → tamu (isTamu) + partisipasi HADIR, guestSource=WALK_IN.
 //   - Event berbayar: wajib `pembayaran` (TUNAI/TRANSFER/QRIS/GRATIS).
 //     Selain GRATIS → dicatat sebagai donation BAYAR (diterima petugas).
 //   - Kuota penuh → 409 QUOTA_FULL kecuali force=true.
 const walkInGuestSchema = tamuInputSchema.extend({
+  kategori: z.enum(['VISITOR', 'NEW_COMER', 'BELUM', 'JEMAAT']).optional(),
+  jenisJemaat: z.enum(['JEMAAT_TETAP', 'NEW_COMER']).optional(),
+  pengundangId: z.string().uuid().optional().nullable(),
+  pengundangNama: z.string().trim().max(120).optional().nullable(),
   pembayaran: z.enum(['TUNAI', 'TRANSFER', 'QRIS', 'GRATIS']).optional(),
   nominal: z.coerce.number().nonnegative().optional(),
   force: z.boolean().optional(),
@@ -3414,7 +3425,54 @@ eventRouter.post('/:id/walk-in-guest', async (req, res) => {
   }
 
   const cabangId = event.cabangId ?? (await prisma.jemaat.findUnique({ where: { id: caller.jemaatId }, select: { cabangId: true } }))!.cabangId;
-  const { tamu, created, member } = await resolveTamu(input, cabangId);
+  const asJemaat = input.kategori === 'JEMAAT';
+  const jenisJemaat = input.jenisJemaat ?? 'JEMAAT_TETAP';
+  // Pengundang: jemaat Els App (bukan tamu) atau nama bebas.
+  let pengundang: { id: string; namaLengkap: string } | null = null;
+  if (input.pengundangId) {
+    pengundang = await prisma.jemaat.findFirst({
+      where: { id: input.pengundangId, isTamu: false, dataPurgedAt: null },
+      select: { id: true, namaLengkap: true },
+    });
+    if (!pengundang) throw BadRequest('Pengundang tidak ditemukan sebagai jemaat. Pilih dari daftar atau ketik namanya saja.');
+  }
+  const pengundangNama = pengundang ? null : input.pengundangNama?.trim() || null;
+  const { tamu, created, member: wasMember } = await resolveTamu(
+    // Kategori JEMAAT: record dibuat / dicari lewat alur tamu, lalu langsung dijadikan anggota.
+    {
+      nama: input.nama,
+      noHp: input.noHp,
+      kategori: input.kategori === 'JEMAAT' ? (jenisJemaat === 'NEW_COMER' ? 'NEW_COMER' : 'VISITOR') : input.kategori,
+    },
+    cabangId,
+  );
+  if (pengundang?.id === tamu.id) throw BadRequest('Pengundang tidak boleh orang yang sama dengan yang hadir.');
+  let jadiJemaat = false;
+  if (asJemaat && !wasMember) {
+    await prisma.jemaat.update({
+      where: { id: tamu.id },
+      data: {
+        isTamu: false,
+        isActive: true,
+        // Cabang mengikuti cabang event.
+        ...(event.cabangId ? { cabangId: event.cabangId } : {}),
+        tamuStatus: 'TERDAFTAR',
+        tamuStatusUpdatedAt: new Date(),
+        tamuStatusUpdatedById: caller.jemaatId,
+      },
+    });
+    try {
+      await grantRegisterRoles(tamu.id, jenisJemaat);
+    } catch {
+      // Role gagal diberikan → status tetap jemaat; admin bisa menambah role manual.
+    }
+    jadiJemaat = true;
+  }
+  const member = wasMember || jadiJemaat;
+  if (pengundang && !member) {
+    // Tamu muncul di "Tamu Saya" pengundang.
+    await prisma.jemaatTamu.createMany({ data: [{ inviterId: pengundang.id, tamuId: tamu.id }], skipDuplicates: true });
+  }
 
   const existing = await prisma.eventParticipation.findUnique({
     where: { eventId_jemaatId: { eventId: event.id, jemaatId: tamu.id } },
@@ -3434,7 +3492,14 @@ eventRouter.post('/:id/walk-in-guest', async (req, res) => {
   const now = new Date();
   const nominal =
     event.tipeBayar === 'NOMINAL_TETAP' ? Number(event.nominal ?? 0) : Math.max(Number(event.nominal ?? 0), input.nominal ?? 0);
-  const guestData = member ? {} : { guestSource: 'WALK_IN', invitedByJemaatId: null };
+  const pengundangData = pengundang
+    ? { invitedByJemaatId: pengundang.id, invitedByNama: null }
+    : pengundangNama
+      ? { invitedByJemaatId: null, invitedByNama: pengundangNama }
+      : {};
+  const guestData = member
+    ? pengundangData
+    : { guestSource: 'WALK_IN', invitedByJemaatId: null, invitedByNama: null, ...pengundangData };
   const participation = existing
     ? await prisma.eventParticipation.update({
         where: { id: existing.id },
@@ -3482,15 +3547,24 @@ eventRouter.post('/:id/walk-in-guest', async (req, res) => {
     resource: 'event_participation',
     resourceId: participation.id,
     resourceLabel: `Walk-in ${member ? 'jemaat' : 'tamu'} ${tamu.namaLengkap} @ ${event.judul}`,
-    metadata: { kind: 'event-walk-in-guest', pembayaran: input.pembayaran ?? null, force: !!input.force, tamuBaru: created },
+    metadata: {
+      kind: 'event-walk-in-guest',
+      pembayaran: input.pembayaran ?? null,
+      force: !!input.force,
+      tamuBaru: created,
+      ...(jadiJemaat ? { jadiJemaat: jenisJemaat } : {}),
+      pengundang: pengundang?.namaLengkap ?? pengundangNama,
+    },
   });
   res.status(201).json({
     success: true,
     data: { participation, jemaat: tamu, isMember: member, isReturningGuest: !member && !created },
     meta: { alreadyCheckedIn: false },
-    message: member
-      ? `${tamu.namaLengkap} ternyata sudah terdaftar sebagai jemaat — tercatat hadir.`
-      : `Tamu ${tamu.namaLengkap} tercatat hadir.`,
+    message: jadiJemaat
+      ? `${tamu.namaLengkap} dicatat sebagai jemaat${jenisJemaat === 'NEW_COMER' ? ' (New Comer)' : ''} dan tercatat hadir.`
+      : member
+        ? `${tamu.namaLengkap} ternyata sudah terdaftar sebagai jemaat — tercatat hadir.`
+        : `Tamu ${tamu.namaLengkap} tercatat hadir.`,
   });
 });
 

@@ -132,6 +132,8 @@ interface Peserta {
   approver: { id: string; namaLengkap: string } | null;
   /** Tamu: pengundang (DIUNDANG) atau null untuk walk-in. */
   invitedBy?: { id: string; namaLengkap: string } | null;
+  /** Pengundang yang diketik bebas saat walk-in (bukan jemaat Els App). */
+  invitedByNama?: string | null;
   guestSource?: 'DIUNDANG' | 'WALK_IN' | null;
   /** 'PORTAL' = didaftarkan langsung oleh admin di Portal (ditandai walk-in). */
   addedVia?: string | null;
@@ -1206,6 +1208,7 @@ export default function EventDetailPage() {
         <WalkInGuestModal
           eventId={eventId}
           eventNama={e.judul}
+          cabangNama={e.cabang?.nama ?? null}
           tipeBayar={e.tipeBayar}
           nominal={e.nominal}
           onClose={() => setWalkInOpen(false)}
@@ -1427,7 +1430,10 @@ function PesertaRow({
           <>
             <TamuKategoriSelect endpoint={`/admin/event/${eventId}/peserta/${p.id}/tamu-kategori`} nama={p.jemaat.namaLengkap} kategori={p.jemaat.tamuKategori} invalidate={['event', eventId, 'peserta']} />
             <span className={`${chip} bg-violet-100 text-violet-700 max-w-full truncate`}>
-              {p.guestSource === 'WALK_IN' ? 'Tamu · walk-in' : p.invitedBy ? `Tamu · dibawa ${p.invitedBy.namaLengkap}` : 'Tamu'}
+              {(() => {
+                    const oleh = p.invitedBy?.namaLengkap ?? p.invitedByNama;
+                    return p.guestSource === 'WALK_IN' ? `Tamu · walk-in${oleh ? ` · diajak ${oleh}` : ''}` : oleh ? `Tamu · dibawa ${oleh}` : 'Tamu';
+                  })()}
             </span>
           </>
         ) : null}
@@ -1569,7 +1575,10 @@ function PesertaRow({
               <>
                 <TamuKategoriSelect endpoint={`/admin/event/${eventId}/peserta/${p.id}/tamu-kategori`} nama={p.jemaat.namaLengkap} kategori={p.jemaat.tamuKategori} invalidate={['event', eventId, 'peserta']} />
                 <span className={`${chip} bg-violet-100 text-violet-700 max-w-full truncate`}>
-                  {p.guestSource === 'WALK_IN' ? 'Tamu · walk-in' : p.invitedBy ? `Tamu · dibawa ${p.invitedBy.namaLengkap}` : 'Tamu'}
+                  {(() => {
+                    const oleh = p.invitedBy?.namaLengkap ?? p.invitedByNama;
+                    return p.guestSource === 'WALK_IN' ? `Tamu · walk-in${oleh ? ` · diajak ${oleh}` : ''}` : oleh ? `Tamu · dibawa ${oleh}` : 'Tamu';
+                  })()}
                 </span>
               </>
             ) : null}
@@ -1697,7 +1706,7 @@ function WalkInSection({ list, apiBase, tz, eventId }: { list: Peserta[]; apiBas
                   </div>
                   <div className="text-[11px] leading-4 text-neutral-500 truncate">
                     {WALKIN_METODE[p.checkinMethod ?? ''] ?? (p.addedVia === 'PORTAL' ? 'Ditambahkan di Portal' : 'Check-in')}
-                    {p.invitedBy ? ` · diajak ${p.invitedBy.namaLengkap}` : ''}
+                    {p.invitedBy || p.invitedByNama ? ` · diajak ${p.invitedBy?.namaLengkap ?? p.invitedByNama}` : ''}
                   </div>
                 </div>
                 <span className="text-xs font-semibold text-neutral-700 tabular-nums shrink-0">{p.attendedAt ? jam(p.attendedAt) : '—'}</span>

@@ -1726,6 +1726,8 @@ model EventParticipation {
 
   // Tamu: siapa yang mendaftarkan (DIUNDANG) atau WALK_IN oleh petugas.
   invitedByJemaatId String? @map("invited_by_jemaat_id") @db.Uuid
+  // Pengundang yang diketik bebas (bukan jemaat Els App) saat mencatat walk-in di Portal (2026-12).
+  invitedByNama     String? @map("invited_by_nama") @db.VarChar(120)
   guestSource       String? @map("guest_source") @db.VarChar(20)
   // Cara check-in (lihat Reservasi.checkinMethod). NULL = data lama.
   checkinMethod     String? @map("checkin_method") @db.VarChar(20)

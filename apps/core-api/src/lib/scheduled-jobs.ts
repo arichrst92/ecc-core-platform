@@ -34,7 +34,7 @@ import { logger } from './logger.js';
 import { flushApiMetrics } from './api-metrics.js';
 import { samplePresence } from './telemetry.js';
 import { autoCancelNoShowEvent, autoCancelNoShowReservasi } from './auto-cancel.js';
-import { autoHadirPelayanEvent, autoHadirPelayanIbadah } from './pelayan-autohadir.js';
+import { autoHadirPelayanEvent, autoHadirPelayanIbadah, reconcilePelayanEvent, reconcilePelayanIbadah } from './pelayan-autohadir.js';
 import { dispatchHomecellMaterialNotifications } from './homecell-material.js';
 import { publishDueKonten } from './konten-publish.js';
 
@@ -547,7 +547,9 @@ export function startScheduledJobs() {
   // (30 menit setelah ibadah/event selesai). Cek tiap 10 menit.
   const noShowJob = wrap('auto-cancel-no-show', () =>
     withJobLock('auto-cancel-no-show', async () => ({
-      // Pelayan yang bertugas dicatat hadir lebih dulu (2026-12) → tidak ikut dibatalkan otomatis.
+      // Tiket pelayan yang sudah tidak bertugas (dibatalkan / diganti, pelayanan dinonaktifkan) dihapus,
+      // lalu pelayan yang bertugas dicatat hadir (2026-12) → tidak ikut dibatalkan otomatis.
+      pelayanDihapus: (await reconcilePelayanIbadah()) + (await reconcilePelayanEvent()),
       pelayanIbadah: await autoHadirPelayanIbadah(),
       pelayanEvent: await autoHadirPelayanEvent(),
       reservasi: await autoCancelNoShowReservasi(),

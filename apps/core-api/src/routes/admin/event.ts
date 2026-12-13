@@ -11,6 +11,7 @@
  *   - Participation lifecycle (DAFTAR → MENUNGGU_VERIFIKASI → BAYAR → HADIR / BATAL)
  *   - Bukti transfer upload per participation + admin approval
  */
+import { afterPetugasChanged } from '../../lib/pelayan-autohadir.js';
 import { grantRegisterRoles } from '../../lib/onboarding-roles.js';
 import { isPortalFulltimer } from '../../lib/scan-access.js';
 import { pendingPaymentByEvent } from '../../lib/event-payment-pending.js';
@@ -3738,6 +3739,7 @@ eventRouter.delete('/:id/pelayanan/:linkId', W(), async (req, res) => {
     throw NotFound('Tautan pelayanan event tidak ditemukan');
   }
   await prisma.eventPelayanan.delete({ where: { id: before.id } });
+  afterPetugasChanged({ eventIds: [before.eventId] });
   audit(req, {
     action: 'DELETE',
     resource: 'event_pelayanan',
@@ -3881,6 +3883,7 @@ eventRouter.delete('/:id/pelayanan/:linkId/petugas/:petugasId', W(), async (req,
     throw NotFound('Petugas event tidak ditemukan');
   }
   await prisma.eventPelayananPetugas.delete({ where: { id: before.id } });
+  afterPetugasChanged({ eventIds: [req.params.id] });
   audit(req, {
     action: 'DELETE',
     resource: 'event_pelayanan_petugas',

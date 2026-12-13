@@ -1,4 +1,5 @@
 import { invalidatePenggembalaanCache, resolvePenggembalaan } from '../../lib/penggembalaan.js';
+import { afterPetugasChanged } from '../../lib/pelayan-autohadir.js';
 import { Router } from 'express';
 import { Prisma, prisma } from '@ecc/database';
 import { requireAnyMenuP } from '../../middleware/require-menu.js';
@@ -548,6 +549,8 @@ pelayananRouter.delete('/:id', async (req, res) => {
       prisma.jemaatPelayanan.deleteMany({ where: memberWhere }),
       prisma.pelayanan.delete({ where: { id: before.id } }),
     ]);
+    // Tiket kehadiran pelayan (PELAYAN) yang tidak lagi bertugas → dihapus (2026-12).
+    afterPetugasChanged({ all: true });
   } catch (err) {
     // Masih ada data lain yang mengunci (relasi baru / data tidak konsisten) —
     // sebutkan constraint-nya supaya mudah ditelusuri, bukan pesan generik.
@@ -875,6 +878,7 @@ pelayananRouter.delete('/ibadah-link/:id', async (req, res) => {
   });
   if (!before) throw NotFound('Link tidak ditemukan');
   await prisma.ibadahPelayanan.delete({ where: { id: req.params.id } });
+  afterPetugasChanged({ ibadahIds: [before.ibadahId] });
   audit(req, {
     action: 'DELETE',
     resource: 'ibadah_pelayanan',
@@ -981,6 +985,8 @@ pelayananRouter.post('/petugas', async (req, res) => {
       pelayananRole: { select: { nama: true } },
     },
   });
+  // Petugas khusus tanggal menggantikan petugas bawaan → tiket pelayan yang diganti dihapus.
+  afterPetugasChanged({ ibadahIds: [link.ibadahId] });
   const dateLabel = data.tanggalIbadah ? ` [${input.tanggalIbadah}]` : ' [default]';
   const label = `${created.jemaat.namaLengkap} (${created.pelayananRole.nama})${dateLabel} — ${link.pelayanan.nama} @ ${link.ibadah.nama}`;
   audit(req, {
@@ -1063,6 +1069,7 @@ pelayananRouter.delete('/petugas/:id', async (req, res) => {
   });
   if (!before) throw NotFound('Petugas tidak ditemukan');
   await prisma.ibadahPelayananPetugas.delete({ where: { id: req.params.id } });
+  afterPetugasChanged({ ibadahIds: [before.ibadahPelayanan.ibadahId] });
   const label = `${before.jemaat.namaLengkap} — ${before.ibadahPelayanan.pelayanan.nama} @ ${before.ibadahPelayanan.ibadah.nama}`;
   audit(req, {
     action: 'DELETE',
@@ -1177,6 +1184,7 @@ pelayananRouter.post('/:id/penugasan', async (req, res) => {
     const r2 = input.eventIds.length
       ? await prisma.eventPelayanan.deleteMany({ where: { pelayananId: pel.id, eventId: { in: input.eventIds } } })
       : { count: 0 };
+    afterPetugasChanged({ ibadahIds: input.ibadahIds, eventIds: input.eventIds });
     ibadahCount = r1.count;
     eventCount = r2.count;
   }

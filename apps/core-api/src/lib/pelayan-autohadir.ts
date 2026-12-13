@@ -269,3 +269,104 @@ export async function eventServingKeys(rows: { jemaatId: string; eventId: string
   });
   return new Set(found.map((f) => `${f.jemaatId}|${f.eventPelayanan.eventId}`));
 }
+
+// ============================================================ Pelayan dibatalkan / diganti
+/**
+ * Hapus tiket kehadiran pelayan (checkinMethod PELAYAN) milik orang yang TIDAK lagi
+ * bertugas — dipanggil setelah koordinator / admin mengubah petugas, dan tiap putaran job.
+ *
+ * Hanya pertemuan yang belum lewat: ibadah tanggal hari ini & seterusnya, event yang
+ * belum selesai. Riwayat pelayanan yang sudah terjadi tidak diubah (penugasan bawaan
+ * yang diganti hari ini tidak boleh menghapus kehadiran minggu-minggu lalu).
+ *
+ *  - Reservasi ibadah PELAYAN → dihapus.
+ *  - Partisipasi event PELAYAN yang dibuat job (addedVia PELAYAN, tanpa pembayaran) → dihapus;
+ *    yang sebelumnya sudah didaftarkan sendiri → dikembalikan ke status terdaftar
+ *    (BAYAR bila sudah lunas, selain itu DAFTAR) supaya pendaftaran & pembayarannya utuh.
+ *  - Tiket yang sudah punya ulasan tidak disentuh.
+ */
+export async function reconcilePelayanIbadah(opts: { ibadahIds?: string[]; now?: Date } = {}): Promise<number> {
+  const now = opts.now ?? new Date();
+  // Tanggal "hari ini" paling awal di zona mana pun → tidak menyentuh pertemuan yang sudah lewat.
+  const fromDay = todayInTz('Etc/GMT+12', now);
+  const rows = await prisma.reservasi.findMany({
+    where: {
+      checkinMethod: PELAYAN_METHOD,
+      tanggalIbadah: { gte: fromDay },
+      review: null,
+      ...(opts.ibadahIds ? { ibadahId: { in: opts.ibadahIds } } : {}),
+    },
+    select: { id: true, jemaatId: true, ibadahId: true, tanggalIbadah: true },
+    take: 5000,
+  });
+  if (!rows.length) return 0;
+  const serving = await ibadahServingKeys(rows);
+  const drop = rows.filter((r) => !serving.has(`${r.jemaatId}|${r.ibadahId}|${ymd(r.tanggalIbadah)}`)).map((r) => r.id);
+  if (!drop.length) return 0;
+  const res = await prisma.reservasi.deleteMany({ where: { id: { in: drop }, checkinMethod: PELAYAN_METHOD } });
+  return res.count;
+}
+
+export async function reconcilePelayanEvent(opts: { eventIds?: string[]; now?: Date } = {}): Promise<number> {
+  const now = opts.now ?? new Date();
+  const rows = await prisma.eventParticipation.findMany({
+    where: {
+      checkinMethod: PELAYAN_METHOD,
+      review: null,
+      ...(opts.eventIds ? { eventId: { in: opts.eventIds } } : { event: { tanggalMulai: { gte: addDays(now, -40) } } }),
+    },
+    select: {
+      id: true,
+      jemaatId: true,
+      eventId: true,
+      addedVia: true,
+      paidAt: true,
+      nominalBayar: true,
+      _count: { select: { donations: true } },
+      event: {
+        select: { id: true, butuhKehadiran: true, tanggalMulai: true, tanggalSelesai: true, jamMulai: true, jamSelesai: true, cabang: { select: { timezone: true } } },
+      },
+    },
+    take: 5000,
+  });
+  // Event yang sudah selesai (dengan tenggang) tidak diubah.
+  const open = rows.filter((r) => now.getTime() <= eventEndsAt(r.event, r.event.cabang?.timezone || DEFAULT_TZ).getTime() + 2 * HOUR);
+  if (!open.length) return 0;
+  const serving = await eventServingKeys(open.map((r) => ({ jemaatId: r.jemaatId, eventId: r.eventId })));
+  let n = 0;
+  for (const r of open) {
+    if (serving.has(`${r.jemaatId}|${r.eventId}`)) continue;
+    const paid = !!r.paidAt || Number(r.nominalBayar ?? 0) > 0 || r._count.donations > 0;
+    try {
+      if (r.addedVia === PELAYAN_METHOD && !paid) {
+        await prisma.eventParticipation.delete({ where: { id: r.id } });
+        await syncEventRoleForStatus(r.event, r.jemaatId, 'BATAL');
+      } else {
+        const status = r.paidAt ? 'BAYAR' : 'DAFTAR';
+        await prisma.eventParticipation.update({
+          where: { id: r.id },
+          data: { status, attendedAt: null, checkinMethod: null, ...(r.addedVia === PELAYAN_METHOD ? { addedVia: null } : {}) },
+        });
+        await syncEventRoleForStatus(r.event, r.jemaatId, status);
+      }
+      n++;
+    } catch (err) {
+      logger.warn({ err, participationId: r.id }, 'hapus tiket pelayan event gagal');
+    }
+  }
+  return n;
+}
+
+/** Dipanggil setelah petugas diubah (tanpa menunggu — kegagalan hanya dicatat ke log). */
+export function afterPetugasChanged(target: { ibadahIds?: string[]; eventIds?: string[]; all?: boolean }): void {
+  const run = async () => {
+    if (target.all) {
+      await reconcilePelayanIbadah();
+      await reconcilePelayanEvent();
+      return;
+    }
+    if (target.ibadahIds?.length) await reconcilePelayanIbadah({ ibadahIds: target.ibadahIds });
+    if (target.eventIds?.length) await reconcilePelayanEvent({ eventIds: target.eventIds });
+  };
+  void run().catch((err) => logger.warn({ err, target }, 'sinkron tiket pelayan gagal'));
+}

@@ -17,6 +17,7 @@
  * dari JemaatPelayanan yang punya role dengan level tertinggi. Kalau multiple
  * tied, ambil yang earliest tanggalMulai (paling lama menjabat).
  */
+import { afterPetugasChanged } from '../../lib/pelayan-autohadir.js';
 import { Router, type Request } from 'express';
 import { prisma } from '@ecc/database';
 import { hasMenuAccessFor, requireMenuP } from '../../middleware/require-menu.js';
@@ -1484,6 +1485,8 @@ ministryRouter.put('/:id/jadwal/ibadah/:ibadahId', async (req, res) => {
     }
   });
 
+  // Pelayan yang dibatalkan / diganti → tiket kehadiran pelayannya dihapus (2026-12).
+  afterPetugasChanged({ ibadahIds: [req.params.ibadahId] });
   const effectiveAfter =
     body.scope === 'RESET' ? defaults.map((p) => p.jemaatId) : list.map((p) => p.jemaatId);
   const label =
@@ -1551,6 +1554,7 @@ ministryRouter.put('/:id/jadwal/event/:eventId', async (req, res) => {
       })),
     }),
   ]);
+  afterPetugasChanged({ eventIds: [event.id] });
   const label = `${event.judul}, ${fmtTanggalId(ymdUtc(event.tanggalMulai))}`;
   const nctx = { ministry: pel.nama, label, ministryId: req.params.id };
   notifyDutyChanges(before, list.map((p) => p.jemaatId), req.user.jemaatId, nctx, newTugas);

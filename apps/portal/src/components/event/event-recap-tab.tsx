@@ -89,27 +89,73 @@ function loadImg(src: string, cors: boolean): Promise<HTMLImageElement | null> {
   });
 }
 
+/**
+ * Bungkus teks ke maks `maxLines` baris selebar `maxW`. Kata yang lebih panjang
+ * dari satu baris dipecah per huruf; teks yang tidak muat diakhiri "…" dan
+ * baris terakhir dipastikan tetap di dalam batas.
+ */
 function wrap(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxW: number,
   maxLines: number,
 ): string[] {
-  const words = text.split(/\s+/);
+  const fits = (t: string) => ctx.measureText(t).width <= maxW;
+  // Pecah kata yang terlalu panjang menjadi potongan yang muat.
+  const words: string[] = [];
+  for (const w of text.trim().split(/\s+/).filter(Boolean)) {
+    if (fits(w)) {
+      words.push(w);
+      continue;
+    }
+    let part = '';
+    for (const ch of Array.from(w)) {
+      if (part && !fits(part + ch)) {
+        words.push(part);
+        part = ch;
+      } else part += ch;
+    }
+    if (part) words.push(part);
+  }
   const out: string[] = [];
   let line = '';
+  let used = 0;
   for (const w of words) {
     const t = line ? `${line} ${w}` : w;
-    if (ctx.measureText(t).width > maxW && line) {
+    if (line && !fits(t)) {
       out.push(line);
-      line = w;
       if (out.length === maxLines) break;
+      line = w;
     } else line = t;
+    used++;
   }
   if (out.length < maxLines && line) out.push(line);
-  if (out.length === maxLines && words.join(' ') !== out.join(' '))
-    out[maxLines - 1] = out[maxLines - 1]!.replace(/\s*\S*$/, '') + '…';
+  const cut = used < words.length || out.length > maxLines;
+  if (cut && out.length) {
+    let last = out[maxLines - 1] ?? out[out.length - 1]!;
+    while (last && !fits(`${last}…`)) last = Array.from(last).slice(0, -1).join('');
+    out.length = Math.min(out.length, maxLines);
+    out[out.length - 1] = `${last.replace(/\s+$/, '')}…`;
+  }
   return out;
+}
+
+/** Perkecil font sampai teks muat satu baris (min `minPx`), lalu potong dengan "…". */
+function fitLine(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxW: number,
+  weight: number,
+  px: number,
+  minPx: number,
+): string {
+  let size = px;
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  while (ctx.measureText(text).width > maxW && size > minPx) {
+    size -= 1;
+    ctx.font = `${weight} ${size}px ${FONT}`;
+  }
+  return wrap(ctx, text, maxW, 1)[0] ?? '';
 }
 
 function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -266,6 +312,32 @@ function draw(
     hh = boxH;
     hw = Math.round(hh * ratio);
   }
+  if (story) {
+    // Story: teks panjang (judul/waktu/lokasi 2 baris) → gambar dikecilkan supaya
+    // angka & pembawa jiwa baru / logo tetap muat di atas kaki.
+    const tw0 = W - P * 2;
+    const nLines = (text: string, font: string, max: number) => {
+      ctx.font = font;
+      return wrap(ctx, text, tw0, max).length;
+    };
+    const loc0 = d.lokasi || d.tempat;
+    const nTiles =
+      1 + (d.angka.newComer ? 1 : 0) + (d.angka.visitor ? 1 : 0) + (d.angka.petugas ? 1 : 0);
+    const textH =
+      30 +
+      nLines(d.judul, `800 70px ${FONT}`, 2) * 80 +
+      16 +
+      nLines(`${d.tanggal} · ${d.jam}`, `600 32px ${FONT}`, 2) * 42 +
+      (loc0 ? nLines(loc0, `500 30px ${FONT}`, 2) * 40 : 0) +
+      40 +
+      Math.ceil(nTiles / 2) * (176 + 20);
+    const bawah = 20 + 248 + 64 + 70; // section pembawa / logo + kaki
+    const maxHero = H - contentY - textH - bawah;
+    if (hh > maxHero) {
+      hh = Math.max(360, maxHero);
+      hw = Math.round(hh * ratio);
+    }
+  }
   const hx = story ? P + Math.round((boxW - hw) / 2) : P;
   const hy = contentY;
   if (hero) {
@@ -343,8 +415,7 @@ function draw(
     ctx.fillText(t.v, cx + 24, cy + 78);
     if (t.star) star(ctx, cx + 24 + ctx.measureText(t.v).width + 30, cy + 56, 20, '#FDE047');
     ctx.fillStyle = '#fff';
-    ctx.font = `700 ${story ? 30 : 28}px ${FONT}`;
-    ctx.fillText(t.l, cx + 24, cy + 120);
+    ctx.fillText(fitLine(ctx, t.l, tWidth - 48, 700, story ? 30 : 28, 20), cx + 24, cy + 120);
     if (t.s) {
       ctx.font = `500 ${story ? 22 : 21}px ${FONT}`;
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -361,7 +432,7 @@ function draw(
   const qy = (underHero ? hy + hh : y) + (story ? 20 : 26);
   const qx = P;
   const qw = underHero ? hw : W - P * 2;
-  const room = footerY - 34 - qy;
+  const room = footerY - (story ? 64 : 40) - qy;
   const showBrand = !top.length && room >= 120;
   if (showBrand) {
     // Belum ada pembawa jiwa baru → logo ECC Church & Els App.
@@ -396,19 +467,32 @@ function draw(
     });
   }
   if (top.length) {
-    const boxH = story ? 224 : 210;
+    // Jarak lega antara judul section dan foto.
+    const boxH = story ? 248 : 216;
     if (room >= boxH) {
       ctx.fillStyle = 'rgba(255,255,255,0.16)';
       rr(ctx, qx, qy, qw, boxH, 26);
       ctx.fill();
-      ctx.font = `800 ${story ? 24 : 21}px ${FONT}`;
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fillText('TOP 3 PEMBAWA JIWA BARU', qx + 28, qy + (story ? 44 : 38));
+      ctx.fillText(
+        fitLine(
+          ctx,
+          top.length >= 3 ? 'TOP 3 PEMBAWA JIWA BARU' : 'PEMBAWA JIWA BARU',
+          qw - 56,
+          800,
+          story ? 24 : 21,
+          16,
+        ),
+        qx + 28,
+        qy + (story ? 46 : 40),
+      );
+      // Lebar kolom tetap sepertiga; 1–2 orang diletakkan di tengah kotak.
       const colW = (qw - 56) / 3;
-      const av = story ? 84 : 80;
+      const startX = qx + 28 + ((3 - top.length) * colW) / 2;
+      const av = story ? 84 : 72;
       top.forEach((p, k) => {
-        const cx = qx + 28 + k * colW + colW / 2;
-        const ay = qy + (story ? 60 : 56);
+        const cx = startX + k * colW + colW / 2;
+        const ay = qy + (story ? 72 : 60);
         // Foto bulat (atau inisial)
         ctx.save();
         ctx.beginPath();
@@ -447,12 +531,19 @@ function draw(
         ctx.stroke();
         // Nama (1 baris) + jumlah
         ctx.textAlign = 'center';
-        ctx.font = `700 ${story ? 26 : 22}px ${FONT}`;
+        // Nama panjang: font diperkecil dulu, baru dipotong "…".
         ctx.fillStyle = '#fff';
-        ctx.fillText(wrap(ctx, p.nama, colW - 16, 1)[0] ?? '', cx, ay + av + (story ? 36 : 34));
-        ctx.font = `600 ${story ? 22 : 19}px ${FONT}`;
+        ctx.fillText(
+          fitLine(ctx, p.nama, colW - 20, 700, story ? 26 : 22, story ? 19 : 17),
+          cx,
+          ay + av + (story ? 38 : 32),
+        );
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.fillText(`${nf(p.jumlah)} jiwa baru`, cx, ay + av + (story ? 64 : 60));
+        ctx.fillText(
+          fitLine(ctx, `${nf(p.jumlah)} jiwa baru`, colW - 20, 600, story ? 22 : 19, 15),
+          cx,
+          ay + av + (story ? 68 : 60),
+        );
         ctx.textAlign = 'left';
       });
     }

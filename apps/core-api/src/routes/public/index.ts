@@ -266,7 +266,7 @@ publicRouter.post('/reservasi/cancel', async (req, res) => {
 
   const updated = await prisma.reservasi.update({
     where: { id: item.id },
-    data: { status: 'CANCEL', cancelledAt: new Date() },
+    data: { status: 'CANCEL', cancelledAt: new Date(), cancelReason: 'SELF' }, // Batal Mandiri (2026-12)
   });
   audit(req, {
     action: 'UPDATE',

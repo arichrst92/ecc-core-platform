@@ -27,8 +27,8 @@ export const BATAL_LABEL: Record<BatalJenis, string> = {
 
 export const BATAL_KETERANGAN: Record<BatalJenis, string> = {
   NO_SHOW: 'Sudah daftar tetapi tidak datang sampai check-in ditutup — dibatalkan otomatis oleh sistem. Tetap dihitung sebagai pendaftar.',
-  MANDIRI: 'Dibatalkan sendiri oleh jemaat / keluarganya dari app sebelum acara. Tidak dihitung sebagai pendaftar.',
-  ADMIN: 'Dibatalkan oleh admin event di Portal (termasuk formulir ditolak). Tidak dihitung sebagai pendaftar.',
+  MANDIRI: 'Dibatalkan sendiri oleh jemaat / keluarganya dari app sebelum acara (termasuk membatalkan self check-in). Tidak dihitung sebagai pendaftar.',
+  ADMIN: 'Dibatalkan oleh admin di Portal (termasuk formulir ditolak / ibadah ditiadakan). Tidak dihitung sebagai pendaftar.',
   FORM_AUTO: 'Dibatalkan otomatis karena formulir wajib tidak diisi sampai batas waktu. Tidak dihitung sebagai pendaftar.',
   LAINNYA: 'Pembatalan lama yang sumbernya tidak tercatat. Tidak dihitung sebagai pendaftar.',
 };
@@ -123,4 +123,25 @@ export function rekapDariHitungan(
     kehadiranDariLabel: q ? 'kuota' : 'pendaftar',
     persenHadir: kehadiranDari > 0 ? Math.round((hadir / kehadiranDari) * 100) : null,
   };
+}
+
+/** Kalimat cara hitung untuk orang awam (PDF & Excel). */
+export function rekapCaraHitung(r: RekapPendaftar, butuhKehadiran: boolean, kuotaLabel = 'kuota'): string {
+  const nf = (n: number) => n.toLocaleString('id-ID');
+  const isi = butuhKehadiran
+    ? `${nf(r.hadir)} hadir (${nf(r.hadirDaftar)} pendaftar + ${nf(r.hadirWalkIn)} walk-in) + ${nf(r.belumHadir)} belum hadir`
+    : `${nf(r.hadir + r.belumHadir)} terdaftar`;
+  return (
+    `Total pendaftar ${nf(r.totalPendaftar)} = ${isi} + ${nf(r.batal.NO_SHOW)} tidak datang (Auto Ketidakhadiran). ` +
+    `Batal Mandiri (${nf(r.batal.MANDIRI)}) & Dibatalkan Admin (${nf(r.batal.ADMIN)})${r.batal.FORM_AUTO || r.batal.LAINNYA ? ` serta batal lainnya (${nf(r.batal.FORM_AUTO + r.batal.LAINNYA)})` : ''} tidak dihitung.` +
+    (butuhKehadiran ? ` Kehadiran ${nf(r.hadir)} dibanding ${r.kuota ? `${kuotaLabel} ${nf(r.kuota)}` : `total pendaftar ${nf(r.totalPendaftar)}`}${r.persenHadir != null ? ` (${r.persenHadir}%)` : ''}.` : '')
+  );
+}
+
+/** Rincian batal ringkas: "Auto Ketidakhadiran 30 · Batal Mandiri 20 · Dibatalkan Admin 0". */
+export function rekapBatalText(r: RekapPendaftar): string {
+  return (['NO_SHOW', 'MANDIRI', 'ADMIN', 'FORM_AUTO', 'LAINNYA'] as const)
+    .filter((k) => k === 'NO_SHOW' || k === 'MANDIRI' || k === 'ADMIN' || r.batal[k] > 0)
+    .map((k) => `${BATAL_LABEL[k]} ${r.batal[k].toLocaleString('id-ID')}`)
+    .join(' · ');
 }

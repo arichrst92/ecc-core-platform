@@ -259,7 +259,7 @@ meIbadahRouter.post('/:id/self-checkin', async (req, res) => {
       // Reservasi pernah dibatalkan — hadir sekarang tetap dicatat.
       await prisma.reservasi.update({
         where: { id: existing.id },
-        data: { status: 'JOIN', joinedAt: now, cancelledAt: null, checkedInBy: u.sub, checkinMethod: 'SELF', ...(pickupCode ? { pickupCode } : {}) },
+        data: { status: 'JOIN', joinedAt: now, cancelledAt: null, cancelReason: null, checkedInBy: u.sub, checkinMethod: 'SELF', ...(pickupCode ? { pickupCode } : {}) },
       });
     } else if (existing) {
       await prisma.reservasi.update({
@@ -480,7 +480,7 @@ meIbadahRouter.post('/:id/reservasi', async (req, res) => {
     if (m.status === 'CANCEL' && m.reservasiId) {
       await prisma.reservasi.update({
         where: { id: m.reservasiId },
-        data: { status: 'RESERVE', reservedAt: now, cancelledAt: null, ...guest },
+        data: { status: 'RESERVE', reservedAt: now, cancelledAt: null, cancelReason: null, ...guest },
       });
     } else {
       const kode = await generateUniqueKode(async (k) => !!(await prisma.reservasi.findUnique({ where: { kode: k } })));
@@ -530,7 +530,7 @@ meIbadahRouter.post('/:id/reservasi/cancel', async (req, res) => {
   }
   const upd = await prisma.reservasi.updateMany({
     where: { ibadahId: ibadah.id, tanggalIbadah: tgl, jemaatId: { in: unique }, status: 'RESERVE' },
-    data: { status: 'CANCEL', cancelledAt: new Date() },
+    data: { status: 'CANCEL', cancelledAt: new Date(), cancelReason: 'SELF' }, // Batal Mandiri (2026-12)
   });
   if (upd.count) {
     audit(req, {

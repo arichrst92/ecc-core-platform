@@ -1,4 +1,6 @@
 import { DEFAULT_TZ, instantInTzLabel, todayInTz } from '../../lib/tz.js';
+import { BATAL_KETERANGAN, BATAL_LABEL, batalJenis, rekapDariHitungan, type BatalJenis } from '../../lib/event-rekap.js';
+import { isWalkIn } from '../../lib/event-impact.js';
 import { Router } from 'express';
 import { prisma, type Prisma } from '@ecc/database';
 import {
@@ -64,6 +66,25 @@ function reservasiWhere(req: { query: Record<string, unknown> }, search?: string
           ? { OR: [{ jemaat: { tamuKategori: null } }, { jemaat: { tamuKategori: { not: 'NEW_COMER' } } }] }
           : null;
     where.AND = [isGuest, ...(kat ? [kat] : [])];
+  }
+  // ?batal=NO_SHOW|MANDIRI|ADMIN|FORM_AUTO|LAINNYA — jenis batal (2026-12, lib/event-rekap.ts).
+  const batalQ = typeof req.query.batal === 'string' ? req.query.batal : '';
+  const KNOWN = ['NO_SHOW', 'SELF', 'ADMIN', 'FORM_ADMIN', 'TIADA', 'FORM_AUTO'];
+  const batalWhere: Prisma.ReservasiWhereInput | null =
+    batalQ === 'NO_SHOW'
+      ? { cancelReason: 'NO_SHOW' }
+      : batalQ === 'MANDIRI'
+        ? { cancelReason: 'SELF' }
+        : batalQ === 'ADMIN'
+          ? { cancelReason: { in: ['ADMIN', 'FORM_ADMIN', 'TIADA'] } }
+          : batalQ === 'FORM_AUTO'
+            ? { cancelReason: 'FORM_AUTO' }
+            : batalQ === 'LAINNYA'
+              ? { OR: [{ cancelReason: null }, { cancelReason: { notIn: KNOWN } }] }
+              : null;
+  if (batalWhere) {
+    const and = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+    where.AND = [...and, { status: 'CANCEL' }, batalWhere];
   }
   // ?pastor=<nama pastor zona> | __none__ (belum ada pastor) — 2026-12.
   const pastor = typeof req.query.pastor === 'string' ? req.query.pastor.trim().slice(0, 120) : '';
@@ -175,9 +196,33 @@ reservasiRouter.get('/summary', kRead, async (req, res) => {
   const reserve = n('RESERVE');
   const join = n('JOIN');
   const cancel = n('CANCEL');
+  // Rekap pendaftar (2026-12) — rumus sama dengan detail event (lib/event-rekap.ts).
+  const [batalBy, joinRows] = await Promise.all([
+    prisma.reservasi.groupBy({ by: ['cancelReason'], where: { AND: [where, { status: 'CANCEL' }] }, _count: { _all: true } }),
+    prisma.reservasi.findMany({
+      where: { AND: [where, { status: 'JOIN' }] },
+      select: { checkinMethod: true, reservedAt: true, joinedAt: true },
+      take: 50000,
+    }),
+  ]);
+  const batal: Record<BatalJenis, number> = { NO_SHOW: 0, MANDIRI: 0, ADMIN: 0, FORM_AUTO: 0, LAINNYA: 0 };
+  for (const b of batalBy) batal[batalJenis(b.cancelReason)] += b._count._all;
+  const hadirWalkIn = joinRows.filter((r) => isWalkIn({ checkinMethod: r.checkinMethod, registeredAt: r.reservedAt, attendedAt: r.joinedAt })).length;
+  // Kursi hanya bila satu ibadah & satu tanggal dipilih.
+  const ibId = typeof req.query.ibadahId === 'string' ? req.query.ibadahId : '';
+  const kursi =
+    ibId && typeof req.query.tanggal === 'string' && req.query.tanggal && UUID_PARAM.test(ibId)
+      ? ((await prisma.ibadah.findUnique({ where: { id: ibId }, select: { kapasitasSeat: true } }))?.kapasitasSeat ?? null)
+      : null;
+  const rekap = {
+    ...rekapDariHitungan({ hadirDaftar: join - hadirWalkIn, hadirWalkIn, belumHadir: reserve, batal }, kursi),
+    label: BATAL_LABEL,
+    keterangan: BATAL_KETERANGAN,
+  };
   res.json({
     success: true,
     data: {
+      rekap,
       total: reserve + join + cancel,
       reservasi: reserve, // sudah reservasi, belum check-in
       hadir: join,
@@ -262,7 +307,7 @@ reservasiRouter.post('/', kWrite, async (req, res) => {
     // Sudah reservasi / batal → cukup ditandai hadir.
     const updated = await prisma.reservasi.update({
       where: { id: existing.id },
-      data: { status: 'JOIN', joinedAt: now, cancelledAt: null, checkinMethod: 'MANUAL', checkedInBy: req.user?.sub ?? null, pickupCode },
+      data: { status: 'JOIN', joinedAt: now, cancelledAt: null, cancelReason: null, checkinMethod: 'MANUAL', checkedInBy: req.user?.sub ?? null, pickupCode },
     });
     if (pickupCode && !existing.pickupCode) {
       void notifyKidsCheckin(existing.jemaatId, existing.jemaat.namaLengkap, ib.nama, pickupCode, existing.id).catch(() => {});
@@ -360,6 +405,32 @@ reservasiRouter.post('/bulk', kWrite, async (req, res) => {
 
 // ===== Update Status (admin manual) =====
 
+// PATCH /admin/reservasi/:id/tamu-kategori { kategori: VISITOR | NEW_COMER }
+// Ubah kategori tamu (Visitor ↔ New Comer) dari Kehadiran ibadah (2026-12). Melekat
+// pada orangnya (jemaat.tamuKategori) — ikut berubah di menu Tamu & event.
+reservasiRouter.patch('/:id/tamu-kategori', kWrite, async (req, res) => {
+  const { kategori } = z.object({ kategori: z.enum(['VISITOR', 'NEW_COMER']) }).parse(req.body ?? {});
+  const r = await prisma.reservasi.findUnique({
+    where: { id: req.params.id },
+    select: { id: true, guestSource: true, jemaat: { select: { id: true, namaLengkap: true, isTamu: true, tamuKategori: true } }, ibadah: { select: { nama: true } } },
+  });
+  if (!r) throw NotFound('Reservasi tidak ditemukan');
+  if (!r.jemaat.isTamu) throw BadRequest(`${r.jemaat.namaLengkap} bukan tamu — kategori Visitor / New Comer hanya untuk tamu.`);
+  if (r.jemaat.tamuKategori !== kategori) {
+    await prisma.jemaat.update({ where: { id: r.jemaat.id }, data: { tamuKategori: kategori } });
+    audit(req, {
+      action: 'UPDATE',
+      resource: 'jemaat',
+      resourceId: r.jemaat.id,
+      resourceLabel: `Kategori tamu ${r.jemaat.namaLengkap}: ${kategori === 'NEW_COMER' ? 'New Comer' : 'Visitor'} (dari kehadiran ${r.ibadah.nama})`,
+      before: { tamuKategori: r.jemaat.tamuKategori },
+      after: { tamuKategori: kategori },
+      metadata: { kind: 'tamu-kategori-ibadah', reservasiId: r.id },
+    });
+  }
+  res.json({ success: true, data: { jemaatId: r.jemaat.id, tamuKategori: kategori } });
+});
+
 reservasiRouter.patch('/:id/status', kWrite, async (req, res) => {
   const input = updateReservasiStatusSchema.parse(req.body);
   const before = await prisma.reservasi.findUnique({
@@ -375,6 +446,9 @@ reservasiRouter.patch('/:id/status', kWrite, async (req, res) => {
     data.checkinMethod = 'MANUAL'; // ditandai hadir oleh admin portal
   }
   if (input.status === 'CANCEL' && !before.cancelledAt) data.cancelledAt = now;
+  // Rincian batal (2026-12): dibatalkan dari Portal = Dibatalkan Admin; aktif lagi → alasan dihapus.
+  if (input.status === 'CANCEL' && before.status !== 'CANCEL') data.cancelReason = 'ADMIN';
+  if (input.status !== 'CANCEL') data.cancelReason = null;
   if (input.status === 'RESERVE') {
     // reset timestamps kalau dibalikin
     data.joinedAt = null;
@@ -456,6 +530,7 @@ reservasiRouter.post('/checkin', requireAnyScanner, async (req, res) => {
       status: 'JOIN',
       joinedAt: new Date(),
       cancelledAt: null,
+      cancelReason: null,
       checkedInBy: req.user?.sub,
       checkinMethod: 'SCAN',
       pickupCode,
@@ -1050,6 +1125,7 @@ reservasiRouter.post('/walk-in', requireAnyScanner, async (req, res) => {
           status: 'JOIN',
           joinedAt: now,
           cancelledAt: null,
+          cancelReason: null,
           checkedInBy: adminId,
           // Sudah reservasi tapi terlambat → LATE (bukan WALK_IN = tamu/tanpa reservasi).
           checkinMethod: late ? 'LATE' : parsed.via === 'search' ? 'MANUAL' : 'SCAN',
@@ -1400,7 +1476,7 @@ reservasiRouter.post('/walk-in-guest', requireAnyScanner, async (req, res) => {
   const reservasi = existing
     ? await prisma.reservasi.update({
         where: { id: existing.id },
-        data: { status: 'JOIN', joinedAt: now, cancelledAt: null, checkedInBy: req.user?.sub ?? null, checkinMethod: 'WALK_IN', ...guestData },
+        data: { status: 'JOIN', joinedAt: now, cancelledAt: null, cancelReason: null, checkedInBy: req.user?.sub ?? null, checkinMethod: 'WALK_IN', ...guestData },
       })
     : await prisma.reservasi.create({
         data: {

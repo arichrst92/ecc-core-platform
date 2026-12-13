@@ -46,6 +46,13 @@ summary: Cara ibadah dijadwalkan (mingguan/dua mingguan/bulanan, zona waktu caba
 - Tanda **Bisa Scan** = boleh scan check-in ibadah itu.
 - Petugas harus anggota aktif pelayanan tsb. Detail ada di panduan *pelayanan*.
 
+## Rekap pendaftar & rincian batal (2026-12)
+- Portal → **Kehadiran** (dan Export PDF / Excel satu pertemuan) memakai rumus yang sama dengan detail event:
+  - **Total pendaftar** = reservasi belum datang + yang hadir (termasuk walk-in) + **Auto Ketidakhadiran** (sudah reservasi tapi tidak check-in sampai self check-in ditutup, dibatalkan otomatis). **Batal Mandiri** (dibatalkan sendiri / keluarga dari app, termasuk membatalkan self check-in) dan **Dibatalkan Admin** (dibatalkan di Portal atau ibadah ditiadakan) **tidak dihitung**.
+  - **Kehadiran** = yang check-in (reservasi + walk-in) dibanding **kursi** bila satu ibadah & tanggal dipilih dan kursinya diisi; selain itu dibanding total pendaftar.
+  - Di daftar, yang batal diberi label jenisnya; saat menyaring **Batal** ada pilihan jenis batal (ikut ke export).
+- Label **Visitor / New Comer** tamu di daftar Kehadiran bisa diklik untuk diganti (dua arah, tercatat di audit).
+
 ## Ulasan
 - Kartu "Bagaimana ibadah hari ini?" muncul di tiket yang hadir (bila rating aktif): bintang 1–5, komentar, opsi anonim. Bisa diubah sampai 14 hari setelah acara.
 - Nama pengirim ulasan anonim tidak bisa dibaca Elsa.

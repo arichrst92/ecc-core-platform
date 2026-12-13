@@ -355,13 +355,13 @@ tamuRouter.post('/', async (req, res) => {
     reservasi = existing;
   } else if (input.aksi === 'CHECKIN') {
     const pickupCode = ibadah.isKidsIbadah ? (existing?.pickupCode ?? (await generateUniquePickupCode(ibadah.id, tanggal))) : null;
-    const data = { status: 'JOIN' as const, joinedAt: now, cancelledAt: null, checkedInBy: req.user?.sub ?? null, checkinMethod: 'MANUAL', pickupCode, ...guestData };
+    const data = { status: 'JOIN' as const, joinedAt: now, cancelledAt: null, cancelReason: null, checkedInBy: req.user?.sub ?? null, checkinMethod: 'MANUAL', pickupCode, ...guestData };
     reservasi = existing
       ? await prisma.reservasi.update({ where: { id: existing.id }, data })
       : await prisma.reservasi.create({ data: { ...data, jemaatId: tamu.id, ibadahId: ibadah.id, tanggalIbadah: tanggal, kode: await newKode() } });
   } else {
     reservasi = existing
-      ? await prisma.reservasi.update({ where: { id: existing.id }, data: { status: 'RESERVE', cancelledAt: null, ...guestData } })
+      ? await prisma.reservasi.update({ where: { id: existing.id }, data: { status: 'RESERVE', cancelledAt: null, cancelReason: null, ...guestData } })
       : await prisma.reservasi.create({
           data: { jemaatId: tamu.id, ibadahId: ibadah.id, tanggalIbadah: tanggal, status: 'RESERVE', kode: await newKode(), ...guestData },
         });

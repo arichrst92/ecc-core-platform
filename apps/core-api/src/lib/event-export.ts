@@ -12,7 +12,7 @@ import type { Request, Response } from 'express';
 import { prisma } from '@ecc/database';
 import { NotFound } from './errors.js';
 import { esc, sendCsv, summaryCards } from './print-report.js';
-import { BATAL_KETERANGAN, BATAL_LABEL, batalJenis, rekapPendaftar, type RekapPendaftar } from './event-rekap.js';
+import { BATAL_KETERANGAN, BATAL_LABEL, batalJenis, rekapBatalText, rekapCaraHitung, rekapPendaftar } from './event-rekap.js';
 import { CHECKIN_METHODS, METHOD_LABEL, type CheckinMethod } from './attendance-report.js';
 import { paymentStatusOf, type PaymentStatus } from './event-payment.js';
 import { buildReviewReport, eventReviews } from './service-review.js';
@@ -445,27 +445,6 @@ ${d.rows
   )
   .join('')}
 </tbody></table>`;
-}
-
-/** Kalimat cara hitung untuk orang awam (PDF & Excel). */
-export function rekapCaraHitung(r: RekapPendaftar, butuhKehadiran: boolean): string {
-  const nf = (n: number) => n.toLocaleString('id-ID');
-  const isi = butuhKehadiran
-    ? `${nf(r.hadir)} hadir (${nf(r.hadirDaftar)} pendaftar + ${nf(r.hadirWalkIn)} walk-in) + ${nf(r.belumHadir)} belum hadir`
-    : `${nf(r.hadir + r.belumHadir)} terdaftar`;
-  return (
-    `Total pendaftar ${nf(r.totalPendaftar)} = ${isi} + ${nf(r.batal.NO_SHOW)} tidak datang (Auto Ketidakhadiran). ` +
-    `Batal Mandiri (${nf(r.batal.MANDIRI)}) & Dibatalkan Admin (${nf(r.batal.ADMIN)})${r.batal.FORM_AUTO || r.batal.LAINNYA ? ` serta batal lainnya (${nf(r.batal.FORM_AUTO + r.batal.LAINNYA)})` : ''} tidak dihitung.` +
-    (butuhKehadiran ? ` Kehadiran ${nf(r.hadir)} dibanding ${r.kuota ? `kuota ${nf(r.kuota)}` : `total pendaftar ${nf(r.totalPendaftar)}`}${r.persenHadir != null ? ` (${r.persenHadir}%)` : ''}.` : '')
-  );
-}
-
-/** Rincian batal ringkas: "Auto Ketidakhadiran 30 · Batal Mandiri 20 · Dibatalkan Admin 0". */
-export function rekapBatalText(r: RekapPendaftar): string {
-  return (['NO_SHOW', 'MANDIRI', 'ADMIN', 'FORM_AUTO', 'LAINNYA'] as const)
-    .filter((k) => k === 'NO_SHOW' || k === 'MANDIRI' || k === 'ADMIN' || r.batal[k] > 0)
-    .map((k) => `${BATAL_LABEL[k]} ${r.batal[k].toLocaleString('id-ID')}`)
-    .join(' · ');
 }
 
 export function eventSummaryHtml(d: ExportData): string {

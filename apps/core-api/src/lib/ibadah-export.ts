@@ -14,6 +14,7 @@ import { jamWithZone, tzOr } from './tz.js';
 import { xi, type ExportIcon } from './export-icons.js';
 import { ideaLogoSvg } from './idea-logo.js';
 import { contactHtml } from './event-export.js';
+import { BATAL_KETERANGAN, BATAL_LABEL, batalJenis, rekapBatalText, rekapCaraHitung, rekapPendaftar } from './event-rekap.js';
 import { GROUP_TABLE_CSS, NO_PASTOR, NO_PASTOR_LABEL, groupPastorFoto, homecellCellHtml, jemaatZonaSelect, pastorAvatarsHtml, pastorGroupKey, zonaPastorOf } from './zona-pastor.js';
 
 const STATUS_LABEL: Record<string, string> = { RESERVE: 'Reservasi (belum datang)', JOIN: 'Hadir', CANCEL: 'Batal' };
@@ -45,6 +46,7 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
       jamSelesai: true,
       lokasi: true,
       isKidsIbadah: true,
+      kapasitasSeat: true,
       cabang: { select: { nama: true, kota: true, timezone: true } },
     },
   });
@@ -57,6 +59,7 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
     where: { AND: [where, ...(status ? [{ status: status as 'RESERVE' | 'JOIN' | 'CANCEL' }] : [])] },
     select: {
       status: true,
+      cancelReason: true,
       reservedAt: true,
       joinedAt: true,
       checkinMethod: true,
@@ -127,7 +130,9 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
         leader: zp.leader,
         pastorFoto: zp.pastorFoto,
         status: r.status,
-        statusLabel: STATUS_LABEL[r.status] ?? r.status,
+        // Batal dirinci: Auto Ketidakhadiran / Batal Mandiri / Dibatalkan Admin (2026-12).
+        statusLabel: r.status === 'CANCEL' ? `Batal · ${BATAL_LABEL[batalJenis(r.cancelReason)]}` : (STATUS_LABEL[r.status] ?? r.status),
+        cancelReason: r.cancelReason,
         reservedAt: r.reservedAt,
         hadirAt: r.status === 'JOIN' ? r.joinedAt : null,
         metode: method ? (METHOD_LABEL[method] ?? method) : '',
@@ -242,6 +247,17 @@ async function ibadahExportData(req: Request, where: Prisma.ReservasiWhereInput)
       newComer: hadir.filter((r) => r.tamuKat === 'NEW_COMER').length,
       visitor: hadir.filter((r) => r.tamuKat === 'VISITOR').length,
       methods: Object.fromEntries(CHECKIN_METHODS.map((m) => [m, hadir.filter((r) => r.methodKey === m).length])) as Record<CheckinMethod, number>,
+      /** Rekap pendaftar (rumus sama dengan event) — kuota = kursi ibadah. */
+      rekap: rekapPendaftar(
+        rows.map((r) => ({
+          status: r.status === 'JOIN' ? 'HADIR' : r.status === 'CANCEL' ? 'BATAL' : 'DAFTAR',
+          cancelReason: r.cancelReason,
+          checkinMethod: r.methodKey,
+          registeredAt: r.reservedAt,
+          attendedAt: r.hadirAt,
+        })),
+        ib.kapasitasSeat,
+      ),
     },
   };
 }
@@ -286,7 +302,19 @@ export async function sendIbadahExport(req: Request, res: Response, where: Prism
     const sum = (k: 'jemaat' | 'newComer' | 'visitor' | 'hadir' | 'batal') => d.groups.reduce((a, g) => a + g[k], 0);
     return sendCsv(res, `kehadiran-${slug}.csv`, [
       ['LAPORAN KEHADIRAN IBADAH', d.ib.nama, tanggalLabel(d.tanggal), jamWithZone(d.ib.jamMulai, d.ib.jamSelesai, d.tz, d.ib.cabang), d.ib.cabang ? `Cabang ${d.ib.cabang.nama}` : ''],
-      ['Total', s.total, 'Hadir', s.hadir, 'Reservasi belum datang', s.reservasi, 'Batal', s.batal, 'Hadir jemaat', s.hadirJemaat, 'Hadir New Comer', s.newComer, 'Hadir Visitor', s.visitor],
+      [
+        'Total pendaftar', s.rekap.totalPendaftar,
+        'Kursi', s.rekap.kuota ?? 'tanpa batas',
+        'Hadir', s.rekap.hadir,
+        'Hadir (reservasi)', s.rekap.hadirDaftar,
+        'Hadir (walk-in)', s.rekap.hadirWalkIn,
+        '% Hadir', s.rekap.persenHadir != null ? `${s.rekap.persenHadir}% dari ${s.rekap.kuota ? 'kursi' : 'pendaftar'}` : '',
+        'Reservasi belum datang', s.reservasi,
+        'Hadir jemaat', s.hadirJemaat, 'Hadir New Comer', s.newComer, 'Hadir Visitor', s.visitor,
+      ],
+      ['Batal (total)', s.rekap.batalTotal, ...(['NO_SHOW', 'MANDIRI', 'ADMIN', 'FORM_AUTO', 'LAINNYA'] as const).flatMap((k) => [BATAL_LABEL[k], s.rekap.batal[k]])],
+      ['Cara hitung', rekapCaraHitung(s.rekap, true, 'kursi')],
+      ...(['NO_SHOW', 'MANDIRI', 'ADMIN'] as const).map((k) => [`Arti "${BATAL_LABEL[k]}"`, BATAL_KETERANGAN[k]]),
       ['Cara check-in', ...CHECKIN_METHODS.flatMap((m) => [METHOD_LABEL[m], s.methods[m]])],
       ...(d.filterLabels.length ? [['Filter', ...d.filterLabels, `${d.rows.length} dari ${d.totalSemua}`]] : []),
       [],
@@ -330,10 +358,13 @@ function renderIbadahPdf(req: Request, d: D): string {
 <div class="kpi"><div class="kpi-ic" style="background:${color}1A">${xi(icon, 16, color)}</div>
 <div class="kpi-b"><div class="kpi-v">${value}</div><div class="kpi-l">${esc(label)}</div>${sub ? `<div class="kpi-s">${sub}</div>` : ''}</div></div>`;
   const active = s.hadir + s.reservasi;
+  void active;
+  const r = s.rekap;
   const kpis = [
-    kpi('userCheck', '#15803D', 'Hadir', nf(s.hadir), active ? `${pct(s.hadir, active)}% dari reservasi + hadir` : ''),
+    kpi('users', '#EA580C', 'Total pendaftar', `${nf(r.totalPendaftar)}${r.kuota ? ` / ${nf(r.kuota)}` : ''}`, r.kuota ? `${pct(r.totalPendaftar, r.kuota)}% kursi · termasuk walk-in & tidak datang` : 'termasuk walk-in & tidak datang'),
+    kpi('userCheck', '#15803D', 'Hadir', `${nf(r.hadir)} / ${nf(r.kehadiranDari)}`, `${r.persenHadir ?? 0}% dari ${r.kuota ? 'kursi' : 'pendaftar'} · ${nf(r.hadirDaftar)} reservasi + ${nf(r.hadirWalkIn)} walk-in`),
     kpi('hourglass', '#B45309', 'Reservasi belum datang', nf(s.reservasi), ''),
-    kpi('x', '#DC2626', 'Batal', nf(s.batal), ''),
+    kpi('x', '#DC2626', 'Batal', nf(r.batalTotal), esc(rekapBatalText(r))),
     kpi('users', '#EA580C', 'Hadir jemaat', nf(s.hadirJemaat), ''),
     kpi('userPlus', '#16A34A', 'Hadir New Comer', nf(s.newComer), ''),
     kpi('userPlus', '#0369A1', 'Hadir Visitor', nf(s.visitor), 'tamu tanpa kategori = Visitor'),
@@ -469,6 +500,7 @@ ${isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : `<div
 <div class="logo"><img src="${portalUrl}/logo-ecc-church.webp" alt="ECC" onerror="this.parentElement.style.display='none'" style="height:28px;width:auto"/></div></div>
 ${d.filterLabels.length ? `<div class="filters">Disaring: ${d.filterLabels.map((f) => `<span class="f">${esc(f)}</span>`).join('')} <span class="muted">· ${nf(d.rows.length)} dari ${nf(d.totalSemua)} data</span></div>` : ''}
 <div class="kpis">${kpis.join('')}</div>
+<div class="filters" style="line-height:1.5"><b>Cara hitung:</b> ${esc(rekapCaraHitung(r, true, 'kursi'))}<br/><span class="muted">${(['NO_SHOW', 'MANDIRI', 'ADMIN'] as const).map((k) => `<b>${esc(BATAL_LABEL[k])}</b>: ${esc(BATAL_KETERANGAN[k])}`).join(' · ')}</span></div>
 ${methods ? `<div class="panel"><div class="pt">${xi('scan', 12, '#9A3412')} Cara check-in</div>${methods}</div>` : ''}
 <h2>${xi('users', 13, '#C2410C')} Rekap per pastor zona</h2>
 ${rekap}

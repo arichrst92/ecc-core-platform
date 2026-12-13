@@ -2185,7 +2185,7 @@ meRouter.post('/reservasi/:id/cancel', async (req, res) => {
   }
   const updated = await prisma.reservasi.update({
     where: { id: r.id },
-    data: { status: 'CANCEL', cancelledAt: new Date() },
+    data: { status: 'CANCEL', cancelledAt: new Date(), cancelReason: 'SELF' }, // Batal Mandiri (2026-12)
   });
   audit(req, {
     action: 'UPDATE',
@@ -2234,7 +2234,7 @@ meRouter.post('/reservasi/:id/cancel-checkin', async (req, res) => {
       where: { id: r.id },
       data: wasReserved
         ? { status: 'RESERVE', joinedAt: null, checkedInBy: null, checkinMethod: null }
-        : { status: 'CANCEL', cancelledAt: new Date(), joinedAt: null, checkedInBy: null, checkinMethod: null },
+        : { status: 'CANCEL', cancelledAt: new Date(), cancelReason: 'SELF', joinedAt: null, checkedInBy: null, checkinMethod: null },
     }),
     prisma.serviceReview.deleteMany({ where: { reservasiId: r.id } }),
   ]);

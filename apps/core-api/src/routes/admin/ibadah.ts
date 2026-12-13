@@ -635,6 +635,7 @@ ibadahRouter.post('/:id/occurrence/:tanggal/cancel', async (req, res) => {
       data: {
         status: 'CANCEL',
         cancelledAt: new Date(),
+        cancelReason: 'TIADA', // ibadah ditiadakan admin → Dibatalkan Admin (2026-12)
         catatan: `[Ibadah ditiadakan] ${reasonNote}`,
       },
     });

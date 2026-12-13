@@ -24,6 +24,7 @@ import {
   Check, Baby, CalendarDays, ChevronDown, ClipboardList, LogOut,
 } from 'lucide-react';
 import { RulesList, type Rule } from '@/components/event/event-rules-panel';
+import { BATAL_CHIP, RekapPendaftarCard, TamuKategoriSelect, batalJenisOf, type BatalJenis, type Rekap } from '@/components/event/rekap-pendaftar';
 import { ScanAccessCard } from '@/components/event/scan-access-card';
 import { ExportButtons } from '@/components/report/report-ui';
 import toast from 'react-hot-toast';
@@ -143,6 +144,8 @@ interface KehadiranSummary {
   newComer?: number;
   visitor?: number;
   batal: number;
+  /** Rekap pendaftar (2026-12) — rumus sama dengan detail event. */
+  rekap?: Rekap;
   /** Pilihan saring pastor zona (hanya bila tanggal dipilih). */
   pastors?: { nama: string; jumlah: number }[] | null;
   tanpaPastor?: number;
@@ -174,6 +177,8 @@ export default function KehadiranPage() {
   const qc = useQueryClient();
   const [page, setPage] = usePersistentState('kehadiran:page', 1);
   const [filterStatus, setFilterStatus] = usePersistentState<ReservasiStatus | ''>('kehadiran:filterStatus', '');
+  // Jenis batal (hanya saat status = Batal) — 2026-12.
+  const [filterBatal, setFilterBatal] = useState<'' | BatalJenis>('');
   const [filterIbadahId, setFilterIbadahId] = usePersistentState('kehadiran:filterIbadahId', '');
   const [filterTanggal, setFilterTanggal] = usePersistentState('kehadiran:filterTanggal', '');
   const [filterTamu, setFilterTamu] = usePersistentState<TamuFilter>('kehadiran:filterTamu', '');
@@ -212,10 +217,11 @@ export default function KehadiranPage() {
   }, [sp]);
 
   const listQ = useQuery({
-    queryKey: ['reservasi', { page, filterStatus, filterIbadahId, filterTanggal, filterTamu, filterPastor, debouncedSearch }],
+    queryKey: ['reservasi', { page, filterStatus, filterBatal, filterIbadahId, filterTanggal, filterTamu, filterPastor, debouncedSearch }],
     queryFn: async () => {
       const params: Record<string, string | number> = { page, limit: 25 };
       if (filterStatus) params.status = filterStatus;
+      if (filterStatus === 'CANCEL' && filterBatal) params.batal = filterBatal;
       if (filterIbadahId) params.ibadahId = filterIbadahId;
       if (filterTanggal) params.tanggal = filterTanggal;
       if (filterTamu) params.tamu = filterTamu;
@@ -393,6 +399,7 @@ export default function KehadiranPage() {
               ibadahId: filterIbadahId,
               tanggal: filterTanggal,
               status: filterStatus || undefined,
+              batal: filterStatus === 'CANCEL' && filterBatal ? filterBatal : undefined,
               tamu: filterTamu || undefined,
               pastor: filterPastor || undefined,
               search: debouncedSearch || undefined,
@@ -568,6 +575,12 @@ export default function KehadiranPage() {
         ))}
       </div>
 
+      {/* Rekap pendaftar — total, kehadiran vs kursi & rincian batal (sama dengan export) */}
+      {sm?.rekap ? (
+        <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden mb-4">
+          <RekapPendaftarCard r={sm.rekap} butuhKehadiran kuotaLabel="kursi" daftarLabel="reservasi" />
+        </div>
+      ) : null}
       {/* 4. Ringkasan — klik untuk menyaring */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 mb-4">
         <SummaryCard label="Semua" value={sm?.total} hint="reservasi + hadir + batal" tone="neutral" icon={Users} active={!filterStatus && !filterTamu} onClick={() => { setFilterStatus(''); setFilterTamu(''); setPage(1); }} />
@@ -612,6 +625,29 @@ export default function KehadiranPage() {
         </div>
       </div>
 
+      {/* Jenis batal — tampil saat menyaring Batal */}
+      {filterStatus === 'CANCEL' && sm?.rekap ? (
+        <div className="bg-white border border-neutral-200 rounded-xl px-3 py-2 mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-neutral-500 mr-1">Jenis batal:</span>
+          {(['', 'NO_SHOW', 'MANDIRI', 'ADMIN', 'FORM_AUTO', 'LAINNYA'] as const)
+            .filter((k) => k === '' || k === 'NO_SHOW' || k === 'MANDIRI' || k === 'ADMIN' || (sm.rekap?.batal[k] ?? 0) > 0)
+            .map((k) => (
+              <button
+                key={k || 'all'}
+                type="button"
+                onClick={() => {
+                  setFilterBatal(k);
+                  setPage(1);
+                }}
+                className={`px-2 py-1 rounded-full font-semibold ${filterBatal === k ? 'ring-2 ring-brand-400 ' : ''}${
+                  k ? BATAL_CHIP[k].cls : 'bg-white text-neutral-700 border border-neutral-200'
+                }`}
+              >
+                {k ? `${BATAL_CHIP[k].label} ${sm.rekap?.batal[k] ?? 0}` : `Semua batal ${sm.rekap?.batalTotal ?? 0}`}
+              </button>
+            ))}
+        </div>
+      ) : null}
       {/* Filters */}
       <div className="bg-white border border-neutral-200 rounded-xl p-3 mb-4 flex flex-wrap items-end gap-3">
         <div className="flex-1 min-w-0 basis-56">
@@ -750,7 +786,16 @@ export default function KehadiranPage() {
                           <span className="ml-1.5 text-[10px] font-semibold uppercase bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded">
                             Tamu
                           </span>
-                          {r.jemaat.tamuKategori === 'NEW_COMER' ? (
+                          {r.jemaat.isTamu ? (
+                            <span className="ml-1 inline-block align-middle">
+                              <TamuKategoriSelect
+                                endpoint={`/admin/reservasi/${r.id}/tamu-kategori`}
+                                nama={r.jemaat.namaLengkap}
+                                kategori={r.jemaat.tamuKategori}
+                                invalidate={['reservasi']}
+                              />
+                            </span>
+                          ) : r.jemaat.tamuKategori === 'NEW_COMER' ? (
                             <span className="ml-1 text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">New Comer</span>
                           ) : (
                             <span className="ml-1 text-[10px] font-semibold bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded">Visitor</span>
@@ -793,11 +838,13 @@ export default function KehadiranPage() {
                         className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full ${STATUS_COLOR[r.status]}`}
                       >
                         <Icon className="w-3 h-3" />
-                        {r.status === 'CANCEL' && r.cancelReason === 'NO_SHOW' ? 'Tidak hadir' : STATUS_LABEL[r.status]}
+                        {STATUS_LABEL[r.status]}
                       </span>
-                      {r.status === 'CANCEL' && r.cancelReason === 'NO_SHOW' ? (
-                        <div className="text-[10px] text-neutral-400 mt-0.5" title="Tidak check-in sampai self check-in ditutup (bawaan 30 menit setelah ibadah selesai)">
-                          batal otomatis
+                      {r.status === 'CANCEL' ? (
+                        <div className="mt-0.5">
+                          <span className={`inline-block text-[10px] font-semibold px-1.5 rounded-full ${BATAL_CHIP[batalJenisOf(r.cancelReason)].cls}`}>
+                            {BATAL_CHIP[batalJenisOf(r.cancelReason)].label}
+                          </span>
                         </div>
                       ) : null}
                       {r.status === 'JOIN' && r.checkinMethod && METHOD_LABEL[r.checkinMethod] ? (

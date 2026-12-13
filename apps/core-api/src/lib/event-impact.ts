@@ -12,6 +12,7 @@ import { eventEndsAt, eventStartsAt } from './event-time.js';
 import { eventReviews, toItem } from './service-review.js';
 import { rekapPendaftar } from './event-rekap.js';
 import { thumbDataUri } from './image-thumb.js';
+import { eventServants } from './event-exec.js';
 
 const DAY = 86_400_000;
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -336,6 +337,8 @@ export async function buildEventRecap(eventId: string) {
     eventDateLabel(ev.tanggalMulai, tz) +
     (ev.tanggalSelesai && ev.tanggalSelesai.getTime() !== ev.tanggalMulai.getTime() ? ` – ${eventDateLabel(ev.tanggalSelesai, tz)}` : '');
   const ad = ev.butuhKehadiran;
+  // Pelayan dihitung hadir semua (2026-12): orang berbeda + yang belum check-in → total di lokasi.
+  const srv = (await eventServants([eventId])).get(eventId);
   return {
     judul: ev.judul,
     tanggal: tgl,
@@ -351,7 +354,9 @@ export async function buildEventRecap(eventId: string) {
       persenHadir: ad && aktif ? Math.round((hadir / aktif) * 100) : null,
       newComer: ad ? ncHadir : ncAktif,
       visitor: ad ? tamuHadir - ncHadir : tamuAktif - ncAktif,
-      petugas: links.reduce((a, l) => a + l._count.petugas, 0),
+      petugas: srv?.pelayan ?? links.reduce((a, l) => a + l._count.petugas, 0),
+      // Hadir (check-in) + pelayan yang tidak check-in.
+      totalDiLokasi: ad ? hadir + (srv?.tanpaCheckin ?? 0) : null,
       pelayanan: links.length,
       rating: avg,
       ulasan: ratings.length,

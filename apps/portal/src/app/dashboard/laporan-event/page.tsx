@@ -78,6 +78,8 @@ interface EventReport {
     batalOtomatis?: number;
     pelayan?: number;
     pelayanHadir?: number;
+    /** Hadir (check-in) + pelayan yang tidak check-in. */
+    totalDiLokasi?: number;
     uang?: EventMoney | null;
   }[];
   exec?: EventExec;
@@ -331,7 +333,7 @@ export default function LaporanEventPage() {
                                 {e.tidakDatang ? e.tidakDatang : ''}
                               </td>
                               <td className="px-4 py-2 text-right">{e.kuotaPersen != null ? `${e.kuotaPersen.toLocaleString('id-ID')}%` : ''}</td>
-                              <td className="px-4 py-2 text-right text-teal-700" title={e.pelayan ? `${e.pelayanHadir ?? 0} pelayan tercatat hadir` : undefined}>
+                              <td className="px-4 py-2 text-right text-teal-700" title={e.pelayan ? `${e.pelayan} pelayan (dihitung hadir) · total di lokasi ${e.totalDiLokasi ?? e.hadir}` : undefined}>
                                 {e.pelayan || ''}
                               </td>
                               <td className="px-4 py-2 text-right whitespace-nowrap">

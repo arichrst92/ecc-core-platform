@@ -37,6 +37,7 @@ interface Recap {
     newComer: number;
     visitor: number;
     petugas: number;
+    totalDiLokasi?: number | null;
     pelayanan: number;
     rating: number | null;
     ulasan: number;
@@ -386,7 +387,12 @@ function draw(
     {
       v: nf(d.angka.utama),
       l: d.butuhKehadiran ? 'Hadir' : 'Peserta',
-      s: d.butuhKehadiran ? 'jemaat & tamu' : '',
+      // Pelayan dihitung hadir (2026-12): tampilkan total di lokasi bila lebih besar.
+      s: d.butuhKehadiran
+        ? d.angka.totalDiLokasi && d.angka.totalDiLokasi > d.angka.utama
+          ? `jemaat & tamu (${nf(d.angka.totalDiLokasi)} dengan pelayan)`
+          : 'jemaat & tamu'
+        : '',
     },
     ...(d.angka.newComer ? [{ v: nf(d.angka.newComer), l: 'New Comer', s: 'jiwa baru' }] : []),
     ...(d.angka.visitor ? [{ v: nf(d.angka.visitor), l: 'Visitor', s: 'tamu berkunjung' }] : []),
@@ -424,9 +430,8 @@ function draw(
     ctx.fillStyle = '#fff';
     ctx.fillText(fitLine(ctx, t.l, tWidth - 48, 700, story ? 30 : 28, 20), cx + 24, cy + 120);
     if (t.s) {
-      ctx.font = `500 ${story ? 22 : 21}px ${FONT}`;
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fillText(wrap(ctx, t.s, tWidth - 48, 1)[0] ?? '', cx + 24, cy + 154);
+      ctx.fillText(fitLine(ctx, t.s, tWidth - 48, 500, story ? 22 : 21, 16), cx + 24, cy + 154);
     }
   });
   y += Math.ceil(tiles.length / cols) * (tH + gap);

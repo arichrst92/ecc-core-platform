@@ -652,11 +652,13 @@ reportRouter.get('/ibadah/export', async (req, res) => {
             ['Tim pelayanan terlibat', d.tim.tim, ''],
             ['Petugas (orang berbeda)', d.tim.petugas, ''],
             ['Tugas (1 orang × 1 pertemuan)', d.tim.tugas, `${d.tim.perPertemuan ?? ''} per pertemuan (${d.tim.pertemuan} pertemuan ada tim)`],
-            ['Tercatat hadir (check-in)', d.tim.hadir, d.tim.persenHadir == null ? '' : `${d.tim.persenHadir}%`],
-            ['Kehadiran petugas di total hadir', d.tim.kehadiranPetugas, `dari ${d.summary.totalHadir} total hadir`],
+            ['Pelayan dihitung hadir (tugas)', d.tim.hadir, 'semua pelayan yang ditugaskan (dikonfirmasi koordinator)'],
+            ['Pelayan yang juga check-in', d.tim.kehadiranPetugas, `sudah termasuk di ${d.summary.totalHadir} hadir (check-in)`],
+            ['Pelayan tanpa check-in', d.tim.pelayanTanpaCheckin, ''],
+            ['Total di lokasi', d.tim.totalDiLokasi, 'hadir (check-in) + pelayan tanpa check-in'],
             ['Jemaat + tamu per 1 petugas', d.tim.jemaatPerPetugas ?? '', ''],
-            ['Pelayanan', 'Petugas', 'Tugas', 'Pertemuan', 'Per pertemuan', 'Tercatat hadir', 'Tercatat hadir (%)', 'Pertemuan tanpa petugas'],
-            ...d.tim.perPelayanan.map((p) => [p.nama, p.petugas, p.tugas, p.pertemuan, p.perPertemuan ?? '', p.hadir, p.persenHadir ?? '', p.kosong]),
+            ['Pelayanan', 'Petugas', 'Tugas (dihitung hadir)', 'Pertemuan', 'Per pertemuan', 'Pertemuan tanpa petugas'],
+            ...d.tim.perPelayanan.map((p) => [p.nama, p.petugas, p.tugas, p.pertemuan, p.perPertemuan ?? '', p.kosong]),
             [],
             ['PELAYAN PER IBADAH PER MINGGU (orang berbeda; tanggal = hari Minggu, pekan Senin–Minggu)'],
             ['Ibadah', 'Jam', 'Cabang', ...d.tim.perMinggu.weeks, 'Total'],
@@ -667,14 +669,14 @@ reportRouter.get('/ibadah/export', async (req, res) => {
             ['Total', '', '', ...d.tim.perMinggu.weeks.map((w) => d.tim!.perMinggu.totalPerWeek[w] ?? 0), d.tim.perMinggu.rows.reduce((a, r) => a + r.total, 0)],
             [],
             ['PELAYAN PER MINGGU PER PELAYANAN'],
-            ['Minggu', 'Ibadah', 'Jam', 'Cabang', 'Pelayanan', 'Pelayan', 'Tercatat hadir'],
+            ['Minggu', 'Ibadah', 'Jam', 'Cabang', 'Pelayanan', 'Pelayan (dihitung hadir)'],
             ...d.tim.perMingguPelayanan.map((x) => {
               const l = ibadahLabelOf(d, x.ibadahId);
-              return [x.week, l.nama, l.jamMulai, l.cabang ?? '', x.pelayanan, x.pelayan, x.hadir];
+              return [x.week, l.nama, l.jamMulai, l.cabang ?? '', x.pelayanan, x.pelayan];
             }),
             [],
-            ['DAFTAR PETUGAS', 'Nama', 'Peran', 'Tugas', 'Tercatat hadir'],
-            ...d.tim.daftar.map((x) => [x.pelayanan, x.nama, x.peran, x.tugas, x.hadir]),
+            ['DAFTAR PETUGAS', 'Nama', 'Peran', 'Tugas (dihitung hadir)'],
+            ...d.tim.daftar.map((x) => [x.pelayanan, x.nama, x.peran, x.tugas]),
             [],
           ]
         : []),
@@ -697,7 +699,7 @@ reportRouter.get('/ibadah/export', async (req, res) => {
       ]),
       [],
       ['PER PERTEMUAN'],
-      ['Tanggal', 'Ibadah', 'Jam', 'Cabang', 'Total hadir', 'Seat', 'Okupansi (%)', 'Jemaat', 'Tamu', 'Tamu baru', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m]), 'Pelayan', 'Pelayan tercatat hadir'],
+      ['Tanggal', 'Ibadah', 'Jam', 'Cabang', 'Total hadir', 'Seat', 'Okupansi (%)', 'Jemaat', 'Tamu', 'Tamu baru', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m]), 'Pelayan (dihitung hadir)'],
       ...d.occurrences.map((o) => [
         o.tanggal,
         o.ibadah.nama,
@@ -711,7 +713,6 @@ reportRouter.get('/ibadah/export', async (req, res) => {
         o.tamuBaru,
         ...CHECKIN_METHODS.map((m) => o.methods[m]),
         d.tim?.perPertemuanMap[`${o.ibadahId}|${o.tanggal}`]?.pelayan ?? '',
-        d.tim?.perPertemuanMap[`${o.ibadahId}|${o.tanggal}`]?.hadir ?? '',
       ]),
       [],
       ['ULASAN JEMAAT', 'Jumlah', 'Rata-rata (1–5)', 'Komentar'],
@@ -960,6 +961,8 @@ async function eventReportData(req: Request) {
         batalOtomatis: noShowBy.get(r.eventId)?.batalOtomatis ?? 0,
         pelayan: servants?.get(r.eventId)?.pelayan ?? 0,
         pelayanHadir: servants?.get(r.eventId)?.hadir ?? 0,
+        // Total di lokasi = hadir (check-in) + pelayan yang tidak check-in (pelayan dihitung hadir, 2026-12).
+        totalDiLokasi: r.hadir + (servants?.get(r.eventId)?.tanpaCheckin ?? 0),
         uang: money?.get(r.eventId) ?? null,
         selesai: finished(e),
       };
@@ -1030,7 +1033,7 @@ reportRouter.get('/event/export', async (req, res) => {
           ]
         : []),
       ['PER EVENT'],
-      ['Tanggal', 'Event', 'Cabang', 'Total pendaftar', 'Hadir', 'Hadir walk-in', '% Hadir (vs kuota)', 'Batal', 'Auto Ketidakhadiran', 'Batal Mandiri', 'Dibatalkan Admin', 'Tamu terdaftar', 'Tamu hadir', 'Rating (1–5)', 'Ulasan', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m]), 'Kuota', 'Kuota terisi (%)', 'Tidak datang', 'Batal otomatis (tidak datang)', 'Pelayan', 'Pelayan hadir', 'Diterima (Rp)', 'Donasi tambahan (Rp)', 'Menunggu verifikasi (Rp)', 'Pembayar'],
+      ['Tanggal', 'Event', 'Cabang', 'Total pendaftar', 'Hadir', 'Hadir walk-in', '% Hadir (vs kuota)', 'Batal', 'Auto Ketidakhadiran', 'Batal Mandiri', 'Dibatalkan Admin', 'Tamu terdaftar', 'Tamu hadir', 'Rating (1–5)', 'Ulasan', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m]), 'Kuota', 'Kuota terisi (%)', 'Tidak datang', 'Batal otomatis (tidak datang)', 'Pelayan (dihitung hadir)', 'Total di lokasi (hadir + pelayan)', 'Diterima (Rp)', 'Donasi tambahan (Rp)', 'Menunggu verifikasi (Rp)', 'Pembayar'],
       ...d.events.map((e) => [
         ymd(e.tanggalMulai),
         e.judul,
@@ -1053,7 +1056,7 @@ reportRouter.get('/event/export', async (req, res) => {
         e.tidakDatang ?? '',
         e.batalOtomatis || '',
         e.pelayan || '',
-        e.pelayan ? e.pelayanHadir : '',
+        e.pelayan ? e.totalDiLokasi : '',
         e.uang?.diterima ?? '',
         e.uang?.donasiTambahan || '',
         e.uang?.menunggu || '',

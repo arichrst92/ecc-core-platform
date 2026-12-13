@@ -6,8 +6,10 @@
  * khusus tanggal itu → itu yang berlaku (REPLACE); bila tidak → petugas bawaan.
  * Pelayanan nonaktif tidak dihitung.
  *
- * "Tercatat hadir" = petugas itu check-in (reservasi JOIN) di salah satu ibadah
- * dalam laporan pada tanggal yang sama. Tidak check-in ≠ pasti tidak datang.
+ * Kehadiran pelayan (2026-12): semua petugas yang ditugaskan DIHITUNG HADIR —
+ * penugasan sudah dikonfirmasi koordinator, jadi tidak perlu check-in.
+ * Angka "Hadir" laporan tetap dari check-in (jemaat & tamu, dibanding kuota);
+ * "Total di lokasi" = hadir check-in + pelayan yang tidak check-in (tanpa dobel).
  */
 import { prisma } from '@ecc/database';
 import { weekSunday } from './attendance-report.js';
@@ -27,10 +29,15 @@ export interface TeamReport {
   tugas: number;
   pertemuan: number;
   perPertemuan: number | null;
+  /** Tugas yang dihitung hadir (= semua tugas; pelayan selalu dihitung hadir). */
   hadir: number;
   persenHadir: number | null;
   /** Kehadiran (check-in) milik petugas — bagian dari total hadir laporan. */
   kehadiranPetugas: number;
+  /** Pelayan (orang × tanggal) yang tidak check-in → ditambahkan ke total di lokasi. */
+  pelayanTanpaCheckin: number;
+  /** Total di lokasi = total hadir (check-in) + pelayan yang tidak check-in. */
+  totalDiLokasi: number;
   /** Rata-rata jemaat + tamu (di luar petugas) per 1 tugas petugas. */
   jemaatPerPetugas: number | null;
   perPelayanan: {
@@ -84,7 +91,8 @@ export function buildTeamReport(
   let tugas = 0;
   let hadir = 0;
   let pertemuanDenganTim = 0;
-  const hadirKeys = new Set<string>();
+  const hadirKeys = new Set<string>(); // pelayan yang juga check-in
+  const pelayanKeys = new Set<string>(); // `${tanggal}|${jemaatId}`
   const perPertemuanMap: TeamReport['perPertemuanMap'] = {};
   // pekan|ibadah → orang (union) ; pekan|ibadah|pelayanan → orang
   const wk = new Map<string, { ibadahId: string; week: string; orang: Set<string>; hadir: Set<string> }>();
@@ -112,7 +120,10 @@ export function buildTeamReport(
       const wp = wkPel.get(wpKey) ?? { week, ibadahId: o.ibadahId, pelayanan: l.pelayananNama, orang: new Set<string>(), hadir: new Set<string>() };
       wkPel.set(wpKey, wp);
       for (const p of uniq.values()) {
-        const h = attended.has(`${o.tanggal}|${p.jemaatId}`);
+        // Pelayan selalu dihitung hadir (dikonfirmasi koordinator).
+        const h = true;
+        const checkedIn = attended.has(`${o.tanggal}|${p.jemaatId}`);
+        pelayanKeys.add(`${o.tanggal}|${p.jemaatId}`);
         occPeople.add(p.jemaatId);
         w.orang.add(p.jemaatId);
         wp.orang.add(p.jemaatId);
@@ -127,10 +138,8 @@ export function buildTeamReport(
         allPetugas.add(p.jemaatId);
         tugas++;
         slotsHere++;
-        if (h) {
-          hadir++;
-          hadirKeys.add(`${o.tanggal}|${p.jemaatId}`);
-        }
+        if (h) hadir++;
+        if (checkedIn) hadirKeys.add(`${o.tanggal}|${p.jemaatId}`);
         const key = `${l.pelayananId}|${p.jemaatId}`;
         const pp = people.get(key) ?? { pelayanan: l.pelayananNama, nama: p.namaLengkap, peran: p.role, tugas: 0, hadir: 0 };
         pp.tugas++;
@@ -148,6 +157,7 @@ export function buildTeamReport(
   }
 
   const di_luar = Math.max(0, totalHadir - hadirKeys.size);
+  const pelayanTanpaCheckin = [...pelayanKeys].filter((k) => !attended.has(k)).length;
   const weeks = [...new Set([...wk.values()].map((x) => x.week))].sort();
   const rowsBy = new Map<string, TeamReport['perMinggu']['rows'][number]>();
   const totalPerWeek: Record<string, number> = {};
@@ -167,6 +177,8 @@ export function buildTeamReport(
     hadir,
     persenHadir: pct(hadir, tugas),
     kehadiranPetugas: hadirKeys.size,
+    pelayanTanpaCheckin,
+    totalDiLokasi: totalHadir + pelayanTanpaCheckin,
     jemaatPerPetugas: tugas ? r1(di_luar / tugas) : null,
     perPelayanan: [...perPel.entries()]
       .map(([pelayananId, a]) => ({

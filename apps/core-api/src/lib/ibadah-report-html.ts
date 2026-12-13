@@ -160,7 +160,7 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
           [n(t.tim), 'tim pelayanan terlibat'],
           [n(t.petugas), 'petugas (orang berbeda)'],
           [n(t.tugas), `tugas · ${t.perPertemuan == null ? '—' : n(t.perPertemuan)} per pertemuan`],
-          [pctTxt(t.persenHadir), 'tercatat hadir (check-in)'],
+          [n(t.totalDiLokasi ?? s.totalHadir), 'total di lokasi (hadir + pelayan)'],
         ]
           .map(([v, l]) => `<div class="tm-k"><div class="tm-v">${v}</div><div class="tm-l">${esc(l!)}</div></div>`)
           .join('');
@@ -169,16 +169,16 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
             (p) =>
               `<tr><td><b>${esc(p.nama)}</b>${p.kosong ? ` <span style="color:#dc2626;font-size:8.5px">· ${n(p.kosong)} pertemuan tanpa petugas</span>` : ''}</td><td class="r">${n(p.petugas)}</td><td class="r b">${n(p.tugas)}</td><td><div class="br-t"><div class="br-f" style="width:${
                 (p.tugas / maxT) * 100
-              }%;background:#14b8a6"></div></div></td><td class="r">${p.perPertemuan == null ? '—' : n(p.perPertemuan)}</td><td class="r b" style="color:${
-                p.persenHadir == null ? '#94a3b8' : p.persenHadir < 75 ? '#b45309' : '#0f766e'
-              }">${pctTxt(p.persenHadir)}</td></tr>`,
+              }%;background:#14b8a6"></div></div></td><td class="r">${p.perPertemuan == null ? '—' : n(p.perPertemuan)}</td></tr>`,
           )
           .join('');
         return `<div class="tm-g">${cells}</div>
           <p class="muted small" style="margin:6px 0 8px">${
             t.jemaatPerPetugas == null ? '' : `1 petugas melayani ±${n(t.jemaatPerPetugas)} jemaat &amp; tamu · `
-          }total hadir ${n(s.totalHadir)} termasuk ${n(t.kehadiranPetugas)} kehadiran petugas</p>
-          <table><thead><tr><th>Pelayanan</th><th class="r">Petugas</th><th class="r">Tugas</th><th style="width:20%"></th><th class="r">Per pertemuan</th><th class="r">Tercatat hadir</th></tr></thead><tbody>${rows}</tbody></table>__TIMWEEKLY__`;
+          }semua pelayan yang ditugaskan dihitung hadir (dikonfirmasi koordinator) · hadir (check-in) ${n(s.totalHadir)}${
+            t.kehadiranPetugas ? `, termasuk ${n(t.kehadiranPetugas)} pelayan yang juga check-in` : ''
+          } + ${n(t.pelayanTanpaCheckin ?? 0)} pelayan tanpa check-in = <b>${n(t.totalDiLokasi ?? s.totalHadir)} total di lokasi</b></p>
+          <table><thead><tr><th>Pelayanan</th><th class="r">Petugas</th><th class="r">Tugas</th><th style="width:20%"></th><th class="r">Per pertemuan</th></tr></thead><tbody>${rows}</tbody></table>__TIMWEEKLY__`;
       })()
     : '';
 
@@ -281,10 +281,10 @@ export function renderIbadahReportHtml(d: IbadahReportData, opts: { isMobileUa: 
           <table><thead><tr><th>Ibadah</th>${weeks.map((w) => `<th class="r">${fmtTgl(w).replace(/ \d{4}$/, '')}</th>`).join('')}</tr></thead><tbody>${pm.rows
             .map(
               (r) =>
-                `<tr><td>${esc(label(r.ibadahId))}</td>${weeks.map((w) => `<td class="r">${r.cells[w] ? `<b>${r.cells[w]!.pelayan}</b> <span class="muted">${r.cells[w]!.hadir}</span>` : '<span class="muted">—</span>'}</td>`).join('')}</tr>`,
+                `<tr><td>${esc(label(r.ibadahId))}</td>${weeks.map((w) => `<td class="r">${r.cells[w] ? `<b>${r.cells[w]!.pelayan}</b>` : '<span class="muted">—</span>'}</td>`).join('')}</tr>`,
             )
             .join('')}<tr><td><b>Total</b></td>${weeks.map((w) => `<td class="r b">${n(pm.totalPerWeek[w] ?? 0)}</td>`).join('')}</tr></tbody></table>
-          <p class="muted small">Angka tebal = pelayan (orang berbeda), abu-abu = tercatat hadir.</p>`;
+          <p class="muted small">Angka = pelayan (orang berbeda), semua dihitung hadir.</p>`;
         })()
       : '';
 

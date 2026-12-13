@@ -93,9 +93,14 @@ export async function eventMoney(ids: string[]) {
   );
 }
 
-/** Pelayan (orang berbeda) per event + yang tercatat hadir (partisipasi HADIR). */
+/**
+ * Pelayan (orang berbeda) per event. Semua pelayan yang ditugaskan DIHITUNG HADIR
+ * (dikonfirmasi koordinator, 2026-12): `hadir` = `pelayan`. `checkin` = pelayan yang
+ * juga punya partisipasi HADIR (sudah termasuk di angka hadir event);
+ * `tanpaCheckin` = sisanya → total di lokasi = hadir event + tanpaCheckin.
+ */
 export async function eventServants(ids: string[]) {
-  const out = new Map<string, { pelayan: number; tim: number; hadir: number }>();
+  const out = new Map<string, { pelayan: number; tim: number; hadir: number; checkin: number; tanpaCheckin: number }>();
   if (!ids.length) return out;
   const links = await prisma.eventPelayanan.findMany({
     where: { eventId: { in: ids }, pelayanan: { isActive: true } },
@@ -117,7 +122,10 @@ export async function eventServants(ids: string[]) {
     : [];
   const hadirBy = new Map<string, number>();
   for (const h of hadir) if (people.get(h.eventId)?.has(h.jemaatId)) hadirBy.set(h.eventId, (hadirBy.get(h.eventId) ?? 0) + 1);
-  for (const [e, s] of people) out.set(e, { pelayan: s.size, tim: tim.get(e) ?? 0, hadir: hadirBy.get(e) ?? 0 });
+  for (const [e, s] of people) {
+    const checkin = hadirBy.get(e) ?? 0;
+    out.set(e, { pelayan: s.size, tim: tim.get(e) ?? 0, hadir: s.size, checkin, tanpaCheckin: Math.max(0, s.size - checkin) });
+  }
   return out;
 }
 

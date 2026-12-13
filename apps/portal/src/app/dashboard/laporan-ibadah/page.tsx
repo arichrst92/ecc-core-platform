@@ -108,6 +108,10 @@ interface TeamData {
   hadir: number;
   persenHadir: number | null;
   kehadiranPetugas: number;
+  /** Pelayan yang tidak check-in (dihitung hadir, 2026-12). */
+  pelayanTanpaCheckin?: number;
+  /** Total hadir check-in + pelayan yang tidak check-in. */
+  totalDiLokasi?: number;
   jemaatPerPetugas: number | null;
   perPelayanan: {
     pelayananId: string;
@@ -140,7 +144,7 @@ function TeamWeekly({ t, labels }: { t: TeamData; labels: Map<string, IbadahLabe
     <div>
       <div className="text-sm font-semibold text-neutral-800 mb-1">Pelayan per ibadah per minggu</div>
       <p className="text-[11px] text-neutral-500 mb-2">
-        Jumlah orang berbeda yang melayani · kolom = tanggal hari Minggu (pekan Senin–Minggu) · angka kecil = tercatat hadir.
+        Jumlah orang berbeda yang melayani (semua dihitung hadir) · kolom = tanggal hari Minggu (pekan Senin–Minggu).
       </p>
       <div className="overflow-x-auto border border-neutral-100 rounded-lg">
         <table className="text-sm min-w-full">
@@ -171,10 +175,9 @@ function TeamWeekly({ t, labels }: { t: TeamData; labels: Map<string, IbadahLabe
                           <span
                             className="inline-flex flex-col items-end rounded-md px-1.5 py-0.5"
                             style={{ background: `rgba(20,184,166,${0.08 + (c.pelayan / max) * 0.3})` }}
-                            title={`${c.pelayan} pelayan · ${c.hadir} tercatat hadir`}
+                            title={`${c.pelayan} pelayan`}
                           >
                             <span className="font-semibold text-teal-900">{c.pelayan}</span>
-                            <span className="text-[10px] text-teal-700">{c.hadir}</span>
                           </span>
                         ) : (
                           <span className="text-neutral-300">—</span>
@@ -209,7 +212,7 @@ function TeamSection({ t, totalHadir, labels }: { t: TeamData; totalHadir: numbe
     [nf(t.tim), 'tim pelayanan terlibat'],
     [nf(t.petugas), 'petugas (orang berbeda)'],
     [nf(t.tugas), `tugas · ${nf(t.perPertemuan)} per pertemuan`],
-    [t.persenHadir == null ? '—' : `${t.persenHadir}%`, 'tercatat hadir'],
+    [nf(t.totalDiLokasi ?? totalHadir), 'total di lokasi (hadir + pelayan)'],
   ];
   return (
     <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
@@ -218,8 +221,8 @@ function TeamSection({ t, totalHadir, labels }: { t: TeamData; totalHadir: numbe
           <UsersRound className="w-4 h-4 text-teal-600" /> Tim pelayanan
         </h2>
         <p className="text-xs text-neutral-500 mt-0.5">
-          Petugas dari penugasan ibadah (pelayanan aktif) · tugas = 1 orang bertugas di 1 pertemuan · tercatat hadir = petugas yang check-in di ibadah hari itu
-          (lupa check-in belum tentu tidak datang).
+          Petugas dari penugasan ibadah (pelayanan aktif) · tugas = 1 orang bertugas di 1 pertemuan · semua pelayan yang ditugaskan{' '}
+          <strong>dihitung hadir</strong> (sudah dikonfirmasi koordinator), tidak perlu check-in.
         </p>
       </div>
       <div className="p-3 sm:p-5 space-y-3">
@@ -232,11 +235,13 @@ function TeamSection({ t, totalHadir, labels }: { t: TeamData; totalHadir: numbe
           ))}
         </div>
         <p className="text-xs text-neutral-500">
-          {t.jemaatPerPetugas != null ? `1 petugas melayani ±${nf(t.jemaatPerPetugas)} jemaat & tamu · ` : ''}total hadir {nf(totalHadir)} termasuk{' '}
-          {nf(t.kehadiranPetugas)} kehadiran petugas.
+          {t.jemaatPerPetugas != null ? `1 petugas melayani ±${nf(t.jemaatPerPetugas)} jemaat & tamu · ` : ''}hadir (check-in){' '}
+          {nf(totalHadir)}
+          {t.kehadiranPetugas ? `, termasuk ${nf(t.kehadiranPetugas)} pelayan yang juga check-in` : ''} + {nf(t.pelayanTanpaCheckin ?? 0)} pelayan tanpa
+          check-in = <strong>{nf(t.totalDiLokasi ?? totalHadir)} total di lokasi</strong>. Angka hadir & okupansi di atas tetap dari check-in.
         </p>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
+          <table className="w-full min-w-[480px] text-sm">
             <thead className="bg-neutral-50 text-xs text-neutral-500 uppercase">
               <tr>
                 <th className="text-left px-3 py-2 font-medium">Pelayanan</th>
@@ -244,7 +249,6 @@ function TeamSection({ t, totalHadir, labels }: { t: TeamData; totalHadir: numbe
                 <th className="text-right px-3 py-2 font-medium">Tugas</th>
                 <th className="px-3 py-2 w-[22%]" />
                 <th className="text-right px-3 py-2 font-medium">Per pertemuan</th>
-                <th className="text-right px-3 py-2 font-medium">Tercatat hadir</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
@@ -264,13 +268,6 @@ function TeamSection({ t, totalHadir, labels }: { t: TeamData; totalHadir: numbe
                     </div>
                   </td>
                   <td className="px-3 py-2 text-right">{nf(p.perPertemuan)}</td>
-                  <td
-                    className={`px-3 py-2 text-right font-semibold ${
-                      p.persenHadir == null ? 'text-neutral-400' : p.persenHadir < 75 ? 'text-amber-700' : 'text-teal-700'
-                    }`}
-                  >
-                    {p.persenHadir == null ? '—' : `${p.persenHadir}%`}
-                  </td>
                 </tr>
               ))}
             </tbody>

@@ -391,7 +391,14 @@ function draw(
     ...(d.angka.newComer ? [{ v: nf(d.angka.newComer), l: 'New Comer', s: 'jiwa baru' }] : []),
     ...(d.angka.visitor ? [{ v: nf(d.angka.visitor), l: 'Visitor', s: 'tamu berkunjung' }] : []),
     ...(d.angka.petugas
-      ? [{ v: nf(d.angka.petugas), l: 'Pelayan', s: `${nf(d.angka.pelayanan)} pelayanan` }]
+      ? [
+          {
+            // "36 Pelayan · 5 pelayanan" membingungkan → jelaskan: orang yang bertugas, dari berapa tim.
+            v: nf(d.angka.petugas),
+            l: 'Pelayan bertugas',
+            s: d.angka.pelayanan ? `dari ${nf(d.angka.pelayanan)} tim pelayanan` : 'orang melayani',
+          },
+        ]
       : []),
   ];
   const cols = story || (!story && hero) ? 2 : tiles.length;

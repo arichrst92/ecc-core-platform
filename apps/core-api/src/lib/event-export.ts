@@ -584,6 +584,7 @@ const METHOD_COLOR: Record<CheckinMethod, string> = {
   WALK_IN: '#7C3AED',
   LATE: '#F59E0B',
   MANUAL: '#64748B',
+  PELAYAN: '#14B8A6',
   UNKNOWN: '#A3A3A3',
 };
 const STATUS_STYLE: Record<string, [string, string]> = {

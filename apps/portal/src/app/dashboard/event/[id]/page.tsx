@@ -1640,6 +1640,7 @@ const WALKIN_METODE: Record<string, string> = {
   SELF: 'Self check-in',
   SCAN: 'Scan petugas',
   LATE: 'Scan (terlambat)',
+  PELAYAN: 'Pelayan (otomatis)',
   MANUAL: 'Ditandai di Portal',
 };
 

@@ -66,6 +66,7 @@ import { logger } from '../../lib/logger.js';
 import { setVerifiedPhone } from '../../lib/tamu-merge.js';
 import { thumbUrl } from '../../lib/image-thumb.js';
 import { eventPelayanRows, ibadahHadirRows } from '../../lib/pelayan-hadir.js';
+import { ibadahServingKeys } from '../../lib/pelayan-autohadir.js';
 import { audit } from '../../lib/audit.js';
 import { saveProfilePhoto } from '../../lib/storage.js';
 import { generateUniqueKode } from '../../lib/kode-reservasi.js';
@@ -2125,6 +2126,8 @@ meRouter.get('/reservasi', async (req, res) => {
       : activeOnly
         ? rows.filter(activeOf)
         : rows.filter((r) => !activeOf(r));
+  // Pemilik tiket bertugas sebagai pelayan di ibadah & tanggal ini (2026-12) → dicatat hadir otomatis.
+  const serving = await ibadahServingKeys(visible.filter((r) => r.status !== 'CANCEL'));
   res.json({
     success: true,
     data: visible.map((r) => {
@@ -2156,6 +2159,9 @@ meRouter.get('/reservasi', async (req, res) => {
         canCancel: canCancelReservasi(r, r.ibadah.jamMulai, now, tz, r.ibadah),
         // Self check-in bisa dibatalkan (salah input) sampai ibadah selesai.
         canCancelCheckin: canCancelCheckin(r, r.ibadah, { userId, jemaatId }, now, tz),
+        // Pelayan yang bertugas: tanpa self check-in, dicatat hadir otomatis saat self check-in dibuka.
+        // App build berikutnya menulis "Anda melayani di ibadah ini" (app ≤ 2.5.1 mengabaikan).
+        melayani: serving.has(`${r.jemaatId}|${r.ibadahId}|${r.tanggalIbadah.toISOString().slice(0, 10)}`),
       };
     }),
   });

@@ -5,7 +5,8 @@
 
 // LATE (2026-11) = sudah reservasi/terdaftar, discan petugas lewat 30 menit setelah mulai
 // (dulu dicatat WALK_IN sehingga tercampur dengan tamu walk-in).
-export const CHECKIN_METHODS = ['SCAN', 'SELF', 'WALK_IN', 'LATE', 'MANUAL', 'UNKNOWN'] as const;
+// PELAYAN (2026-12) = pelayan yang bertugas, dicatat hadir otomatis (lib/pelayan-autohadir.ts).
+export const CHECKIN_METHODS = ['SCAN', 'SELF', 'WALK_IN', 'LATE', 'MANUAL', 'PELAYAN', 'UNKNOWN'] as const;
 export type CheckinMethod = (typeof CHECKIN_METHODS)[number];
 
 export const METHOD_LABEL: Record<CheckinMethod, string> = {
@@ -14,11 +15,12 @@ export const METHOD_LABEL: Record<CheckinMethod, string> = {
   WALK_IN: 'Walk-in (tamu)',
   LATE: 'Scan terlambat',
   MANUAL: 'Manual admin',
+  PELAYAN: 'Pelayan (otomatis)',
   UNKNOWN: 'Tidak tercatat',
 };
 
 export type MethodCount = Record<CheckinMethod, number>;
-export const emptyMethods = (): MethodCount => ({ SCAN: 0, SELF: 0, WALK_IN: 0, LATE: 0, MANUAL: 0, UNKNOWN: 0 });
+export const emptyMethods = (): MethodCount => ({ SCAN: 0, SELF: 0, WALK_IN: 0, LATE: 0, MANUAL: 0, PELAYAN: 0, UNKNOWN: 0 });
 
 export function normMethod(m: string | null | undefined): CheckinMethod {
   return (CHECKIN_METHODS as readonly string[]).includes(m ?? '') ? (m as CheckinMethod) : 'UNKNOWN';

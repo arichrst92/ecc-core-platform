@@ -22,6 +22,7 @@ import { revokeEventRole } from '../../lib/event-role.js';
 import { audit } from '../../lib/audit.js';
 import { paymentStatusOf } from '../../lib/event-payment.js';
 import { guestKategori, tamuRelasiLabel } from '../../lib/attendance-report.js';
+import { eventServingKeys } from '../../lib/pelayan-autohadir.js';
 
 export const meEventTiketRouter = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -115,6 +116,8 @@ meEventTiketRouter.get('/', async (req, res) => {
 
   const now = new Date();
   const legacy = isLegacyApp(req);
+  // Pemilik tiket bertugas sebagai pelayan event ini (2026-12) → dicatat hadir otomatis.
+  const serving = await eventServingKeys(rows.filter((r) => r.status !== 'BATAL').map((r) => ({ jemaatId: r.jemaat.id, eventId: r.event.id })));
   const data = rows
     .map((r) => {
       const ev = r.event;
@@ -154,12 +157,15 @@ meEventTiketRouter.get('/', async (req, res) => {
       // Tamu yang ada di peta keluarga (relasi "Tamu") juga diberi kategori — dulu peta
       // keluarga didahulukan sehingga label tetap "Tamu" saja.
       const famRel = fam.get(r.jemaat.id) ?? null;
-      const relasi =
+      const relasiDasar =
         r.jemaat.id === u.jemaatId
           ? null
           : r.jemaat.isTamu || famRel === 'Tamu'
             ? tamuRelasiLabel(r.jemaat.tamuKategori)
             : famRel;
+      // Pelayan event ini: badge dari server → tampil di semua versi app tanpa update.
+      const melayani = serving.has(`${r.jemaat.id}|${r.event.id}`);
+      const relasi = melayani ? (relasiDasar ? `${relasiDasar} · Melayani` : 'Anda melayani di event ini') : relasiDasar;
       return {
         id: r.id,
         status: r.status,
@@ -172,6 +178,7 @@ meEventTiketRouter.get('/', async (req, res) => {
         canCancel,
         isSelf: r.jemaat.id === u.jemaatId,
         relasi,
+        melayani,
         jemaat: {
           id: r.jemaat.id,
           namaLengkap: r.jemaat.namaLengkap,

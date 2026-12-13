@@ -56,6 +56,7 @@ const kategoriOf = (j: { isTamu: boolean; tamuKategori: string | null }, tamuDiE
 const WALKIN_GAP_MS = 2 * 60_000;
 export function isWalkIn(p: { checkinMethod: string | null; registeredAt: Date | null; attendedAt: Date | null }): boolean {
   if (p.checkinMethod === 'WALK_IN') return true;
+  if (p.checkinMethod === 'PELAYAN') return false; // pelayan bertugas, bukan datang tanpa daftar
   return !!p.registeredAt && !!p.attendedAt && Math.abs(p.attendedAt.getTime() - p.registeredAt.getTime()) <= WALKIN_GAP_MS;
 }
 

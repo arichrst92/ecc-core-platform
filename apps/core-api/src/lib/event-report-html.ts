@@ -20,6 +20,7 @@ const METHOD_COLOR: Record<string, string> = {
   WALK_IN: '#10b981',
   LATE: '#f59e0b',
   MANUAL: '#3b82f6',
+  PELAYAN: '#14B8A6',
   UNKNOWN: '#cbd5e1',
 };
 const KATEGORI_LABEL: Record<string, string> = { VISITOR: 'Visitor', NEW_COMER: 'New Comer' };

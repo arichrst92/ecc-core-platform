@@ -391,7 +391,9 @@ function draw(
       s: d.butuhKehadiran
         ? d.angka.totalDiLokasi && d.angka.totalDiLokasi > d.angka.utama
           ? `jemaat & tamu (${nf(d.angka.totalDiLokasi)} dengan pelayan)`
-          : 'jemaat & tamu'
+          : d.angka.petugas
+            ? 'jemaat, tamu & pelayan'
+            : 'jemaat & tamu'
         : '',
     },
     ...(d.angka.newComer ? [{ v: nf(d.angka.newComer), l: 'New Comer', s: 'jiwa baru' }] : []),

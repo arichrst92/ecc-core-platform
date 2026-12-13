@@ -46,11 +46,29 @@ export function renderEventReportHtml(d: EventReportData, opts: { isMobileUa: bo
   const uang = x?.keuangan ? x.keuangan.diterima + x.keuangan.donasiTambahan : null;
   const withB = (html: string, g: number | null | undefined) => html.replace('</div></div>', `</div>${growthBadge(g, hasPrev)}</div>`);
 
+  const br = (s as { batalRincian?: Record<'NO_SHOW' | 'MANDIRI' | 'ADMIN' | 'FORM_AUTO' | 'LAINNYA', number> }).batalRincian;
   const kpis = `<div class="kpis">
     ${withB(kpi('🎟️', 'Event', n(s.event), x?.pelayan?.event ? `${n(x.pelayan.event)} event punya tim pelayan` : 'event di periode ini', '#f97316'), x?.growth?.event)}
-    ${withB(kpi('👥', 'Peserta terdaftar', n(s.terdaftar), s.batal ? `${n(s.batal)} batal` : 'tidak termasuk yang batal', '#3b82f6'), x?.growth?.terdaftar)}
     ${withB(
-      kpi('✅', 'Hadir', n(s.hadir), `${s.persenHadir == null ? '—' : `${s.persenHadir}%`} dari terdaftar${s.eventTanpaPersen ? ` · ${n(s.eventTanpaPersen)} event tanpa absensi/belum mulai tidak dihitung` : ''}`, '#10b981'),
+      kpi(
+        '👥',
+        'Total pendaftar',
+        n(s.terdaftar),
+        br ? `termasuk walk-in & ${n(br.NO_SHOW)} tidak datang · ${n(s.batal - br.NO_SHOW)} batal mandiri/admin tidak dihitung` : s.batal ? `${n(s.batal)} batal` : '',
+        '#3b82f6',
+      ),
+      x?.growth?.terdaftar,
+    )}
+    ${withB(
+      kpi(
+        '✅',
+        'Hadir',
+        n(s.hadir),
+        `${s.persenHadir == null ? '—' : `${s.persenHadir}%`} dibanding kuota (tanpa kuota: pendaftar)${s.hadirWalkIn != null ? ` · ${n(s.hadirWalkIn)} walk-in` : ''}${
+          s.eventTanpaPersen ? ` · ${n(s.eventTanpaPersen)} event tanpa absensi/belum mulai tidak dihitung` : ''
+        }`,
+        '#10b981',
+      ),
       x?.growth?.hadir,
     )}
     ${withB(kpi('🙋', 'Tamu hadir', n(s.tamuHadir), `${n(s.tamuUnik)} tamu unik · New Comer ${n(s.tamuKategori?.NEW_COMER)} · Visitor ${n(s.tamuKategori?.VISITOR)}`, '#8b5cf6'), x?.growth?.tamuHadir)}
@@ -73,6 +91,8 @@ export function renderEventReportHtml(d: EventReportData, opts: { isMobileUa: bo
     hadir: number;
     persenHadir: number | null;
     batal: number;
+    batalRincian?: Record<'NO_SHOW' | 'MANDIRI' | 'ADMIN' | 'FORM_AUTO' | 'LAINNYA', number>;
+    hadirWalkIn?: number;
     tamuHadir: number;
     tamuTerdaftar: number;
     ratingAvg: number | null;
@@ -111,11 +131,12 @@ export function renderEventReportHtml(d: EventReportData, opts: { isMobileUa: bo
   const ns = x?.noShow;
   const ku = x?.kuota;
   const kehadiran = `
-    ${barRow('Hadir dari terdaftar', s.persenHadir == null ? '—' : `${s.persenHadir}%`, s.persenHadir ?? 0, '#10b981')}
+    ${barRow('Kehadiran (dibanding kuota; tanpa kuota: pendaftar)', s.persenHadir == null ? '—' : `${s.persenHadir}%`, s.persenHadir ?? 0, '#10b981')}
     ${ns ? barRow('Tidak datang (event selesai)', `${n(ns.jumlah)} orang${ns.persen == null ? '' : ` · ${pctTxt(ns.persen)}`}`, ns.persen ?? 0, '#ef4444') : ''}
     ${ku && ku.kuota ? barRow('Kuota terisi', `${n(ku.terisi)}/${n(ku.kuota)} · ${pctTxt(ku.persen)}`, ku.persen ?? 0, '#f97316', ` <span class="muted">(${n(ku.event)} event berkuota)</span>`) : ''}
     ${x?.pelayan ? `<div class="sub-t" style="margin-top:8px">Pelayan: <b>${n(x.pelayan.total)}</b> orang di ${n(x.pelayan.event)} event</div>` : ''}
-    <p class="muted small">Tidak datang = masih terdaftar tetapi tidak hadir + dibatalkan otomatis karena tidak check-in (hanya event yang mencatat kehadiran & sudah selesai).</p>`;
+    ${br ? `<div class="sub-t" style="margin-top:6px">Batal: Auto Ketidakhadiran <b>${n(br.NO_SHOW)}</b> · Batal Mandiri <b>${n(br.MANDIRI)}</b> · Dibatalkan Admin <b>${n(br.ADMIN)}</b>${br.FORM_AUTO + br.LAINNYA ? ` · lainnya ${n(br.FORM_AUTO + br.LAINNYA)}` : ''}</div>` : ''}
+    <p class="muted small">Tidak datang = masih terdaftar tetapi tidak hadir + dibatalkan otomatis karena tidak check-in (hanya event yang mencatat kehadiran & sudah selesai). Total pendaftar termasuk walk-in & yang tidak datang; Batal Mandiri & Dibatalkan Admin tidak dihitung. Kuota terisi = total pendaftar ÷ kuota.</p>`;
 
   const tp = x?.tamuPerjalanan;
   const tamuJourney =
@@ -139,9 +160,8 @@ export function renderEventReportHtml(d: EventReportData, opts: { isMobileUa: bo
     'hadir',
   );
 
-  const maxT = Math.max(1, ...evs.map((e) => e.terdaftar));
   const perEvent = evs.length
-    ? `<table><thead><tr><th>Tanggal</th><th style="width:24%">Event</th><th class="r">Terdaftar</th><th style="width:9%"></th><th class="r">Hadir</th><th class="r">%</th><th class="r">Batal</th><th class="r">Tidak datang</th><th class="r">Kuota</th><th class="r">Tamu</th><th class="r">Pelayan</th><th class="r">Diterima</th><th class="r">Rating</th></tr></thead><tbody>${evs
+    ? `<table><thead><tr><th>Tanggal</th><th style="width:24%">Event</th><th class="r">Pendaftar</th><th style="width:9%"></th><th class="r">Hadir</th><th class="r">%</th><th class="r">Batal</th><th class="r">Tidak datang</th><th class="r">Kuota</th><th class="r">Tamu</th><th class="r">Pelayan</th><th class="r">Diterima</th><th class="r">Rating</th></tr></thead><tbody>${evs
         .map(
           (e) =>
             `<tr><td style="white-space:nowrap">${fmtTgl(ymd(e.tanggalMulai))}</td><td><b>${esc(e.judul)}</b><div class="muted" style="font-size:8px">${esc(e.cabang ?? 'Global')}${
@@ -150,11 +170,14 @@ export function renderEventReportHtml(d: EventReportData, opts: { isMobileUa: bo
                     .map((m) => `${METHOD_LABEL[m]} ${e.methods[m]}`)
                     .join(' · ')}`
                 : ''
-            }</div></td><td class="r b">${n(e.terdaftar)}</td><td><div class="br-t"><div class="br-f" style="width:${(e.terdaftar / maxT) * 100}%;background:#cbd5e1"><div style="height:100%;width:${
-              e.terdaftar ? (e.hadir / e.terdaftar) * 100 : 0
-            }%;background:#f97316;border-radius:99px"></div></div></div></td><td class="r b">${n(e.hadir)}</td><td class="r">${e.persenHadir == null ? '—' : `${e.persenHadir}%`}</td><td class="r">${
+            }</div></td><td class="r b">${n(e.terdaftar)}</td><td>${(() => {
+              // Dibanding kuota (tanpa kuota: pendaftar). Abu-abu = pendaftar, oranye = hadir.
+              const basis = e.quotaPeserta || e.terdaftar;
+              const w = (v: number) => (basis ? Math.min(100, (v / basis) * 100) : 0);
+              return `<div class="br-t" style="position:relative"><div style="position:absolute;left:0;top:0;bottom:0;width:${w(e.terdaftar)}%;background:#cbd5e1;border-radius:99px"></div><div style="position:absolute;left:0;top:0;bottom:0;width:${w(e.hadir)}%;background:#f97316;border-radius:99px"></div></div>`;
+            })()}</td><td class="r b">${n(e.hadir)}${e.hadirWalkIn ? `<div style="font-size:8px;color:#64748b">${n(e.hadirWalkIn)} walk-in</div>` : ''}</td><td class="r">${e.persenHadir == null ? '—' : `${e.persenHadir}%`}</td><td class="r">${
               e.batal || ''
-            }</td><td class="r" style="color:#dc2626">${e.tidakDatang == null ? '' : e.tidakDatang || ''}</td><td class="r">${e.quotaPeserta ? `${pctTxt(e.kuotaPersen)}` : ''}</td><td class="r" style="color:#7c3aed">${e.tamuHadir}/${
+            }${e.batal && e.batalRincian ? `<div style="font-size:8px;color:#64748b;white-space:nowrap">${n(e.batalRincian.NO_SHOW)} tdk hadir · ${n(e.batalRincian.MANDIRI)} mandiri · ${n(e.batalRincian.ADMIN)} admin</div>` : ''}</td><td class="r" style="color:#dc2626">${e.tidakDatang == null ? '' : e.tidakDatang || ''}</td><td class="r">${e.quotaPeserta ? `${pctTxt(e.kuotaPersen)}` : ''}</td><td class="r" style="color:#7c3aed">${e.tamuHadir}/${
               e.tamuTerdaftar
             }</td><td class="r" style="color:#0f766e">${e.pelayan ? `${e.pelayan}` : ''}</td><td class="r" style="white-space:nowrap">${e.uang && e.uang.diterima + e.uang.donasiTambahan ? rupiah(e.uang.diterima + e.uang.donasiTambahan) : ''}${
               e.uang?.menunggu ? `<div style="font-size:8px;color:#b45309">+${rupiah(e.uang.menunggu)} menunggu</div>` : ''
@@ -208,7 +231,7 @@ ${opts.isMobileUa ? '<script>setTimeout(() => window.print(), 800);</script>' : 
     ${section('Cara Check-in', '📲', '#10b981', methods, 'Distribusi metode check-in')}
   </div>
 
-  ${section(`Per Event (${n(evs.length)})`, '🎟️', '#f97316', perEvent, 'Batang abu-abu = terdaftar, oranye = hadir · tidak datang hanya untuk event yang sudah selesai')}
+  ${section(`Per Event (${n(evs.length)})`, '🎟️', '#f97316', perEvent, 'Batang dibanding kuota (tanpa kuota: pendaftar) — abu-abu = pendaftar, oranye = hadir · % = hadir ÷ kuota · tidak datang hanya untuk event yang sudah selesai')}
   ${section('Ulasan Jemaat', '💬', '#f59e0b', reviewSectionHtml(d.reviews, 'Event'), d.reviews.overall.count ? `Rating 1–5 · ${d.reviews.overall.count} ulasan` : 'Rating 1–5')}
   ${section(`Daftar Tamu (${n(d.guests.length)})`, '🙋', '#8b5cf6', guests, 'Untuk tindak lanjut tim penyambutan')}
 

@@ -118,14 +118,14 @@ export function EventMoneyCard({ x }: { x: EventExec }) {
   );
 }
 
-export function EventAttendanceCard({ x, persenHadir }: { x: EventExec; persenHadir: number | null }) {
+export function EventAttendanceCard({ x, persenHadir, batal }: { x: EventExec; persenHadir: number | null; batal?: { NO_SHOW: number; MANDIRI: number; ADMIN: number; FORM_AUTO: number; LAINNYA: number } }) {
   return (
     <div className="bg-white border border-neutral-200 rounded-xl p-4">
       <h2 className="font-semibold text-neutral-900 flex items-center gap-2 mb-2">
         <Gauge className="w-4 h-4 text-emerald-600" /> Kehadiran &amp; kuota
       </h2>
       <div className="space-y-2">
-        <Bar label="Hadir dari terdaftar" value={pf(persenHadir)} pct={persenHadir ?? 0} color="bg-emerald-500" />
+        <Bar label="Kehadiran (dibanding kuota; tanpa kuota: pendaftar)" value={pf(persenHadir)} pct={persenHadir ?? 0} color="bg-emerald-500" />
         <Bar label="Tidak datang (event selesai)" value={`${nf(x.noShow.jumlah)} orang · ${pf(x.noShow.persen)}`} pct={x.noShow.persen ?? 0} color="bg-red-400" />
         {x.kuota.kuota ? (
           <Bar label={`Kuota terisi (${nf(x.kuota.event)} event berkuota)`} value={`${nf(x.kuota.terisi)}/${nf(x.kuota.kuota)} · ${pf(x.kuota.persen)}`} pct={x.kuota.persen ?? 0} color="bg-brand-500" />
@@ -136,8 +136,15 @@ export function EventAttendanceCard({ x, persenHadir }: { x: EventExec; persenHa
           Pelayan: <b>{nf(x.pelayan.total)}</b> orang di {nf(x.pelayan.event)} event
         </p>
       ) : null}
+      {batal ? (
+        <p className="text-xs text-neutral-600 mt-3">
+          Batal: Auto Ketidakhadiran <b>{nf(batal.NO_SHOW)}</b> · Batal Mandiri <b>{nf(batal.MANDIRI)}</b> · Dibatalkan Admin <b>{nf(batal.ADMIN)}</b>
+          {batal.FORM_AUTO + batal.LAINNYA ? ` · lainnya ${nf(batal.FORM_AUTO + batal.LAINNYA)}` : ''}
+        </p>
+      ) : null}
       <p className="text-[11px] text-neutral-400 mt-2">
-        Tidak datang = masih terdaftar tapi tidak hadir + dibatalkan otomatis (hanya event yang mencatat kehadiran &amp; sudah selesai).
+        Tidak datang = masih terdaftar tapi tidak hadir + dibatalkan otomatis (hanya event yang mencatat kehadiran &amp; sudah selesai). Total pendaftar
+        termasuk walk-in &amp; yang tidak datang; Batal Mandiri &amp; Dibatalkan Admin tidak dihitung. Kuota terisi = total pendaftar ÷ kuota.
       </p>
     </div>
   );
@@ -176,11 +183,11 @@ export function EventGuestJourneyCard({ x }: { x: EventExec }) {
   );
 }
 
-export function EventExecCards({ x, persenHadir }: { x: EventExec; persenHadir: number | null }) {
+export function EventExecCards({ x, persenHadir, batal }: { x: EventExec; persenHadir: number | null; batal?: { NO_SHOW: number; MANDIRI: number; ADMIN: number; FORM_AUTO: number; LAINNYA: number } }) {
   return (
     <div className="grid lg:grid-cols-3 gap-4">
       <EventMoneyCard x={x} />
-      <EventAttendanceCard x={x} persenHadir={persenHadir} />
+      <EventAttendanceCard x={x} persenHadir={persenHadir} batal={batal} />
       <EventGuestJourneyCard x={x} />
     </div>
   );

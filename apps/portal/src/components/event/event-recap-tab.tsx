@@ -163,17 +163,24 @@ function draw(cv: HTMLCanvasElement, d: Recap, fmt: Fmt, hero: HTMLImageElement 
   y += story ? 90 : 92;
 
   // ---- Gambar event: wide = kanan atas, story = selebar kartu di atas judul
-  const heroW = story ? W - P * 2 : 720;
-  // Story: gambar dipotong lebih pendek supaya semua info muat.
-  const heroH = story ? 330 : Math.round((heroW * 9) / 16);
-  const heroX = story ? P : W - P - heroW;
+  // Gambar ditampilkan UTUH sesuai rasio aslinya (tidak dipotong): muat di kotak
+  // maksimum (wide 720×440, story selebar kartu × 360), lalu kotak mengikuti ukuran gambar.
+  const maxW = story ? W - P * 2 : 720;
+  const maxH = story ? 360 : 440;
+  const ratio = hero ? hero.width / hero.height : 16 / 9;
+  let heroW = maxW;
+  let heroH = Math.round(heroW / ratio);
+  if (heroH > maxH) {
+    heroH = maxH;
+    heroW = Math.round(heroH * ratio);
+  }
+  const heroX = story ? P + Math.round((maxW - heroW) / 2) : W - P - heroW;
   const heroY = y;
   if (hero) {
     ctx.save();
-    rr(ctx, heroX, heroY, heroW, heroH, 28);
+    rr(ctx, heroX, heroY, heroW, heroH, 24);
     ctx.clip();
-    const sc = Math.max(heroW / hero.width, heroH / hero.height);
-    ctx.drawImage(hero, heroX + (heroW - hero.width * sc) / 2, heroY + (heroH - hero.height * sc) / 2, hero.width * sc, hero.height * sc);
+    ctx.drawImage(hero, heroX, heroY, heroW, heroH);
     ctx.restore();
   }
   if (story && hero) y += heroH + 40;

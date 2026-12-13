@@ -233,29 +233,76 @@ export interface EventParticipationRow {
   checkinMethod: string | null;
   guestSource: string | null;
   invitedByJemaatId: string | null;
+  /** NO_SHOW | SELF | ADMIN | TIADA | FORM_AUTO | FORM_ADMIN | null (2026-12). */
+  cancelReason?: string | null;
+  registeredAt?: Date | null;
+  attendedAt?: Date | null;
   jemaat: { id: string; namaLengkap: string; noHp: string | null; noHpKontak?: string | null; isTamu: boolean; tamuKategori?: string | null };
 }
 
+/** Jenis batal — sama dengan lib/event-rekap.ts (dipisah supaya modul ini tetap tanpa database). */
+export type BatalKey = 'NO_SHOW' | 'MANDIRI' | 'ADMIN' | 'FORM_AUTO' | 'LAINNYA';
+export const batalKeyOf = (r: string | null | undefined): BatalKey =>
+  r === 'NO_SHOW' ? 'NO_SHOW' : r === 'SELF' ? 'MANDIRI' : r === 'ADMIN' || r === 'FORM_ADMIN' || r === 'TIADA' ? 'ADMIN' : r === 'FORM_AUTO' ? 'FORM_AUTO' : 'LAINNYA';
+const emptyBatal = (): Record<BatalKey, number> => ({ NO_SHOW: 0, MANDIRI: 0, ADMIN: 0, FORM_AUTO: 0, LAINNYA: 0 });
+
 export interface EventReportRow {
   eventId: string;
-  terdaftar: number; // non-BATAL
+  /**
+   * Total pendaftar (2026-12) = tidak batal (termasuk hadir & walk-in) + Auto Ketidakhadiran
+   * (NO_SHOW) — sama dengan detail event & app. Batal Mandiri / Admin tidak dihitung.
+   */
+  terdaftar: number;
+  /** Masih terdaftar (tidak batal). */
+  aktif: number;
   batal: number;
+  batalRincian: Record<BatalKey, number>;
   hadir: number;
+  hadirWalkIn: number;
+  /** Kuota event (null = tanpa kuota). */
+  kuota: number | null;
+  /** Kehadiran = hadir ÷ kuota (tanpa kuota: ÷ total pendaftar), %. */
   persenHadir: number | null;
   tamuTerdaftar: number;
   tamuHadir: number;
   methods: MethodCount;
 }
 
+const WALKIN_GAP_MS = 2 * 60_000;
+const isWalkInRow = (r: EventParticipationRow) =>
+  r.checkinMethod === 'WALK_IN' ||
+  r.guestSource === 'WALK_IN' ||
+  (!!r.registeredAt && !!r.attendedAt && Math.abs(r.attendedAt.getTime() - r.registeredAt.getTime()) <= WALKIN_GAP_MS);
+
 /**
  * @param tracked event yang kehadirannya memang dicatat & sudah dimulai. Bila
  *   diisi, % hadir hanya dihitung untuk event ini (event tanpa absensi / belum
  *   mulai → persenHadir null dan tidak menurunkan % hadir keseluruhan).
  */
-export function buildEventReport(eventIds: string[], rows: EventParticipationRow[], tracked?: Set<string>) {
+export function buildEventReport(
+  eventIds: string[],
+  rows: EventParticipationRow[],
+  tracked?: Set<string>,
+  /** Kuota per event — pembanding kehadiran (2026-12). Tanpa kuota → total pendaftar. */
+  quotaById?: Map<string, number | null>,
+) {
   const per = new Map<string, EventReportRow>();
   for (const id of eventIds) {
-    per.set(id, { eventId: id, terdaftar: 0, batal: 0, hadir: 0, persenHadir: null, tamuTerdaftar: 0, tamuHadir: 0, methods: emptyMethods() });
+    const q = quotaById?.get(id) ?? null;
+    per.set(id, {
+      eventId: id,
+      terdaftar: 0,
+      aktif: 0,
+      batal: 0,
+      batalRincian: emptyBatal(),
+      hadir: 0,
+      hadirWalkIn: 0,
+      kuota: q && q > 0 ? q : null,
+      persenHadir: null,
+      tamuTerdaftar: 0,
+      tamuHadir: 0,
+      methods: emptyMethods(),
+    });
   }
   const methods = emptyMethods();
   const guests: {
@@ -273,14 +320,20 @@ export function buildEventReport(eventIds: string[], rows: EventParticipationRow
     if (!e) continue;
     if (r.status === 'BATAL') {
       e.batal++;
+      const k = batalKeyOf(r.cancelReason);
+      e.batalRincian[k]++;
+      // Auto Ketidakhadiran tetap dihitung sebagai pendaftar.
+      if (k === 'NO_SHOW') e.terdaftar++;
       continue;
     }
     const guest = isGuestRow(r);
     e.terdaftar++;
+    e.aktif++;
     if (guest) e.tamuTerdaftar++;
     if (r.status === 'HADIR') {
       const m = normMethod(r.checkinMethod);
       e.hadir++;
+      if (isWalkInRow(r)) e.hadirWalkIn++;
       e.methods[m]++;
       methods[m]++;
       if (guest) e.tamuHadir++;
@@ -299,22 +352,30 @@ export function buildEventReport(eventIds: string[], rows: EventParticipationRow
     }
   }
   const isTracked = (id: string) => !tracked || tracked.has(id);
+  // Pembanding kehadiran per event: kuota, atau total pendaftar bila tanpa kuota.
+  const basisOf = (e: EventReportRow) => e.kuota ?? e.terdaftar;
   const events = [...per.values()].map((e) => ({
     ...e,
-    persenHadir: e.terdaftar && isTracked(e.eventId) ? Math.round((e.hadir / e.terdaftar) * 100) : null,
+    persenHadir: basisOf(e) && isTracked(e.eventId) ? Math.round((e.hadir / basisOf(e)) * 100) : null,
   }));
   const sum = (f: (e: EventReportRow) => number) => events.reduce((n, e) => n + f(e), 0);
   const terdaftar = sum((e) => e.terdaftar);
   const hadir = sum((e) => e.hadir);
-  const terdaftarTracked = events.filter((e) => isTracked(e.eventId)).reduce((n, e) => n + e.terdaftar, 0);
+  const basisTracked = events.filter((e) => isTracked(e.eventId)).reduce((n, e) => n + basisOf(e), 0);
   const hadirTracked = events.filter((e) => isTracked(e.eventId)).reduce((n, e) => n + e.hadir, 0);
+  const batalRincian = emptyBatal();
+  for (const e of events) for (const k of Object.keys(batalRincian) as BatalKey[]) batalRincian[k] += e.batalRincian[k];
   return {
     summary: {
       event: events.length,
       terdaftar,
       hadir,
       batal: sum((e) => e.batal),
-      persenHadir: terdaftarTracked ? Math.round((hadirTracked / terdaftarTracked) * 100) : null,
+      batalRincian,
+      hadirWalkIn: sum((e) => e.hadirWalkIn),
+      /** Dasar % hadir: jumlah kuota (atau total pendaftar bila tanpa kuota) event yang dihitung. */
+      basisHadir: basisTracked,
+      persenHadir: basisTracked ? Math.round((hadirTracked / basisTracked) * 100) : null,
       /** Event yang tidak ikut dihitung % hadir (tanpa absensi / belum dimulai). */
       eventTanpaPersen: events.filter((e) => !isTracked(e.eventId)).length,
       tamuTerdaftar: sum((e) => e.tamuTerdaftar),

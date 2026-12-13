@@ -811,6 +811,8 @@ async function eventReportData(req: Request) {
           guestSource: true,
           invitedByJemaatId: true,
           cancelReason: true,
+          registeredAt: true,
+          attendedAt: true,
           jemaat: { select: { id: true, namaLengkap: true, noHp: true, noHpKontak: true, isTamu: true, tamuKategori: true } },
         },
       })
@@ -818,7 +820,8 @@ async function eventReportData(req: Request) {
   // % hadir hanya untuk event yang mencatat kehadiran & sudah dimulai.
   const nowTs = Date.now();
   const tracked = new Set(events.filter((e) => e.butuhKehadiran && e.tanggalMulai.getTime() <= nowTs).map((e) => e.id));
-  const report = buildEventReport(ids, rows, tracked);
+  // Total pendaftar = tidak batal + Auto Ketidakhadiran; % hadir dibanding kuota (2026-12, sama dengan detail event).
+  const report = buildEventReport(ids, rows, tracked, new Map(events.map((e) => [e.id, e.quotaPeserta])));
   const rvRaw = buildReviewReport(await eventReviews(ids), (r) => r.eventId);
   const rvByEvent = new Map(rvRaw.perKey.map((p) => [p.key, p]));
   const inviterNames = await namesOf([...new Set(report.guests.map((g) => g.inviterId).filter((x): x is string => !!x))]);
@@ -862,7 +865,8 @@ async function eventReportData(req: Request) {
   for (const [id, x] of noShowBy) {
     noShowTotal += x.belumHadir + x.batalOtomatis;
     const r = report.events.find((e) => e.eventId === id);
-    noShowBase += (r?.terdaftar ?? 0) + x.batalOtomatis;
+    // terdaftar (total pendaftar) sudah termasuk Auto Ketidakhadiran.
+    noShowBase += r?.terdaftar ?? 0;
   }
   const quotaEvents = report.events.filter((r) => evById.get(r.eventId)?.quotaPeserta);
   const quotaSum = quotaEvents.reduce((a, r) => a + (evById.get(r.eventId)!.quotaPeserta ?? 0), 0);
@@ -887,7 +891,7 @@ async function eventReportData(req: Request) {
           ...(cabangId && UUID_RE.test(cabangId) ? { cabangId } : {}),
           AND: [{ tanggalMulai: { lte: pToEnd } }, { OR: [{ tanggalSelesai: { gte: pFrom } }, { tanggalSelesai: null, tanggalMulai: { gte: pFrom } }] }],
         };
-        const pEvents = await prisma.event.findMany({ where: pWhere, take: 500, select: { id: true, butuhKehadiran: true, tanggalMulai: true } });
+        const pEvents = await prisma.event.findMany({ where: pWhere, take: 500, select: { id: true, butuhKehadiran: true, tanggalMulai: true, quotaPeserta: true } });
         const pIds = pEvents.map((e) => e.id);
         const pRows = pIds.length
           ? await prisma.eventParticipation.findMany({
@@ -898,12 +902,15 @@ async function eventReportData(req: Request) {
                 checkinMethod: true,
                 guestSource: true,
                 invitedByJemaatId: true,
+                cancelReason: true,
+                registeredAt: true,
+                attendedAt: true,
                 jemaat: { select: { id: true, namaLengkap: true, noHp: true, isTamu: true, tamuKategori: true } },
               },
             })
           : [];
         const pTracked = new Set(pEvents.filter((e) => e.butuhKehadiran && e.tanggalMulai.getTime() <= Date.now()).map((e) => e.id));
-        const pr = buildEventReport(pIds, pRows, pTracked).summary;
+        const pr = buildEventReport(pIds, pRows, pTracked, new Map(pEvents.map((e) => [e.id, e.quotaPeserta]))).summary;
         const pMoney = await eventMoney(pIds);
         let pDiterima = 0;
         for (const m of pMoney.values()) pDiterima += m.diterima + m.donasiTambahan;
@@ -996,13 +1003,18 @@ reportRouter.get('/event/export', async (req, res) => {
       [],
       ['RINGKASAN', 'Periode ini', 'Periode lalu', 'Perubahan (%)'],
       ['Event', d.summary.event, x.prev?.event ?? '', g(x.growth?.event)],
-      ['Peserta terdaftar', d.summary.terdaftar, x.prev?.terdaftar ?? '', g(x.growth?.terdaftar)],
+      ['Total pendaftar (tidak batal + Auto Ketidakhadiran)', d.summary.terdaftar, x.prev?.terdaftar ?? '', g(x.growth?.terdaftar)],
       ['Hadir', d.summary.hadir, x.prev?.hadir ?? '', g(x.growth?.hadir)],
-      ['% hadir', d.summary.persenHadir ?? '', x.prev?.persenHadir ?? '', ''],
+      ['Hadir walk-in', d.summary.hadirWalkIn, '', ''],
+      ['% hadir (dibanding kuota; tanpa kuota: pendaftar)', d.summary.persenHadir ?? '', x.prev?.persenHadir ?? '', ''],
+      ['Batal — Auto Ketidakhadiran (dihitung sbg pendaftar)', d.summary.batalRincian.NO_SHOW, '', ''],
+      ['Batal — Batal Mandiri (tidak dihitung)', d.summary.batalRincian.MANDIRI, '', ''],
+      ['Batal — Dibatalkan Admin (tidak dihitung)', d.summary.batalRincian.ADMIN, '', ''],
+      ...(d.summary.batalRincian.FORM_AUTO + d.summary.batalRincian.LAINNYA ? [['Batal — lainnya', d.summary.batalRincian.FORM_AUTO + d.summary.batalRincian.LAINNYA, '', '']] : []),
       ['Tamu hadir', d.summary.tamuHadir, x.prev?.tamuHadir ?? '', g(x.growth?.tamuHadir)],
       ['Pemasukan diterima (Rp, termasuk donasi tambahan)', x.keuangan ? x.keuangan.diterima + x.keuangan.donasiTambahan : '', x.prev?.diterima ?? '', g(x.growth?.diterima)],
       ['Menunggu verifikasi (Rp)', x.keuangan?.menunggu ?? '', '', x.keuangan ? `${x.keuangan.menungguOrang} pembayaran` : ''],
-      ['Tidak datang (event selesai)', x.noShow.jumlah, '', x.noShow.persen == null ? '' : `${x.noShow.persen}% dari terdaftar`],
+      ['Tidak datang (event selesai)', x.noShow.jumlah, '', x.noShow.persen == null ? '' : `${x.noShow.persen}% dari total pendaftar`],
       ['Kuota terisi', x.kuota.kuota ? `${x.kuota.terisi}/${x.kuota.kuota}` : '', '', x.kuota.persen == null ? '' : `${x.kuota.persen}% (${x.kuota.event} event berkuota)`],
       ['Pelayan (orang, dijumlah per event)', x.pelayan?.total ?? '', '', x.pelayan ? `${x.pelayan.event} event ada tim` : ''],
       [],
@@ -1018,15 +1030,19 @@ reportRouter.get('/event/export', async (req, res) => {
           ]
         : []),
       ['PER EVENT'],
-      ['Tanggal', 'Event', 'Cabang', 'Terdaftar', 'Hadir', '% Hadir', 'Batal', 'Tamu terdaftar', 'Tamu hadir', 'Rating (1–5)', 'Ulasan', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m]), 'Kuota', 'Kuota terisi (%)', 'Tidak datang', 'Batal otomatis (tidak datang)', 'Pelayan', 'Pelayan hadir', 'Diterima (Rp)', 'Donasi tambahan (Rp)', 'Menunggu verifikasi (Rp)', 'Pembayar'],
+      ['Tanggal', 'Event', 'Cabang', 'Total pendaftar', 'Hadir', 'Hadir walk-in', '% Hadir (vs kuota)', 'Batal', 'Auto Ketidakhadiran', 'Batal Mandiri', 'Dibatalkan Admin', 'Tamu terdaftar', 'Tamu hadir', 'Rating (1–5)', 'Ulasan', ...CHECKIN_METHODS.map((m) => METHOD_LABEL[m]), 'Kuota', 'Kuota terisi (%)', 'Tidak datang', 'Batal otomatis (tidak datang)', 'Pelayan', 'Pelayan hadir', 'Diterima (Rp)', 'Donasi tambahan (Rp)', 'Menunggu verifikasi (Rp)', 'Pembayar'],
       ...d.events.map((e) => [
         ymd(e.tanggalMulai),
         e.judul,
         e.cabang ?? '',
         e.terdaftar,
         e.hadir,
+        e.hadirWalkIn,
         e.persenHadir ?? '',
         e.batal,
+        e.batalRincian.NO_SHOW,
+        e.batalRincian.MANDIRI,
+        e.batalRincian.ADMIN,
         e.tamuTerdaftar,
         e.tamuHadir,
         e.ratingAvg ?? '',

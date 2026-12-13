@@ -40,6 +40,10 @@ interface EventReport {
     terdaftar: number;
     hadir: number;
     batal: number;
+    /** 2026-12: rincian batal & walk-in; % hadir dibanding kuota (tanpa kuota: total pendaftar). */
+    batalRincian?: { NO_SHOW: number; MANDIRI: number; ADMIN: number; FORM_AUTO: number; LAINNYA: number };
+    hadirWalkIn?: number;
+    basisHadir?: number;
     persenHadir: number | null;
     /** Server baru: event tanpa absensi / belum mulai (tidak dihitung di % hadir). */
     eventTanpaPersen?: number;
@@ -59,7 +63,9 @@ interface EventReport {
     quotaPeserta: number | null;
     terdaftar: number;
     batal: number;
+    batalRincian?: { NO_SHOW: number; MANDIRI: number; ADMIN: number; FORM_AUTO: number; LAINNYA: number };
     hadir: number;
+    hadirWalkIn?: number;
     persenHadir: number | null;
     tamuTerdaftar: number;
     tamuHadir: number;
@@ -132,7 +138,6 @@ export default function LaporanEventPage() {
     { key: 'ulasan', label: 'Ulasan', Icon: Star, badge: d?.reviews?.overall.count ?? null },
   ];
   const curTab: EvTab = evTabs.some((t) => t.key === tab) ? tab : 'ringkasan';
-  const maxHadir = Math.max(1, ...(d?.events ?? []).map((e) => e.terdaftar));
 
   return (
     <div className="space-y-4">
@@ -208,12 +213,31 @@ export default function LaporanEventPage() {
               {d.exec ? <EventCompare x={d.exec} s={d.summary} /> : null}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                 <StatCard label="Event" value={d.summary.event} />
-                <StatCard label="Peserta terdaftar" value={d.summary.terdaftar} hint={d.summary.batal ? `${d.summary.batal} batal` : undefined} />
-                <StatCard label="Hadir" value={d.summary.hadir} />
+                <StatCard
+                  label="Total pendaftar"
+                  value={d.summary.terdaftar}
+                  hint={
+                    d.summary.batalRincian
+                      ? `termasuk walk-in & ${d.summary.batalRincian.NO_SHOW} tidak datang · ${d.summary.batal - d.summary.batalRincian.NO_SHOW} batal mandiri/admin tidak dihitung`
+                      : d.summary.batal
+                        ? `${d.summary.batal} batal`
+                        : undefined
+                  }
+                />
+                <StatCard
+                  label="Hadir"
+                  value={d.summary.hadir}
+                  hint={d.summary.hadirWalkIn != null ? `${d.summary.hadir - d.summary.hadirWalkIn} pendaftar + ${d.summary.hadirWalkIn} walk-in` : undefined}
+                />
                 <StatCard
                   label="Tingkat kehadiran"
                   value={d.summary.persenHadir != null ? `${d.summary.persenHadir}%` : '—'}
-                  hint={d.summary.eventTanpaPersen ? `${d.summary.eventTanpaPersen} event tanpa absensi / belum mulai tidak dihitung` : undefined}
+                  hint={[
+                    d.summary.basisHadir != null ? `${d.summary.hadir} hadir dibanding ${d.summary.basisHadir} kuota (event tanpa kuota: pendaftar)` : null,
+                    d.summary.eventTanpaPersen ? `${d.summary.eventTanpaPersen} event tanpa absensi / belum mulai tidak dihitung` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined}
                 />
                 <StatCard label="Tamu hadir" value={d.summary.tamuHadir} hint={`${d.summary.tamuTerdaftar} tamu terdaftar`} accent="tamu" />
                 <StatCard
@@ -223,7 +247,7 @@ export default function LaporanEventPage() {
                   hint={d.summary.tamuKategori ? `New Comer ${d.summary.tamuKategori.NEW_COMER} · Visitor ${d.summary.tamuKategori.VISITOR}` : undefined}
                 />
               </div>
-              {d.exec ? <EventExecCards x={d.exec} persenHadir={d.summary.persenHadir} /> : null}
+              {d.exec ? <EventExecCards x={d.exec} persenHadir={d.summary.persenHadir} batal={d.summary.batalRincian} /> : null}
             </div>
           ) : null}
 
@@ -239,7 +263,7 @@ export default function LaporanEventPage() {
                       <tr>
                         <th className="text-left px-4 py-2 font-medium">Tanggal</th>
                         <th className="text-left px-4 py-2 font-medium">Event</th>
-                        <th className="text-left px-4 py-2 font-medium w-56">Hadir / terdaftar</th>
+                        <th className="text-left px-4 py-2 font-medium w-56">Hadir / kuota</th>
                         <th className="text-right px-4 py-2 font-medium">%</th>
                         <th className="text-right px-4 py-2 font-medium">Tamu</th>
                         <th className="text-right px-4 py-2 font-medium">Batal</th>
@@ -270,13 +294,19 @@ export default function LaporanEventPage() {
                             </div>
                           </td>
                           <td className="px-4 py-2">
-                            <div className="h-2.5 bg-neutral-100 rounded-full overflow-hidden" title={`${e.hadir} hadir dari ${e.terdaftar} terdaftar`}>
-                              <div className="h-full bg-neutral-300 rounded-full" style={{ width: `${(e.terdaftar / maxHadir) * 100}%` }}>
-                                <div className="h-full bg-brand-500 rounded-full" style={{ width: `${e.terdaftar ? (e.hadir / e.terdaftar) * 100 : 0}%` }} />
-                              </div>
-                            </div>
+                            {/* Bar dibanding kuota (tanpa kuota: total pendaftar). Abu-abu = pendaftar, oranye = hadir. */}
+                            {(() => {
+                              const basis = e.quotaPeserta || e.terdaftar;
+                              const w = (n: number) => (basis ? Math.min(100, (n / basis) * 100) : 0);
+                              return (
+                                <div className="relative h-2.5 bg-neutral-100 rounded-full overflow-hidden" title={`${e.hadir} hadir · ${e.terdaftar} pendaftar${e.quotaPeserta ? ` · kuota ${e.quotaPeserta}` : ''}`}>
+                                  <div className="absolute inset-y-0 left-0 bg-neutral-300 rounded-full" style={{ width: `${w(e.terdaftar)}%` }} />
+                                  <div className="absolute inset-y-0 left-0 bg-brand-500 rounded-full" style={{ width: `${w(e.hadir)}%` }} />
+                                </div>
+                              );
+                            })()}
                             <div className="text-[11px] text-neutral-500 mt-0.5">
-                              {e.hadir} / {e.terdaftar}
+                              {e.hadir} hadir{e.hadirWalkIn ? ` (${e.hadirWalkIn} walk-in)` : ''} · {e.terdaftar} pendaftar
                               {e.quotaPeserta ? ` · kuota ${e.quotaPeserta}` : ''}
                             </div>
                           </td>
@@ -284,7 +314,17 @@ export default function LaporanEventPage() {
                           <td className="px-4 py-2 text-right text-violet-700">
                             {e.tamuHadir}/{e.tamuTerdaftar}
                           </td>
-                          <td className="px-4 py-2 text-right text-neutral-500">{e.batal || ''}</td>
+                          <td
+                            className="px-4 py-2 text-right text-neutral-500"
+                            title={e.batalRincian ? `Auto Ketidakhadiran ${e.batalRincian.NO_SHOW} · Batal Mandiri ${e.batalRincian.MANDIRI} · Dibatalkan Admin ${e.batalRincian.ADMIN}` : undefined}
+                          >
+                            {e.batal || ''}
+                            {e.batal && e.batalRincian ? (
+                              <div className="text-[10px] leading-3 text-neutral-400 whitespace-nowrap">
+                                {e.batalRincian.NO_SHOW} tdk hadir · {e.batalRincian.MANDIRI} mandiri · {e.batalRincian.ADMIN} admin
+                              </div>
+                            ) : null}
+                          </td>
                           {d.exec ? (
                             <>
                               <td className="px-4 py-2 text-right text-red-600" title={e.batalOtomatis ? `${e.batalOtomatis} dibatalkan otomatis karena tidak check-in` : undefined}>
@@ -328,7 +368,7 @@ export default function LaporanEventPage() {
 
           {curTab === 'kehadiran' ? (
             <div className="space-y-4">
-              {d.exec ? <EventAttendanceCard x={d.exec} persenHadir={d.summary.persenHadir} /> : null}
+              {d.exec ? <EventAttendanceCard x={d.exec} persenHadir={d.summary.persenHadir} batal={d.summary.batalRincian} /> : null}
               <div className="bg-white border border-neutral-200 rounded-xl p-4">
                 <h2 className="font-semibold text-neutral-900 mb-3">Cara check-in</h2>
                 <MethodBar methods={d.summary.methods} />

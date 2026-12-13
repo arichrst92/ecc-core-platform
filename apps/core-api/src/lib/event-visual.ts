@@ -98,6 +98,8 @@ export async function buildEventVisual(eventId: string, dayParam?: string) {
   let cancelBefore = 0;
   let regAfter = 0;
   for (const r of rows) {
+    // Pelayan dicatat otomatis (2026-12) — bukan pendaftaran jemaat.
+    if (r.checkinMethod === 'PELAYAN') continue;
     const k = ymd(dateInTz(r.registeredAt, tz));
     const i = idx.get(k);
     if (i != null) daftar[who(r)][i]!++;
@@ -147,6 +149,7 @@ export async function buildEventVisual(eventId: string, dayParam?: string) {
   const perWho: Record<Who, number[]> = { JEMAAT: slots.map(() => 0), NEW_COMER: slots.map(() => 0), VISITOR: slots.map(() => 0) };
   let outside = 0;
   for (const r of hadir) {
+    if (r.checkinMethod === 'PELAYAN') continue; // jam hadir pelayan = jam mulai (otomatis), bukan jam datang
     const t = r.attendedAt!.getTime();
     if (ymd(dateInTz(r.attendedAt!, tz)) !== pick && (t < aFrom || t >= aTo)) continue; // hari lain
     if (t < aFrom || t >= aTo) {
@@ -186,6 +189,7 @@ export async function buildEventVisual(eventId: string, dayParam?: string) {
   // Ketepatan waktu — terhadap jam mulai di hari check-in masing-masing.
   const tepat = { sebelum: 0, telat15: 0, telatLebih: 0 };
   for (const r of hadir) {
+    if (r.checkinMethod === 'PELAYAN') continue;
     const start = windowOf(ev, tz, dateInTz(r.attendedAt!, tz)).start.getTime();
     const diff = (r.attendedAt!.getTime() - start) / 60_000;
     if (diff <= 0) tepat.sebelum++;

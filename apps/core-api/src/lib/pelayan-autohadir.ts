@@ -211,7 +211,7 @@ export async function autoHadirPelayanEvent(now = new Date()): Promise<number> {
             },
           });
         }
-        await syncEventRoleForStatus(ev, jemaatId, 'HADIR');
+        // Role dari event TIDAK diberikan ke pelayan (mereka melayani, bukan peserta).
         n++;
       } catch (err) {
         if ((err as { code?: string }).code !== 'P2002') logger.warn({ err, eventId: ev.id, jemaatId }, 'auto-hadir pelayan event gagal');

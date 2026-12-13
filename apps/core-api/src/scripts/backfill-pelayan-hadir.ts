@@ -28,7 +28,6 @@ import { hhmmToMin } from '../lib/self-checkin.js';
 import { DEFAULT_TZ, wallToInstant } from '../lib/tz.js';
 import { eventEndsAt, eventStartsAt } from '../lib/event-time.js';
 import { generateUniqueKode } from '../lib/kode-reservasi.js';
-import { syncEventRoleForStatus } from '../lib/event-role.js';
 import { PELAYAN_METHOD } from '../lib/pelayan-autohadir.js';
 
 const HOUR = 3_600_000;
@@ -182,7 +181,6 @@ async function eventPart(apply: boolean, log: Change[]) {
             addedVia: PELAYAN_METHOD,
           },
         });
-        await syncEventRoleForStatus(ev, jemaatId, 'HADIR');
         log.push({ kind: 'event-create', id: created.id, eventId: ev.id, jemaatId });
       } else if (ex.status === 'BATAL' && ex.cancelReason === 'NO_SHOW') {
         sum.dariAutoTidakHadir++;
@@ -191,7 +189,6 @@ async function eventPart(apply: boolean, log: Change[]) {
           where: { id: ex.id },
           data: { status: 'HADIR', attendedAt: start, checkinMethod: PELAYAN_METHOD, cancelledAt: null, cancelReason: null },
         });
-        await syncEventRoleForStatus(ev, jemaatId, 'HADIR');
         log.push({
           kind: 'event-update',
           id: ex.id,

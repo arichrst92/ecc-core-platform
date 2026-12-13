@@ -65,6 +65,8 @@ export async function buildIbadahVisual(ibadahIds: string[], from: Date, to: Dat
   let tidakHadir = 0;
   let reservasiTotal = 0;
   for (const r of rows) {
+    // Pelayan dicatat otomatis (2026-12) — bukan reservasi jemaat.
+    if (r.checkinMethod === 'PELAYAN') continue;
     const inf = info.get(r.ibadahId);
     if (!inf) continue;
     // Dicatat saat datang (walk-in / admin) = bukan reservasi sebelumnya.
@@ -95,6 +97,7 @@ export async function buildIbadahVisual(ibadahIds: string[], from: Date, to: Dat
   const tepat = { sebelum: 0, telat15: 0, telatLebih: 0 };
   let outside = 0;
   for (const r of hadirRows) {
+    if (r.checkinMethod === 'PELAYAN') continue; // jam hadir pelayan = jam mulai (otomatis), bukan jam datang
     const inf = info.get(r.ibadahId);
     if (!inf) continue;
     const start = wallToInstant(r.tanggalIbadah, inf.sm, inf.tz).getTime();

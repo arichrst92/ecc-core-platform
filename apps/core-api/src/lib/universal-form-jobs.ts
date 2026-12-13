@@ -126,7 +126,8 @@ export async function runUniversalFormJob() {
     if (!ev || !ev.isActive) continue;
     const paidEvent = requiresPayment(ev);
     const parts = await prisma.eventParticipation.findMany({
-      where: { eventId: e.sourceId, status: { not: 'BATAL' } },
+      // Pelayan yang dicatat hadir otomatis (2026-12) bukan peserta → tidak diminta mengisi form.
+      where: { eventId: e.sourceId, status: { not: 'BATAL' }, OR: [{ checkinMethod: null }, { checkinMethod: { not: 'PELAYAN' } }] },
       select: { id: true, status: true, jemaatId: true, invitedByJemaatId: true, jemaat: { select: { namaLengkap: true } }, donations: { select: { status: true } } },
     });
     const eligible = parts.filter((p) => !paidEvent || paymentStatusOf(ev, p) === 'LUNAS');

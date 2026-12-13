@@ -331,7 +331,7 @@ export async function eventSubjects(eventId: string, viewerJemaatId: string): Pr
   const ev = await prisma.event.findUnique({ where: { id: eventId }, select: { tipeBayar: true, nominal: true } });
   if (!ev) return [];
   const parts = await prisma.eventParticipation.findMany({
-    where: { eventId, jemaatId: { in: ids }, status: { not: 'BATAL' } },
+    where: { eventId, jemaatId: { in: ids }, status: { not: 'BATAL' }, OR: [{ checkinMethod: null }, { checkinMethod: { not: 'PELAYAN' } }] },
     select: {
       id: true,
       status: true,

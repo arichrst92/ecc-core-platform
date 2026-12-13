@@ -47,7 +47,7 @@ const METODE: Record<string, { label: string; Icon: typeof Smartphone }> = {
   LATE: { label: 'Scan (terlambat)', Icon: Clock },
   WALK_IN: { label: 'Walk-in', Icon: Footprints },
   MANUAL: { label: 'Ditandai di Portal', Icon: MonitorCheck },
-  PELAYAN: { label: 'Pelayan (otomatis)', Icon: Users },
+  PELAYAN: { label: 'Pelayanan', Icon: Users },
 };
 const initials = (n: string) =>
   n

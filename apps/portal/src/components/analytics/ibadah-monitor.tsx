@@ -27,7 +27,7 @@ export const METHOD_LABEL: Record<string, string> = {
   WALK_IN: 'Walk-in (tamu)',
   LATE: 'Scan terlambat',
   MANUAL: 'Manual',
-  PELAYAN: 'Pelayan (otomatis)',
+  PELAYAN: 'Pelayanan',
   LAINNYA: 'Lainnya',
 };
 

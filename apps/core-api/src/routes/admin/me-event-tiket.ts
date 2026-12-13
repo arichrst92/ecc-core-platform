@@ -34,7 +34,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 function canCancelTicket(
   status: string,
-  payment: 'GRATIS' | 'LUNAS' | 'MENUNGGU' | 'BELUM_BAYAR',
+  payment: 'GRATIS' | 'LUNAS' | 'MENUNGGU' | 'BELUM_BAYAR' | 'PELAYANAN',
   startsAt: Date,
   now: Date,
 ): boolean {

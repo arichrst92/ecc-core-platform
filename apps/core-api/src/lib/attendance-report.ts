@@ -15,7 +15,7 @@ export const METHOD_LABEL: Record<CheckinMethod, string> = {
   WALK_IN: 'Walk-in (tamu)',
   LATE: 'Scan terlambat',
   MANUAL: 'Manual admin',
-  PELAYAN: 'Pelayan (otomatis)',
+  PELAYAN: 'Pelayanan',
   UNKNOWN: 'Tidak tercatat',
 };
 

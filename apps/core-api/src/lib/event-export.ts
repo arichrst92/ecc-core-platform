@@ -36,6 +36,7 @@ const PAY_LABEL: Record<PaymentStatus, string> = {
   LUNAS: 'Lunas',
   MENUNGGU: 'Menunggu verifikasi',
   BELUM_BAYAR: 'Belum bayar',
+  PELAYANAN: 'Pelayanan',
 };
 const KATEGORI_LABEL: Record<string, string> = { NEW_COMER: 'New Comer', VISITOR: 'Visitor' };
 const STATUS_ORDER: Record<string, number> = { HADIR: 0, BAYAR: 1, MENUNGGU_VERIFIKASI: 2, DAFTAR: 3, BATAL: 4 };

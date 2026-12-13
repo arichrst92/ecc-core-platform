@@ -2148,7 +2148,15 @@ meRouter.get('/reservasi', async (req, res) => {
         // Sudah berganti hari & belum dijemput → tiket di Riwayat tanpa kode jemput.
         ...(hidePickupCode(r, tz, now) ? { pickupCode: null } : {}),
         // point: titik venue (ibadah, atau cabang) — untuk tombol Petunjuk arah di tiket.
-        ibadah: { ...ibadahRest, cabang: cabangRest, timezone: tz, mapsUrl: directionsUrl, point: venuePoint({ latitude, longitude }, r.ibadah.cabang) },
+        // Pelayan (hadir otomatis, 2026-12) tidak perlu checkout → hint "perlu checkout" disembunyikan di semua versi app.
+        ibadah: {
+          ...ibadahRest,
+          ...(r.checkinMethod === 'PELAYAN' ? { requiresCheckout: false } : {}),
+          cabang: cabangRest,
+          timezone: tz,
+          mapsUrl: directionsUrl,
+          point: venuePoint({ latitude, longitude }, r.ibadah.cabang),
+        },
         relation: relationFor(r, jemaatId, people),
         // Tiket: jendela self check-in tanggal ini + kebutuhan lokasi (radius).
         selfCheckin: {

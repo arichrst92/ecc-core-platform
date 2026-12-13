@@ -16,8 +16,9 @@
  * petugas bawaan untuk pelayanan itu; pelayanan nonaktif tidak dihitung; hanya
  * jemaat aktif & bukan tamu. Ibadah ditiadakan tidak diproses.
  *
- * Tidak diproses: ibadah anak & event anak (pelayan dewasa tidak dicatat
- * sebagai peserta anak — mereka tetap dihitung hadir lewat lib/pelayan-hadir.ts).
+ * Ibadah anak & event anak ikut diproses (2026-12): pelayan CKids dicatat hadir
+ * dengan cara "Pelayanan" — tanpa kode jemput / point CKids, dan TIDAK dihitung di
+ * laporan & daftar anak (laporan CKids, daftar hadir CKids, checkout / pickup).
  * Tiket yang dibatalkan ADMIN tidak diubah lagi (admin sengaja menandai tidak hadir
  * → sebaiknya juga hapus orangnya dari jadwal pelayanan).
  *
@@ -46,7 +47,7 @@ export async function autoHadirPelayanIbadah(now = new Date()): Promise<number> 
   const minDay = todayInTz('Etc/GMT+12', now);
   const maxDay = todayInTz('Pacific/Kiritimati', now);
   const links = await prisma.ibadahPelayanan.findMany({
-    where: { pelayanan: { isActive: true }, ibadah: { isActive: true, isKidsIbadah: false } },
+    where: { pelayanan: { isActive: true }, ibadah: { isActive: true } },
     select: {
       ibadahId: true,
       ibadah: {
@@ -146,7 +147,6 @@ export async function autoHadirPelayanEvent(now = new Date()): Promise<number> {
     where: {
       isActive: true,
       butuhKehadiran: true,
-      isKidsEvent: false,
       tanggalMulai: { gte: addDays(now, -40), lte: addDays(now, 1) },
       pelayanan: { some: { pelayanan: { isActive: true }, petugas: { some: {} } } },
     },
@@ -233,7 +233,7 @@ export async function ibadahServingKeys(rows: { jemaatId: string; ibadahId: stri
   const ibadahIds = [...new Set(rows.map((r) => r.ibadahId))];
   const dates = [...new Set(rows.map((r) => ymd(r.tanggalIbadah)))].map((d) => new Date(`${d}T00:00:00.000Z`));
   const links = await prisma.ibadahPelayanan.findMany({
-    where: { ibadahId: { in: ibadahIds }, pelayanan: { isActive: true }, ibadah: { isKidsIbadah: false } },
+    where: { ibadahId: { in: ibadahIds }, pelayanan: { isActive: true } },
     select: {
       ibadahId: true,
       petugas: {

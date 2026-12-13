@@ -2,13 +2,13 @@
  * Konsolidasi kehadiran pelayan untuk pertemuan yang SUDAH LEWAT (2026-12, sekali jalan).
  *
  * Sama dengan job lib/pelayan-autohadir.ts, tapi untuk masa lalu:
- *   - Ibadah (bukan anak) yang berlangsung (ada check-in) sebelum hari ini (WIB):
+ *   - Ibadah (termasuk ibadah anak, 2026-12) yang berlangsung (ada check-in) sebelum hari ini (WIB):
  *     pelayan efektif tanggal itu (petugas khusus tanggal menggantikan bawaan; bawaan
  *     dihitung sejak tanggal ditugaskan; pelayanan aktif; jemaat aktif & bukan tamu)
  *       · belum punya tiket           → dibuat JOIN, checkinMethod PELAYAN
  *       · tiket "Auto Ketidakhadiran"  → JOIN, checkinMethod PELAYAN
  *       · lainnya (hadir / batal sendiri / batal admin) → tidak diubah
- *   - Event (bukan anak, mencatat kehadiran, aktif) yang SUDAH SELESAI dan berlangsung
+ *   - Event (termasuk event anak, mencatat kehadiran, aktif) yang SUDAH SELESAI dan berlangsung
  *     (ada peserta HADIR): aturan sama untuk partisipasi (HADIR, addedVia PELAYAN).
  *
  * Mode:
@@ -62,7 +62,7 @@ async function ibadahPart(apply: boolean, log: Change[]) {
   >`
     WITH occ AS (
       SELECT DISTINCT r.ibadah_id, r.tanggal_ibadah FROM reservasi r
-      JOIN ibadah i ON i.id = r.ibadah_id AND i.is_kids_ibadah = false
+      JOIN ibadah i ON i.id = r.ibadah_id
       WHERE r.status = 'JOIN' AND r.tanggal_ibadah < ${today}::date
     ),
     duty AS (
@@ -129,7 +129,6 @@ async function eventPart(apply: boolean, log: Change[]) {
     where: {
       isActive: true,
       butuhKehadiran: true,
-      isKidsEvent: false,
       tanggalMulai: { lt: now },
       partisipasi: { some: { status: 'HADIR' } },
       pelayanan: { some: { pelayanan: { isActive: true }, petugas: { some: {} } } },

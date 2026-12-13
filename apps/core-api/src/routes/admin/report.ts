@@ -182,7 +182,13 @@ async function ibadahReportData(req: Request) {
   const kidsIds = new Set(ibadahs.filter((i) => i.isKidsIbadah).map((i) => i.id));
   const kidsOnly = ibadahs.length > 0 && kidsIds.size === ibadahs.length;
   const kids = kidsIds.size
-    ? await kidsReport({ ibadahs: ibadahs.filter((i) => kidsIds.has(i.id)), rows: rows.filter((r) => kidsIds.has(r.ibadahId)), report, cabangId: scopeCabangId })
+    ? await kidsReport({
+        ibadahs: ibadahs.filter((i) => kidsIds.has(i.id)),
+        // Pelayan CKids (hadir otomatis "Pelayanan", 2026-12) bukan anak → tidak dihitung.
+        rows: rows.filter((r) => kidsIds.has(r.ibadahId) && r.checkinMethod !== 'PELAYAN'),
+        report,
+        cabangId: scopeCabangId,
+      })
     : null;
   const insights = await ibadahInsights({
     ids,

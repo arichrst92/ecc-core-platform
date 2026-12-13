@@ -16,22 +16,20 @@ export function requiresPayment(e: Ev): boolean {
   return Number(e.nominal ?? 0) > 0;
 }
 
-export type PaymentStatus = 'GRATIS' | 'LUNAS' | 'MENUNGGU' | 'BELUM_BAYAR';
+/** PELAYANAN (2026-12) = pelayan yang dicatat hadir otomatis & tidak membayar sendiri. */
+export type PaymentStatus = 'GRATIS' | 'LUNAS' | 'MENUNGGU' | 'BELUM_BAYAR' | 'PELAYANAN';
 
 /** Status pembayaran tiket (tampilan & aturan batal). */
 export function paymentStatusOf(e: Ev, p: Part): PaymentStatus {
   if (e.tipeBayar === 'GRATIS') return 'GRATIS';
-  // Pelayan yang dicatat hadir otomatis (2026-12) tanpa pembayaran → bukan "Lunas".
-  // Hanya bila data pembayaran ikut dipilih (nominalBayar & donations terisi).
-  if (
-    p.status === 'HADIR' &&
-    p.checkinMethod === 'PELAYAN' &&
-    p.nominalBayar !== undefined &&
-    p.donations !== undefined &&
-    !(Number(p.nominalBayar ?? 0) > 0) &&
-    !p.donations.some((d) => d.status === 'BAYAR')
-  )
-    return 'GRATIS';
+  // Pelayan yang dicatat hadir otomatis (2026-12): yang benar-benar membayar tetap
+  // "Lunas" / "Menunggu verifikasi"; selain itu "Pelayanan" (bukan "Lunas").
+  // Hanya bila data pembayaran ikut dipilih (donations terisi).
+  if (p.status === 'HADIR' && p.checkinMethod === 'PELAYAN' && p.donations !== undefined) {
+    if (p.donations.some((d) => d.status === 'BAYAR') || Number(p.nominalBayar ?? 0) > 0) return 'LUNAS';
+    if (p.donations.some((d) => d.status === 'MENUNGGU_VERIFIKASI')) return 'MENUNGGU';
+    return 'PELAYANAN';
+  }
   if (p.status === 'BAYAR' || p.status === 'HADIR') return 'LUNAS';
   // Bukti di partisipasi (alur app/web) ATAU di baris pembayaran (alur lama).
   if (p.status === 'MENUNGGU_VERIFIKASI' || p.donations?.some((d) => d.status === 'MENUNGGU_VERIFIKASI')) return 'MENUNGGU';

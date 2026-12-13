@@ -126,7 +126,7 @@ const METHOD_LABEL: Record<string, [string, string]> = {
   LATE: ['Scan terlambat', 'bg-amber-50 text-amber-700'],
   WALK_IN: ['Tanpa reservasi', 'bg-violet-50 text-violet-700'],
   MANUAL: ['Absen Portal', 'bg-sky-50 text-sky-700'],
-  PELAYAN: ['Pelayan (otomatis)', 'bg-teal-50 text-teal-700'],
+  PELAYAN: ['Pelayanan', 'bg-teal-50 text-teal-700'],
 };
 
 interface Ibadah {

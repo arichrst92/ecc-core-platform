@@ -46,6 +46,7 @@ export async function myEventStatusMap(
     select: {
       eventId: true,
       status: true,
+      checkinMethod: true,
       nominalBayar: true,
       donations: { where: { status: 'BAYAR' }, select: { nominalBayar: true, tambahan: true } },
     },
@@ -58,7 +59,16 @@ export async function myEventStatusMap(
       (lunas && !hasPrimary ? Number(r.nominalBayar ?? 0) : 0) + r.donations.reduce((a, d) => a + Number(d.nominalBayar), 0);
     out.set(r.eventId, {
       status: r.status,
-      payment: !paidEvent ? null : lunas ? 'LUNAS' : r.status === 'MENUNGGU_VERIFIKASI' ? 'MENUNGGU' : 'BELUM_BAYAR',
+      // Pelayan hadir otomatis tanpa membayar (2026-12) → tanpa label pembayaran (bukan "Lunas").
+      payment: !paidEvent
+        ? null
+        : r.checkinMethod === 'PELAYAN' && !r.donations.length && !(Number(r.nominalBayar ?? 0) > 0)
+          ? null
+          : lunas
+            ? 'LUNAS'
+            : r.status === 'MENUNGGU_VERIFIKASI'
+              ? 'MENUNGGU'
+              : 'BELUM_BAYAR',
       total,
     });
   }

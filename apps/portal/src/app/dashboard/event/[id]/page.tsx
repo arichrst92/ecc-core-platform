@@ -1415,9 +1415,16 @@ function PesertaRow({
       <UserIcon className="w-4 h-4" />
     </div>
   );
+  // Pelayan yang dicatat hadir otomatis (2026-12): ditandai "Pelayanan"; yang juga membayar sendiri tetap terlihat lunas.
+  const isPelayan = p.checkinMethod === 'PELAYAN';
   const chips =
-    isWalkInBadge || p.jemaat.isTamu ? (
+    isWalkInBadge || p.jemaat.isTamu || isPelayan ? (
       <div className="mt-0.5 flex flex-wrap items-center gap-1">
+        {isPelayan ? (
+          <span className={`${chip} bg-teal-100 text-teal-800`} title="Pelayan yang bertugas — dicatat hadir otomatis, tidak memakai kursi">
+            {isPaid && Number(p.nominalBayar ?? 0) > 0 ? 'Pelayanan · Lunas' : 'Pelayanan'}
+          </span>
+        ) : null}
         {isWalkInBadge ? (
           <span
             className={`${chip} bg-amber-100 text-amber-800`}
@@ -1640,7 +1647,7 @@ const WALKIN_METODE: Record<string, string> = {
   SELF: 'Self check-in',
   SCAN: 'Scan petugas',
   LATE: 'Scan (terlambat)',
-  PELAYAN: 'Pelayan (otomatis)',
+  PELAYAN: 'Pelayanan',
   MANUAL: 'Ditandai di Portal',
 };
 

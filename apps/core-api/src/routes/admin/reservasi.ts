@@ -821,6 +821,8 @@ reservasiRouter.get('/today', requireAnyScanner, async (req, res) => {
       status: 'JOIN',
       tanggalIbadah: today,
       ibadah: { cabangId, ...(kidsOnly ? { isKidsIbadah: true } : {}) },
+      // Daftar Hadir CKids: pelayan CKids (dicatat otomatis, 2026-12) bukan anak.
+      ...(kidsOnly ? { OR: [{ checkinMethod: null }, { checkinMethod: { not: 'PELAYAN' } }] } : {}),
     },
     include: {
       jemaat: {
@@ -885,6 +887,8 @@ reservasiRouter.get('/active-today', requireAnyScanner, async (req, res) => {
     where.pickedUpAt = null;
     where.ibadah = { isKidsIbadah: true };
   }
+  // Pelayan yang dicatat hadir otomatis (2026-12) tidak perlu checkout / dijemput.
+  if (mode === 'checkout' || mode === 'pickup') where.AND = [{ OR: [{ checkinMethod: null }, { checkinMethod: { not: 'PELAYAN' } }] }];
 
   const items = await prisma.reservasi.findMany({
     where,

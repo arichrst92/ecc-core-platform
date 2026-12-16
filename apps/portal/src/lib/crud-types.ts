@@ -104,6 +104,11 @@ export interface FieldConfig {
   multiSource?: string;
   /** Default value saat create */
   defaultValue?: unknown;
+  /**
+   * textarea: batas panjang + penghitung di bawah kolom. `countLines` = perkiraan
+   * jumlah baris di HP (mis. deskripsi ibadah, supaya tidak dilipat di Els App).
+   */
+  textLimit?: { maxChars: number; maxLines?: number; countLines?: (text: string) => number };
 }
 
 export interface ColumnConfig<T = Record<string, unknown>> {

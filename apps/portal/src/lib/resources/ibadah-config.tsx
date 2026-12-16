@@ -1,7 +1,7 @@
 import { jamZone, type CabangLabel } from '../tz-label';
 import Link from 'next/link';
 import { Eye } from 'lucide-react';
-import { createIbadahSchema, updateIbadahSchema } from '@ecc/shared-types';
+import { IBADAH_DESKRIPSI, createIbadahSchema, deskripsiBarisHp, updateIbadahSchema } from '@ecc/shared-types';
 import type { ResourceConfig } from '../crud-types';
 import { statusBadge, nestedField, dateLocal, chipText } from './render-helpers';
 
@@ -254,7 +254,13 @@ export const ibadahResource: ResourceConfig<Ibadah> = {
       helperText: 'Wajib jika ibadah online.',
       showIf: (v) => !!v.isOnline,
     },
-    { name: 'deskripsi', label: 'Deskripsi', type: 'textarea' },
+    {
+      name: 'deskripsi',
+      label: 'Deskripsi',
+      type: 'textarea',
+      helperText: `Singkat saja — maks ${IBADAH_DESKRIPSI.maxChars} karakter / ±${IBADAH_DESKRIPSI.maxLines} baris supaya tampil utuh di Els App (tanpa "Selengkapnya").`,
+      textLimit: { maxChars: IBADAH_DESKRIPSI.maxChars, maxLines: IBADAH_DESKRIPSI.maxLines, countLines: (t) => deskripsiBarisHp(t) },
+    },
     {
       name: 'isKidsIbadah',
       label: 'Ibadah anak (CKids)',

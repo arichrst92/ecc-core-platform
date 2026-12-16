@@ -20,6 +20,7 @@ interface Props {
 export function FieldRenderer({ field }: Props) {
   const {
     register,
+    watch,
     formState: { errors },
   } = useFormContext();
   const error = errors[field.name];
@@ -33,12 +34,16 @@ export function FieldRenderer({ field }: Props) {
         </span>
 
         {field.type === 'textarea' ? (
-          <textarea
-            {...register(field.name)}
-            placeholder={field.placeholder}
-            rows={3}
-            className="mt-1 w-full px-3 py-2 border border-neutral-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none"
-          />
+          <>
+            <textarea
+              {...register(field.name)}
+              placeholder={field.placeholder}
+              rows={3}
+              maxLength={field.textLimit?.maxChars}
+              className="mt-1 w-full px-3 py-2 border border-neutral-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none"
+            />
+            {field.textLimit ? <TextLimitCounter limit={field.textLimit} value={String(watch(field.name) ?? '')} /> : null}
+          </>
         ) : field.type === 'select' ? (
           <select
             {...register(field.name)}
@@ -629,5 +634,26 @@ function JemaatSinglePicker({ field }: { field: FieldConfig }) {
         </div>
       )}
     </div>
+  );
+}
+
+
+/** Penghitung karakter (+ perkiraan baris di HP) di bawah textarea ber-`textLimit`. */
+function TextLimitCounter({ limit, value }: { limit: NonNullable<FieldConfig['textLimit']>; value: string }) {
+  const chars = value.length;
+  const lines = limit.countLines && value.trim() ? limit.countLines(value) : 0;
+  const overLines = !!limit.maxLines && lines > limit.maxLines;
+  const nearChars = chars >= limit.maxChars * 0.9;
+  return (
+    <span className={`mt-1 flex justify-end gap-3 text-[11px] tabular-nums ${overLines ? 'text-red-600' : nearChars ? 'text-amber-700' : 'text-neutral-400'}`}>
+      {limit.maxLines && limit.countLines ? (
+        <span>
+          ±{lines}/{limit.maxLines} baris di HP
+        </span>
+      ) : null}
+      <span>
+        {chars}/{limit.maxChars} karakter
+      </span>
+    </span>
   );
 }

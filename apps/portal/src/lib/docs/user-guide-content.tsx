@@ -775,6 +775,7 @@ export const SECTIONS: Section[] = [
         title: 'Ibadah',
         items: [
           'Urutan tampil: geser urutan di daftar Ibadah — tab Ibadah & Beranda di app mengikuti urutan ini.',
+          'Deskripsi ibadah dibatasi 200 karakter / ±6 baris di HP (ada penghitung di bawah kolom) supaya tampil utuh di Els App tanpa dilipat "Selengkapnya". Ibadah lama yang deskripsinya lebih panjang perlu dipersingkat saat diedit berikutnya.',
           'Kolom Rating (Ya/Tidak) di daftar ibadah: matikan bila ibadah tersebut tidak perlu diulas. Kartu ulasan di tiket app ikut hilang.',
           'Jadwal Bulanan: pilih minggu ke-1 sampai ke-4 lalu harinya. Jam jadwal = jam di zona waktu cabang.',
           'Self check-in bawaan dibuka 15 menit sebelum mulai sampai 30 menit setelah ibadah/event selesai (petugas bisa scan sejak 30 menit sebelum mulai); jemaat juga bisa membatalkan self check-in yang salah dari tiket.',

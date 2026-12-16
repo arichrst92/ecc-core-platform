@@ -21,6 +21,31 @@ const kapasitasSeatSchema = z
   )
   .optional();
 
+/**
+ * Batas deskripsi ibadah (2026-12): di Els App deskripsi > ±6 baris dilipat dengan
+ * "Selengkapnya" — di Android lipatan itu kadang membuat teks menembus tombol.
+ * Deskripsi dibatasi supaya selalu tampil utuh tanpa dilipat (HP sempit ±34
+ * karakter per baris, teks 14 px).
+ */
+export const IBADAH_DESKRIPSI = { maxChars: 200, maxLines: 6, charsPerLine: 34 } as const;
+
+/** Perkiraan jumlah baris deskripsi di HP sempit (Enter = baris baru, baris panjang membungkus). */
+export function deskripsiBarisHp(text: string, charsPerLine: number = IBADAH_DESKRIPSI.charsPerLine): number {
+  return text
+    .trim()
+    .split(/\r?\n/)
+    .reduce((n, line) => n + Math.max(1, Math.ceil(line.trim().length / charsPerLine)), 0);
+}
+
+const ibadahDeskripsiSchema = z
+  .string()
+  .trim()
+  .max(IBADAH_DESKRIPSI.maxChars, `Deskripsi maksimal ${IBADAH_DESKRIPSI.maxChars} karakter supaya tampil utuh di Els App.`)
+  .refine(
+    (v) => !v || deskripsiBarisHp(v) <= IBADAH_DESKRIPSI.maxLines,
+    `Deskripsi maksimal ±${IBADAH_DESKRIPSI.maxLines} baris di HP — kurangi baris baru (Enter) atau persingkat.`,
+  );
+
 export const tipeJadwalSchema = z.enum(['WEEKLY', 'BIWEEKLY', 'MONTHLY', 'ONCE']);
 export const hariMingguSchema = z.enum(['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU']);
 
@@ -89,7 +114,7 @@ export const createIbadahSchema = z
     ...checkinWindowFields,
     // Rating & ulasan jemaat dari tiket (off = tidak muncul di app)
     allowReview: z.boolean().default(true),
-    deskripsi: emptyToUndefined(z.string().trim()),
+    deskripsi: emptyToUndefined(ibadahDeskripsiSchema),
   })
   .refine(
     // Hari wajib untuk Mingguan / Dua Mingguan / Bulanan. ONCE = sekali di tanggalMulai.
@@ -131,7 +156,7 @@ export const updateIbadahSchema = z.object({
   ...kidsPointFields,
   ...checkinWindowFields,
   allowReview: z.boolean().optional(),
-  deskripsi: emptyToNull(z.string().trim()),
+  deskripsi: emptyToNull(ibadahDeskripsiSchema),
   isActive: z.boolean().optional(),
 });
 export type UpdateIbadahInput = z.infer<typeof updateIbadahSchema>;

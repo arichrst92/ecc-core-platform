@@ -51,6 +51,7 @@ interface Form {
   areaIds: string[];
   homecellIds: string[];
   jemaatIds: string[];
+  tamuKategori: ('NEW_COMER' | 'VISITOR')[];
   channels: AnnouncementChannel[];
   waProvider: 'auto' | 'fonnte';
 }
@@ -64,15 +65,19 @@ const EMPTY: Form = {
   areaIds: [],
   homecellIds: [],
   jemaatIds: [],
+  tamuKategori: [],
   channels: ['IN_APP'],
   waProvider: 'auto',
 };
 interface Preview {
   total: number;
+  /** Jemaat pemakai Els App (In App & email). Server lama: tidak ada → = total. */
+  inApp?: number;
+  tamu?: { total: number; withWa: number };
   withWa: number;
   withEmail: number;
   waDelaySeconds: number;
-  sample: { id: string; nama: string; kode: string | null; cabang: string | null; hasWa: boolean; hasEmail: boolean }[];
+  sample: { id: string; nama: string; kode: string | null; cabang: string | null; hasWa: boolean; hasEmail: boolean; tamu?: string | null }[];
 }
 
 const errMsg = (e: any, d: string) => e?.response?.data?.error?.message ?? d;
@@ -156,6 +161,7 @@ export default function AnnouncementEditPage() {
       areaIds: a.areaIds,
       homecellIds: a.homecellIds,
       jemaatIds: a.jemaatIds,
+      tamuKategori: a.tamuKategori ?? [],
       channels: a.channels,
       waProvider: a.waProvider,
     });
@@ -186,7 +192,15 @@ export default function AnnouncementEditPage() {
   );
 
   // ---- pratinjau jumlah penerima
-  const audience = { audienceMode: f.audienceMode, combine: f.combine, cabangIds: f.cabangIds, areaIds: f.areaIds, homecellIds: f.homecellIds, jemaatIds: f.jemaatIds };
+  const audience = {
+    audienceMode: f.audienceMode,
+    combine: f.combine,
+    cabangIds: f.cabangIds,
+    areaIds: f.areaIds,
+    homecellIds: f.homecellIds,
+    jemaatIds: f.jemaatIds,
+    tamuKategori: f.tamuKategori,
+  };
   const dAudience = useDebounce(JSON.stringify(audience), 350);
   const preview = useQuery({
     queryKey: ['announcement-preview', dAudience],
@@ -200,6 +214,8 @@ export default function AnnouncementEditPage() {
     if (f.judul.trim().length < 3) return 'Judul minimal 3 karakter.';
     if (!f.isi.trim()) return 'Isi pesan wajib diisi.';
     if (!f.channels.length) return 'Pilih minimal satu kanal.';
+    if (f.audienceMode === 'FILTER' && f.tamuKategori.length && !f.channels.includes('WHATSAPP'))
+      return 'Penerima tamu (New Comer / Visitor) hanya bisa lewat WhatsApp — centang kanal WhatsApp.';
     for (const l of f.links) if ((l.label.trim() || l.url.trim()) && (!l.label.trim() || !/^https?:\/\/\S+\.\S+/i.test(l.url.trim()))) return 'Tombol link perlu label dan URL yang diawali https://';
     return null;
   }
@@ -448,7 +464,7 @@ export default function AnnouncementEditPage() {
       {/* Penerima */}
       <Card title="Penerima">
         <p className="text-xs text-neutral-500 mb-2">
-          Hanya jemaat yang sudah aktif di Els App (sudah masuk &amp; menyelesaikan pendaftaran di app). Jemaat yang belum memakai app tidak menerima pengumuman ini di kanal mana pun.
+          Hanya jemaat yang sudah aktif di Els App (sudah masuk &amp; menyelesaikan pendaftaran di app). Jemaat yang belum memakai app tidak menerima pengumuman ini di kanal mana pun. Tamu (New Comer / Visitor) bisa dipilih di mode Saring — hanya lewat WhatsApp.
         </p>
         <div className="flex flex-wrap items-center gap-3 mb-3">
           <Seg value={f.audienceMode} onChange={(v) => set('audienceMode', v)} disabled={readOnly} options={[['ALL', 'Semua pemakai Els App'], ['FILTER', 'Saring']]} />
@@ -480,6 +496,42 @@ export default function AnnouncementEditPage() {
               loading={jemaatSearch.loading}
               names={names}
             />
+            {/* Tamu (2026-12): belum memakai Els App → hanya lewat WhatsApp. */}
+            <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50/50 px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-neutral-800">Tamu</span>
+                {(
+                  [
+                    ['NEW_COMER', 'New Comer'],
+                    ['VISITOR', 'Visitor'],
+                  ] as const
+                ).map(([k, label]) => {
+                  const on = f.tamuKategori.includes(k);
+                  return (
+                    <label key={k} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer ${on ? 'border-violet-500 bg-violet-600 text-white' : 'border-neutral-300 bg-white text-neutral-700'}`}>
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={on}
+                        disabled={readOnly}
+                        onChange={() => set('tamuKategori', on ? f.tamuKategori.filter((x) => x !== k) : [...f.tamuKategori, k])}
+                      />
+                      {label}
+                    </label>
+                  );
+                })}
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                  <MessageCircle className="w-3.5 h-3.5" /> hanya WhatsApp
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-neutral-500">
+                Tamu belum memakai Els App, jadi hanya menerima lewat WhatsApp (In App & email tidak). Mengikuti saringan Cabang bila diisi; Area, Homecell &
+                Jemaat tidak berlaku untuk tamu. Satu nomor hanya dikirimi sekali.
+              </p>
+              {f.tamuKategori.length && !hasWa ? (
+                <p className="mt-1 text-[11px] font-semibold text-amber-700">Centang kanal WhatsApp di bawah supaya tamu menerima pengumuman ini.</p>
+              ) : null}
+            </div>
           </div>
         ) : null}
         <div className="grid grid-cols-3 gap-2 mt-3">
@@ -494,6 +546,11 @@ export default function AnnouncementEditPage() {
             </div>
           ))}
         </div>
+        {p?.tamu?.total ? (
+          <p className="text-[11px] text-violet-700 mt-1.5">
+            Termasuk {p.tamu.total.toLocaleString('id-ID')} tamu ({p.tamu.withWa.toLocaleString('id-ID')} punya nomor WA) — hanya lewat WhatsApp.
+          </p>
+        ) : null}
         {p && p.total > 0 ? (
           <div className="mt-2">
             <button type="button" onClick={() => setShowSample((x) => !x)} className="text-xs font-semibold text-brand-600 hover:underline">
@@ -504,6 +561,7 @@ export default function AnnouncementEditPage() {
                 {p.sample.map((s) => (
                   <div key={s.id} className="px-3 py-1.5 flex items-center gap-2">
                     <span className="flex-1 truncate">{s.nama}</span>
+                    {s.tamu ? <span className="text-[10px] font-semibold px-1.5 rounded-full bg-violet-100 text-violet-700">Tamu · {s.tamu}</span> : null}
                     <span className="text-[11px] text-neutral-400">{s.cabang}</span>
                     <MessageCircle className={`w-3.5 h-3.5 ${s.hasWa ? 'text-emerald-500' : 'text-neutral-300'}`} />
                     <Mail className={`w-3.5 h-3.5 ${s.hasEmail ? 'text-emerald-500' : 'text-neutral-300'}`} />
@@ -626,7 +684,8 @@ export default function AnnouncementEditPage() {
                 <li>
                   <b>{p.total.toLocaleString('id-ID')}</b> penerima
                 </li>
-                {f.channels.includes('IN_APP') ? <li>• In App: popup & daftar notifikasi ({p.total.toLocaleString('id-ID')})</li> : null}
+                {f.channels.includes('IN_APP') ? <li>• In App: popup & daftar notifikasi ({(p.inApp ?? p.total).toLocaleString('id-ID')})</li> : null}
+                {p.tamu?.total ? <li>• Termasuk {p.tamu.total.toLocaleString('id-ID')} tamu — hanya WhatsApp</li> : null}
                 {f.channels.includes('WHATSAPP') ? (
                   <li>
                     • WhatsApp: {p.withWa.toLocaleString('id-ID')} nomor, ±{durationLabel(p.withWa * p.waDelaySeconds)}
@@ -737,6 +796,7 @@ function Report({ a }: { a: AnnouncementItem }) {
               <div key={r.id} className="px-3 py-1.5">
                 <div className="flex items-center gap-2">
                   <span className="flex-1 truncate">{r.jemaat.nama}</span>
+                  {r.jemaat.tamu ? <span className="text-[10px] font-semibold px-1.5 rounded-full bg-violet-100 text-violet-700">Tamu · {r.jemaat.tamu}</span> : null}
                   <span className="text-[11px] text-neutral-400">{r.jemaat.cabang}</span>
                   <span className={`text-[11px] font-semibold ${tone}`}>{label}</span>
                 </div>

@@ -25,6 +25,8 @@ export interface AnnouncementItem {
   areaIds: string[];
   homecellIds: string[];
   jemaatIds: string[];
+  /** Tamu (2026-12): NEW_COMER / VISITOR — hanya mode Saring, hanya WhatsApp. */
+  tamuKategori?: ('NEW_COMER' | 'VISITOR')[];
   channels: AnnouncementChannel[];
   waProvider: 'auto' | 'fonnte';
   status: AnnouncementStatus;

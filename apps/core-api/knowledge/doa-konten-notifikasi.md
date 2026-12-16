@@ -33,6 +33,7 @@ summary: Alur prayer request & petugas doa, kritik & saran, konten broadcast (be
 
 ## Announcement (pengumuman)
 - Portal → **Announcement**: susun pengumuman ke penerima tertentu dan pantau pengiriman (halaman detail: konten | penerima & pengiriman).
+- **Tamu sebagai penerima (2026-12)**: di Penerima → Saring ada pilihan **Tamu: New Comer / Visitor**. Tamu belum memakai Els App, jadi **hanya menerima lewat WhatsApp** (kanal WhatsApp wajib dicentang; In App & email tidak). Tamu mengikuti saringan Cabang bila diisi (Area/Homecell/Jemaat tidak berlaku); nomor yang sama hanya dikirimi sekali (tamu sering memakai nomor keluarga). Di laporan penerima tamu berlabel "Tamu · New Comer / Visitor".
 - **Penerima hanya jemaat yang sudah aktif di Els App** (sudah masuk & menyelesaikan pendaftaran di app) — untuk semua kanal (in-app, WhatsApp, email). Jemaat yang belum memakai app tidak menerima pengumuman; "Semua pemakai Els App" = semua jemaat aktif yang sudah memakai app. (2026-11)
 
 ## Notifikasi

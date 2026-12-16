@@ -21,7 +21,7 @@ import { useDebounce } from '@/lib/use-debounce';
 import { ExportButtons, selectCls, useCabangOptions } from '@/components/report/report-ui';
 import { todayYmd } from '@/lib/dates';
 
-type Status = 'DIUNDANG' | 'TERLIBAT' | 'FOLLOWUP' | 'TERDAFTAR';
+type Status = 'DIUNDANG' | 'TERLIBAT' | 'FOLLOWUP' | 'TERDAFTAR' | 'TIDAK_TERGABUNG';
 type Kategori = 'VISITOR' | 'NEW_COMER';
 const KATEGORI_ORDER: Kategori[] = ['NEW_COMER', 'VISITOR'];
 const KATEGORI_LABEL: Record<Kategori, string> = { NEW_COMER: 'New Comer', VISITOR: 'Visitor' };
@@ -75,13 +75,15 @@ const STATUS_STYLE: Record<Status, string> = {
   TERLIBAT: 'bg-sky-100 text-sky-700',
   FOLLOWUP: 'bg-amber-100 text-amber-800',
   TERDAFTAR: 'bg-green-100 text-green-700',
+  TIDAK_TERGABUNG: 'bg-rose-100 text-rose-700',
 };
-const STATUS_ORDER: Status[] = ['DIUNDANG', 'TERLIBAT', 'FOLLOWUP', 'TERDAFTAR'];
+const STATUS_ORDER: Status[] = ['DIUNDANG', 'TERLIBAT', 'FOLLOWUP', 'TERDAFTAR', 'TIDAK_TERGABUNG'];
 const STATUS_LABEL: Record<Status, string> = {
   DIUNDANG: 'Diundang',
   TERLIBAT: 'Sudah terlibat event / ibadah',
   FOLLOWUP: 'Sedang di-follow-up ECC',
   TERDAFTAR: 'Sudah terdaftar di ECC',
+  TIDAK_TERGABUNG: 'Tidak tergabung di ECC',
 };
 
 const tgl = (iso: string | null) =>
@@ -199,7 +201,7 @@ export default function TamuPage() {
       ) : null}
 
       {/* Ringkasan per status (klik untuk filter) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <button
           onClick={() => {
             setStatus('');

@@ -1029,6 +1029,8 @@ export const SECTIONS: Section[] = [
           'Detail event → Walk-in: kategori Jemaat / New Comer / Visitor. Jemaat = data yang diisi langsung jadi jemaat (bukan tamu) di cabang event, pilih Jemaat Tetap atau New Comer (role mengikuti Onboarding Config). No HP + nama yang sudah terdaftar memakai data lama.',
           'Pengundang (opsional): cari jemaat berdasarkan nama (tamu masuk "Tamu Saya" pengundang & dihitung di Top pembawa jiwa baru) atau ketik nama bebas. Tampil "diajak …" di daftar peserta, Walk-In, export, dan daftar hadir scanner petugas.',
           'Kategori tamu (Visitor ↔ New Comer) bisa diubah langsung dari detail event & Kehadiran ibadah.',
+          'Tamu → status baru "Tidak tergabung di ECC" (mis. jemaat gereja lain / tidak berminat): diatur manual, tidak berubah otomatis walau tamu hadir lagi (kecuali mendaftar Els App / dijadikan jemaat), tidak menerima Announcement, tidak masuk antrean follow-up.',
+          'Broadcast → Announcement → Penerima → Saring: pilihan Tamu (New Comer / Visitor) — tamu menerima hanya lewat WhatsApp (kanal WhatsApp wajib dicentang), mengikuti saringan Cabang bila diisi; satu nomor hanya dikirimi sekali. Laporan penerima memberi label "Tamu · New Comer / Visitor".',
           'Jemaat: pencarian ikut menampilkan tamu yang sudah memakai Els App; di profil tamu ada tombol "Jadikan jemaat" (Jemaat Tetap / New Comer). Cek Duplikat: tombol "Satukan riwayat tamu" bila pendaftar baru ternyata pernah tercatat sebagai tamu.',
           'Tamu yang mendaftar Els App dengan nomor & nama yang sama otomatis menjadi jemaat dengan riwayatnya.',
         ],

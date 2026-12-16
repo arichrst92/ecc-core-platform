@@ -4,13 +4,17 @@
  *   TERLIBAT   — sudah hadir di ibadah, event, atau homecell (otomatis dari kehadiran)
  *   FOLLOWUP   — sedang di-follow-up tim ECC (diatur admin)
  *   TERDAFTAR  — sudah terdaftar di ECC (otomatis saat tamu daftar Els App)
+ *   TIDAK_TERGABUNG — tidak tergabung di ECC (diatur admin / petugas follow-up, 2026-12):
+ *                 mis. jemaat gereja lain / tidak berminat. Tidak dinaikkan otomatis oleh
+ *                 kehadiran; tidak ikut antrean follow-up & tidak menerima Announcement.
+ *                 App ≤ 2.5.1 tidak mengenal nilai ini → kirim lewat `appTamuStatus`.
  *
  * Status efektif = status tersimpan (admin) yang dinaikkan otomatis dari
  * fakta: sudah daftar Els App → TERDAFTAR; sudah hadir → minimal TERLIBAT.
  */
 import { prisma } from '@ecc/database';
 
-export const TAMU_STATUSES = ['DIUNDANG', 'TERLIBAT', 'FOLLOWUP', 'TERDAFTAR'] as const;
+export const TAMU_STATUSES = ['DIUNDANG', 'TERLIBAT', 'FOLLOWUP', 'TERDAFTAR', 'TIDAK_TERGABUNG'] as const;
 export type TamuStatus = (typeof TAMU_STATUSES)[number];
 
 export const TAMU_STATUS_LABEL: Record<TamuStatus, string> = {
@@ -18,9 +22,10 @@ export const TAMU_STATUS_LABEL: Record<TamuStatus, string> = {
   TERLIBAT: 'Sudah terlibat ibadah / event / homecell',
   FOLLOWUP: 'Sedang di-follow-up ECC',
   TERDAFTAR: 'Sudah terdaftar di ECC',
+  TIDAK_TERGABUNG: 'Tidak tergabung di ECC',
 };
 
-const RANK: Record<TamuStatus, number> = { DIUNDANG: 0, TERLIBAT: 1, FOLLOWUP: 2, TERDAFTAR: 3 };
+const RANK: Record<TamuStatus, number> = { DIUNDANG: 0, TERLIBAT: 1, FOLLOWUP: 2, TERDAFTAR: 3, TIDAK_TERGABUNG: 4 };
 
 export function normTamuStatus(v: string | null | undefined): TamuStatus {
   return (TAMU_STATUSES as readonly string[]).includes(v ?? '') ? (v as TamuStatus) : 'DIUNDANG';
@@ -34,8 +39,23 @@ export function effectiveTamuStatus(p: {
 }): TamuStatus {
   if (!p.isTamu) return 'TERDAFTAR';
   const stored = normTamuStatus(p.stored);
+  // Keputusan manual — tidak dinaikkan otomatis oleh kehadiran.
+  if (stored === 'TIDAK_TERGABUNG') return stored;
   const auto: TamuStatus = p.hasAttended ? 'TERLIBAT' : 'DIUNDANG';
   return RANK[stored] >= RANK[auto] ? stored : auto;
+}
+
+/** Status yang dikenal Els App ≤ 2.5.1 (STATUS_STYLE di app tanpa cadangan → nilai baru membuat layar error). */
+const APP_KNOWN: readonly string[] = ['DIUNDANG', 'TERLIBAT', 'FOLLOWUP', 'TERDAFTAR'];
+
+/**
+ * Status untuk respons Els App: nilai baru (TIDAK_TERGABUNG) dikirim sebagai status
+ * otomatis (Diundang / Sudah terlibat) supaya app lama tidak error; nilai asli di
+ * `statusAsli` + `statusLabel` (teks) untuk app build berikutnya.
+ */
+export function appTamuStatus(status: TamuStatus, hasAttended: boolean): { status: TamuStatus; statusAsli: TamuStatus; statusLabel: string } {
+  const safe: TamuStatus = APP_KNOWN.includes(status) ? status : hasAttended ? 'TERLIBAT' : 'DIUNDANG';
+  return { status: safe, statusAsli: status, statusLabel: TAMU_STATUS_LABEL[status] };
 }
 
 export interface TamuAttendance {

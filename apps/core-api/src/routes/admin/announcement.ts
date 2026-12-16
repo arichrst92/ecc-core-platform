@@ -44,6 +44,8 @@ const audienceSchema = z.object({
   areaIds: z.array(z.string().uuid()).max(500).default([]),
   homecellIds: z.array(z.string().uuid()).max(1000).default([]),
   jemaatIds: z.array(z.string().uuid()).max(2000).default([]),
+  // Tamu (2026-12): hanya mode Saring, hanya WhatsApp.
+  tamuKategori: z.array(z.enum(['NEW_COMER', 'VISITOR'])).max(2).default([]),
 });
 const linkSchema = z.object({ label: z.string().trim().min(1).max(60), url: z.string().trim().url().max(500).regex(/^https?:\/\//i, 'URL harus http(s)') });
 const bodySchema = z
@@ -227,6 +229,10 @@ announcementRouter.post('/:id/send', menuWrite, async (req, res) => {
   const input = sendSchema.parse(req.body ?? {});
   const channels = a.channels.filter((c) => (ANNOUNCEMENT_CHANNELS as string[]).includes(c));
   if (!channels.length) throw BadRequest('Pilih minimal satu kanal.');
+  const withTamu = a.audienceMode === 'FILTER' && a.tamuKategori.length > 0;
+  if (withTamu && !channels.includes('WHATSAPP')) {
+    throw BadRequest('Penerima tamu (New Comer / Visitor) hanya bisa lewat WhatsApp — centang kanal WhatsApp.');
+  }
   const preview = await previewAudience(
     {
       audienceMode: a.audienceMode === 'FILTER' ? 'FILTER' : 'ALL',
@@ -235,10 +241,12 @@ announcementRouter.post('/:id/send', menuWrite, async (req, res) => {
       areaIds: a.areaIds,
       homecellIds: a.homecellIds,
       jemaatIds: a.jemaatIds,
+      tamuKategori: a.tamuKategori,
     },
     0,
   );
   if (preview.total === 0) throw BadRequest('Tidak ada penerima yang cocok dengan saringan ini.');
+  if (preview.inApp === 0 && !channels.includes('WHATSAPP')) throw BadRequest('Tidak ada penerima untuk kanal yang dipilih.');
 
   let scheduledAt = new Date();
   if (input.mode === 'schedule') {
@@ -285,6 +293,7 @@ announcementRouter.post('/:id/duplicate', menuWrite, async (req, res) => {
       areaIds: a.areaIds,
       homecellIds: a.homecellIds,
       jemaatIds: a.jemaatIds,
+      tamuKategori: a.tamuKategori,
       channels: a.channels,
       waProvider: a.waProvider,
       slug: makeSlug(judul),
@@ -305,8 +314,10 @@ announcementRouter.get('/:id/recipients', menuRead, async (req, res) => {
   const channel = typeof req.query.channel === 'string' ? req.query.channel : '';
   const status = typeof req.query.status === 'string' ? req.query.status.toUpperCase() : '';
   const where: Prisma.AnnouncementRecipientWhereInput = { announcementId: a.id };
-  if (channel === 'WHATSAPP' && status) where.waStatus = status;
-  if (channel === 'EMAIL' && status) where.emailStatus = status;
+  // Hanya penerima kanal itu (tamu = hanya WhatsApp → tidak muncul di In App / Email).
+  if (channel === 'WHATSAPP') where.waStatus = status ? status : { not: null };
+  if (channel === 'EMAIL') where.emailStatus = status ? status : { not: null };
+  if (channel === 'IN_APP') where.inAppStatus = { not: null };
   if (channel === 'IN_APP' && status === 'READ') where.readAt = { not: null };
   const [rows, total] = await Promise.all([
     prisma.announcementRecipient.findMany({
@@ -324,14 +335,24 @@ announcementRouter.get('/:id/recipients', menuRead, async (req, res) => {
         emailError: true,
         emailAt: true,
         readAt: true,
-        jemaat: { select: { id: true, namaLengkap: true, kode: true, cabang: { select: { nama: true } } } },
+        jemaat: { select: { id: true, namaLengkap: true, kode: true, isTamu: true, tamuKategori: true, cabang: { select: { nama: true } } } },
       },
     }),
     prisma.announcementRecipient.count({ where }),
   ]);
   res.json({
     success: true,
-    data: rows.map((r) => ({ ...r, jemaat: { id: r.jemaat.id, nama: r.jemaat.namaLengkap, kode: r.jemaat.kode, cabang: r.jemaat.cabang?.nama ?? null } })),
+    data: rows.map((r) => ({
+      ...r,
+      jemaat: {
+        id: r.jemaat.id,
+        nama: r.jemaat.namaLengkap,
+        kode: r.jemaat.kode,
+        cabang: r.jemaat.cabang?.nama ?? null,
+        // Tamu (hanya WhatsApp): label kategori.
+        tamu: r.jemaat.isTamu ? (r.jemaat.tamuKategori === 'NEW_COMER' ? 'New Comer' : 'Visitor') : null,
+      },
+    })),
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
   });
 });

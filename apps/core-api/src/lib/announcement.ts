@@ -28,6 +28,8 @@ export interface AudienceInput {
   areaIds: string[];
   homecellIds: string[];
   jemaatIds: string[];
+  /** Tamu (2026-12): NEW_COMER / VISITOR — hanya mode Saring, hanya WhatsApp. */
+  tamuKategori?: string[];
 }
 
 /** Jeda antar pesan WA (ms). Default 4 dtk — bisa diatur ANNOUNCEMENT_WA_DELAY_MS. */
@@ -85,9 +87,35 @@ export function audienceWhere(a: AudienceInput): Prisma.JemaatWhereInput {
   return { AND: [base, a.combine === 'AND' ? { AND: conds } : { OR: conds }] };
 }
 
+/**
+ * Tamu penerima (2026-12) — hanya mode Saring & bila kategori dipilih. Tamu aktif
+ * (belum jadi jemaat), kategori New Comer / Visitor (kosong = Visitor), mengikuti
+ * saringan Cabang bila diisi (Area / Homecell / Jemaat tidak berlaku untuk tamu).
+ * Tamu tidak memakai Els App → hanya WhatsApp (nomor = noHp atau nomor kontak bersama).
+ */
+export function tamuAudienceWhere(a: AudienceInput): Prisma.JemaatWhereInput | null {
+  const kat = (a.tamuKategori ?? []).filter((k) => k === 'NEW_COMER' || k === 'VISITOR');
+  if (a.audienceMode !== 'FILTER' || !kat.length) return null;
+  const katConds: Prisma.JemaatWhereInput[] = [];
+  if (kat.includes('NEW_COMER')) katConds.push({ tamuKategori: 'NEW_COMER' });
+  if (kat.includes('VISITOR')) katConds.push({ OR: [{ tamuKategori: null }, { tamuKategori: { not: 'NEW_COMER' } }] });
+  return {
+    isTamu: true,
+    isActive: true,
+    dataPurgedAt: null,
+    // Tamu berstatus "Tidak tergabung di ECC" tidak dikirimi pengumuman (2026-12).
+    AND: [{ OR: [{ tamuStatus: null }, { tamuStatus: { not: 'TIDAK_TERGABUNG' } }] }],
+    ...(a.cabangIds.length ? { cabangId: { in: a.cabangIds } } : {}),
+    OR: katConds,
+  };
+}
+const tamuPhone = (j: { noHp: string | null; noHpKontak?: string | null }) => j.noHp ?? j.noHpKontak ?? null;
+
 export async function previewAudience(a: AudienceInput, sample = 100) {
   const where = audienceWhere(a);
-  const [total, withWa, withEmail, rows] = await Promise.all([
+  const tWhere = tamuAudienceWhere(a);
+  const tamuSel = { id: true, namaLengkap: true, kode: true, noHp: true, noHpKontak: true, tamuKategori: true, cabang: { select: { nama: true } } } as const;
+  const [total, withWa, withEmail, rows, tamuTotal, tamuWithWa, tamuRows] = await Promise.all([
     prisma.jemaat.count({ where }),
     prisma.jemaat.count({ where: { AND: [where, { noHp: { not: null } }] } }),
     prisma.jemaat.count({ where: { AND: [where, { email: { not: null } }] } }),
@@ -97,12 +125,29 @@ export async function previewAudience(a: AudienceInput, sample = 100) {
       orderBy: { namaLengkap: 'asc' },
       select: { id: true, namaLengkap: true, kode: true, noHp: true, email: true, cabang: { select: { nama: true } } },
     }),
+    tWhere ? prisma.jemaat.count({ where: tWhere }) : Promise.resolve(0),
+    tWhere ? prisma.jemaat.count({ where: { AND: [tWhere, { OR: [{ noHp: { not: null } }, { noHpKontak: { not: null } }] }] } }) : Promise.resolve(0),
+    tWhere && sample > 0 ? prisma.jemaat.findMany({ where: tWhere, take: sample, orderBy: { namaLengkap: 'asc' }, select: tamuSel }) : Promise.resolve([]),
   ]);
   return {
-    total,
-    withWa,
+    // total = jemaat + tamu; In App & email hanya jemaat (inApp), WhatsApp keduanya.
+    total: total + tamuTotal,
+    inApp: total,
+    withWa: withWa + tamuWithWa,
     withEmail,
-    sample: rows.map((r) => ({ id: r.id, nama: r.namaLengkap, kode: r.kode, cabang: r.cabang?.nama ?? null, hasWa: !!r.noHp, hasEmail: !!r.email })),
+    tamu: { total: tamuTotal, withWa: tamuWithWa },
+    sample: [
+      ...rows.map((r) => ({ id: r.id, nama: r.namaLengkap, kode: r.kode, cabang: r.cabang?.nama ?? null, hasWa: !!r.noHp, hasEmail: !!r.email, tamu: null as string | null })),
+      ...tamuRows.map((r) => ({
+        id: r.id,
+        nama: r.namaLengkap,
+        kode: r.kode,
+        cabang: r.cabang?.nama ?? null,
+        hasWa: !!tamuPhone(r),
+        hasEmail: false,
+        tamu: r.tamuKategori === 'NEW_COMER' ? 'New Comer' : 'Visitor',
+      })),
+    ],
   };
 }
 
@@ -167,17 +212,20 @@ async function materialize(id: string): Promise<number> {
   if (claim.count !== 1) return 0;
 
   const channels = new Set(a.channels as AnnouncementChannel[]);
-  const people = await prisma.jemaat.findMany({
-    where: audienceWhere({
-      audienceMode: a.audienceMode === 'FILTER' ? 'FILTER' : 'ALL',
-      combine: a.combine === 'AND' ? 'AND' : 'OR',
-      cabangIds: a.cabangIds,
-      areaIds: a.areaIds,
-      homecellIds: a.homecellIds,
-      jemaatIds: a.jemaatIds,
-    }),
-    select: { id: true, noHp: true, email: true },
-  });
+  const aud: AudienceInput = {
+    audienceMode: a.audienceMode === 'FILTER' ? 'FILTER' : 'ALL',
+    combine: a.combine === 'AND' ? 'AND' : 'OR',
+    cabangIds: a.cabangIds,
+    areaIds: a.areaIds,
+    homecellIds: a.homecellIds,
+    jemaatIds: a.jemaatIds,
+    tamuKategori: a.tamuKategori,
+  };
+  const people = await prisma.jemaat.findMany({ where: audienceWhere(aud), select: { id: true, noHp: true, email: true } });
+  const tWhere = tamuAudienceWhere(aud);
+  const tamu = tWhere ? await prisma.jemaat.findMany({ where: tWhere, select: { id: true, noHp: true, noHpKontak: true } }) : [];
+  // Satu nomor WA cukup sekali (tamu sering memakai nomor keluarga / pengundang).
+  const waSeen = new Set(people.map((p) => p.noHp).filter((x): x is string => !!x));
 
   const CHUNK = 1000;
   for (let i = 0; i < people.length; i += CHUNK) {
@@ -206,9 +254,22 @@ async function materialize(id: string): Promise<number> {
       });
     }
   }
-  await prisma.announcement.update({ where: { id: a.id }, data: { recipientCount: people.length } });
-  logger.info({ announcementId: a.id, recipients: people.length, channels: [...channels] }, '[announcement] dikirim (materialize)');
-  return people.length;
+  // Tamu: hanya WhatsApp (tanpa In App / email).
+  if (tamu.length && channels.has('WHATSAPP')) {
+    const rows = tamu.map((t) => {
+      const hp = tamuPhone(t);
+      const dup = !!hp && waSeen.has(hp);
+      if (hp) waSeen.add(hp);
+      return { announcementId: a.id, jemaatId: t.id, inAppStatus: null, emailStatus: null, waStatus: hp && !dup ? 'PENDING' : 'SKIPPED' };
+    });
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      await prisma.announcementRecipient.createMany({ data: rows.slice(i, i + CHUNK), skipDuplicates: true });
+    }
+  }
+  const count = people.length + (channels.has('WHATSAPP') ? tamu.length : 0);
+  await prisma.announcement.update({ where: { id: a.id }, data: { recipientCount: count } });
+  logger.info({ announcementId: a.id, recipients: count, tamu: tamu.length, channels: [...channels] }, '[announcement] dikirim (materialize)');
+  return count;
 }
 
 async function sendEmails(a: { id: string; judul: string; isi: string; bannerUrl: string | null; links: unknown }, deadline: number) {
@@ -256,10 +317,12 @@ async function sendWa(
   while (Date.now() + WA_DELAY_MS < deadline) {
     const r = await prisma.announcementRecipient.findFirst({
       where: { announcementId: a.id, waStatus: 'PENDING' },
-      select: { id: true, jemaat: { select: { noHp: true } } },
+      select: { id: true, jemaat: { select: { noHp: true, noHpKontak: true } } },
     });
     if (!r) break;
-    if (!r.jemaat.noHp) {
+    // Tamu bisa memakai nomor kontak bersama (noHpKontak).
+    const hp = tamuPhone(r.jemaat);
+    if (!hp) {
       await prisma.announcementRecipient.update({ where: { id: r.id }, data: { waStatus: 'SKIPPED' } });
       continue;
     }
@@ -267,7 +330,7 @@ async function sendWa(
     const claim = await prisma.announcementRecipient.updateMany({ where: { id: r.id, waStatus: 'PENDING' }, data: { waStatus: 'SENDING' } });
     if (claim.count !== 1) continue;
     try {
-      await sendWhatsAppTextVia(provider, r.jemaat.noHp, message);
+      await sendWhatsAppTextVia(provider, hp, message);
       await prisma.announcementRecipient.update({ where: { id: r.id }, data: { waStatus: 'SENT', waAt: new Date(), waError: null } });
       sent++;
     } catch (err) {

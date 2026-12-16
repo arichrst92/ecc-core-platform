@@ -703,6 +703,7 @@ ${summaryCards([
   [TAMU_STATUS_LABEL.TERLIBAT, count('TERLIBAT')],
   [TAMU_STATUS_LABEL.FOLLOWUP, count('FOLLOWUP')],
   [TAMU_STATUS_LABEL.TERDAFTAR, count('TERDAFTAR')],
+  [TAMU_STATUS_LABEL.TIDAK_TERGABUNG, count('TIDAK_TERGABUNG')],
   ['Visitor', rows.filter((x) => x.kategori === 'VISITOR').length],
   ['New Comer', rows.filter((x) => x.kategori === 'NEW_COMER').length],
 ])}

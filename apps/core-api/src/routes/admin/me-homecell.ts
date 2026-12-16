@@ -30,7 +30,7 @@ import { Router, type Request } from 'express';
 import { homecellSegmenSchema, isHomecellKategori, meUpdateHomecellSchema } from '@ecc/shared-types';
 import { createReportToken, REPORT_LINK_TTL_SEC } from '../../lib/report-link.js';
 import { kategoriKey, memberPhoneError, resolveTamu, tamuInputSchema } from '../../lib/tamu.js';
-import { TAMU_STATUS_LABEL, effectiveTamuStatus, tamuAttendance, tamuHasAttended } from '../../lib/tamu-status.js';
+import { appTamuStatus, effectiveTamuStatus, tamuAttendance, tamuHasAttended } from '../../lib/tamu-status.js';
 import { apiBase } from '../../lib/worship.js';
 import { privacyGate } from '../../lib/privacy.js';
 import { cariPotensialMember, usiaDari } from '../../lib/potensial-member.js';
@@ -890,8 +890,7 @@ meHomecellRouter.get('/:id/tamu', async (req, res) => {
         catatan: r.catatan,
         addedAt: r.createdAt,
         addedBy: r.addedBy,
-        status,
-        statusLabel: TAMU_STATUS_LABEL[status],
+        ...appTamuStatus(status, tamuHasAttended(a)),
         kehadiran: a?.kehadiran ?? 0,
         kehadiranHomecell: a?.kehadiranHomecell ?? 0,
         terakhirHomecell: a?.terakhirHomecell ?? null,

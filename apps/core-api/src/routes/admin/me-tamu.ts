@@ -20,7 +20,7 @@ import { prisma } from '@ecc/database';
 import { Forbidden, NotFound, Unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { kategoriKey, memberPhoneError, resolveTamu, sameNama, tamuInputSchema } from '../../lib/tamu.js';
-import { TAMU_STATUSES, TAMU_STATUS_LABEL, effectiveTamuStatus, tamuAttendance, tamuHasAttended } from '../../lib/tamu-status.js';
+import { TAMU_STATUSES, TAMU_STATUS_LABEL, appTamuStatus, effectiveTamuStatus, tamuAttendance, tamuHasAttended } from '../../lib/tamu-status.js';
 
 export const meTamuRouter = Router();
 
@@ -67,8 +67,8 @@ meTamuRouter.get('/', async (req, res) => {
         ...tamu,
         tamuKategori: kategoriKey(tamu.tamuKategori),
         addedAt: r.createdAt,
-        status,
-        statusLabel: TAMU_STATUS_LABEL[status],
+        // App ≤ 2.5.1 hanya mengenal 4 status → TIDAK_TERGABUNG dikirim aman (lihat appTamuStatus).
+        ...appTamuStatus(status, tamuHasAttended(a)),
         kehadiran: a?.kehadiran ?? 0,
         kehadiranHomecell: a?.kehadiranHomecell ?? 0,
         terakhirHomecell: a?.terakhirHomecell ?? null,
@@ -255,8 +255,7 @@ meTamuRouter.get('/followup', async (req, res) => {
         isTamu: r.isTamu,
         cabang: r.cabang,
         tamuKategori: kategoriKey(r.tamuKategori),
-        status,
-        statusLabel: TAMU_STATUS_LABEL[status],
+        ...appTamuStatus(status, tamuHasAttended(a)),
         catatan: r.tamuCatatan,
         followupSejak: r.tamuFollowupAt,
         kehadiran: a?.kehadiran ?? 0,

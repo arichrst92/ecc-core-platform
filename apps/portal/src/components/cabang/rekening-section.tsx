@@ -108,7 +108,7 @@ export function RekeningSection({ cabangId }: { cabangId: string }) {
 
   return (
     <div className="bg-white border border-neutral-200 rounded-xl p-5">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
           <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
             <Wallet className="w-4 h-4 text-amber-600" />

@@ -13,7 +13,7 @@ import { audit } from '../../lib/audit.js';
 import { saveCabangRekeningQris, deleteCabangRekeningQris } from '../../lib/storage.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { jemaatWhereForStage } from '../../lib/spiritual-journey.js';
-import { buildOccupancy, weekSunday } from '../../lib/attendance-report.js';
+import { buildEventReport, buildOccupancy, weekSunday } from '../../lib/attendance-report.js';
 import { todayWib } from '../../lib/last-attendance.js';
 import { sendCsv } from '../../lib/print-report.js';
 import { renderCabangReportHtml } from '../../lib/cabang-report-html.js';
@@ -261,13 +261,6 @@ async function computeCabangStats(req: Request) {
       tanggalIbadah: { gte: from, lte: to },
     },
   });
-  const totalEventCheckin = await prisma.eventParticipation.count({
-    where: {
-      jemaat: { cabangId: cabang.id },
-      status: 'HADIR',
-      event: { tanggalMulai: { gte: from, lte: to } },
-    },
-  });
 
   // ============== Top Ibadah ==============
   const topIbadahGroup = await prisma.reservasi.groupBy({
@@ -299,8 +292,12 @@ async function computeCabangStats(req: Request) {
     };
   });
 
-  // ============== Top Event ==============
-  // Untuk event di periode, count partisipasi HADIR per event (jemaat dari cabang ini)
+  // ============== Event — rumus sama dengan Laporan Event & detail event (2026-12) ==============
+  // Event yang berlangsung (sebagian) di periode. Event cabang ini dihitung SEMUA pesertanya
+  // (angka = Laporan Event dengan saringan cabang); event sinode/umum hanya peserta dari
+  // cabang ini (tanpa kuota → % hadir dibanding pendaftar cabang ini).
+  // Total pendaftar = tidak batal + Auto Ketidakhadiran; kehadiran = hadir ÷ kuota (tanpa kuota:
+  // ÷ total pendaftar), hanya event yang mencatat kehadiran & sudah dimulai.
   const eventsDiPeriode = await prisma.event.findMany({
     where: {
       OR: [
@@ -308,7 +305,10 @@ async function computeCabangStats(req: Request) {
         { cabangId: null, sinodeId: cabang.sinodeId },
         { cabangId: null, sinodeId: null },
       ],
-      tanggalMulai: { gte: from, lte: to },
+      AND: [
+        { tanggalMulai: { lte: to } },
+        { OR: [{ tanggalSelesai: { gte: from } }, { tanggalSelesai: null, tanggalMulai: { gte: from } }] },
+      ],
     },
     select: {
       id: true,
@@ -320,51 +320,100 @@ async function computeCabangStats(req: Request) {
       cabangId: true,
     },
     orderBy: { tanggalMulai: 'desc' },
+    take: 500,
   });
   const eventIds = eventsDiPeriode.map((e) => e.id);
   const ownEventIds = new Set(eventsDiPeriode.filter((e) => e.cabangId === cabang.id).map((e) => e.id));
-  const eventPartisipasi = eventIds.length
-    ? await prisma.eventParticipation.groupBy({
-        by: ['eventId', 'status'],
+  const otherEventIds = eventIds.filter((id) => !ownEventIds.has(id));
+  const evRows = eventIds.length
+    ? await prisma.eventParticipation.findMany({
         where: {
-          eventId: { in: eventIds },
-          jemaat: { cabangId: cabang.id },
+          OR: [
+            { eventId: { in: [...ownEventIds] } },
+            ...(otherEventIds.length ? [{ eventId: { in: otherEventIds }, jemaat: { cabangId: cabang.id } }] : []),
+          ],
         },
-        _count: { _all: true },
+        select: {
+          eventId: true,
+          status: true,
+          checkinMethod: true,
+          guestSource: true,
+          invitedByJemaatId: true,
+          cancelReason: true,
+          registeredAt: true,
+          attendedAt: true,
+          jemaat: { select: { id: true, namaLengkap: true, noHp: true, noHpKontak: true, isTamu: true, tamuKategori: true } },
+        },
       })
     : [];
+  const nowTs = Date.now();
+  const tracked = new Set(eventsDiPeriode.filter((e) => e.butuhKehadiran && e.tanggalMulai.getTime() <= nowTs).map((e) => e.id));
+  const evReport = buildEventReport(
+    eventIds,
+    evRows,
+    tracked,
+    new Map(eventsDiPeriode.map((e) => [e.id, ownEventIds.has(e.id) ? e.quotaPeserta : null])),
+  );
+  const evById = new Map(evReport.events.map((r) => [r.eventId, r]));
+  const statusCount = new Map<string, { bayar: number; daftar: number }>();
+  for (const r of evRows) {
+    const x = statusCount.get(r.eventId) ?? { bayar: 0, daftar: 0 };
+    if (r.status === 'BAYAR' || r.status === 'MENUNGGU_VERIFIKASI') x.bayar++;
+    else if (r.status === 'DAFTAR') x.daftar++;
+    statusCount.set(r.eventId, x);
+  }
   const topEvent = eventsDiPeriode
     .map((e) => {
-      const rows = eventPartisipasi.filter((p) => p.eventId === e.id);
-      const sum = (st: string[]) => rows.filter((r) => st.includes(r.status)).reduce((a, b) => a + b._count._all, 0);
-      const hadir = sum(['HADIR']);
-      // BAYAR / MENUNGGU_VERIFIKASI = status lama (pembayaran kini di EventDonation) → tetap terdaftar.
-      const bayar = sum(['BAYAR', 'MENUNGGU_VERIFIKASI']);
-      const daftar = sum(['DAFTAR']);
-      const batal = sum(['BATAL']);
-      // Total = peserta terdaftar (tanpa yang batal).
-      const total = hadir + bayar + daftar;
+      const r = evById.get(e.id)!;
+      const sc = statusCount.get(e.id) ?? { bayar: 0, daftar: 0 };
       return {
         eventId: e.id,
         judul: e.judul,
         tanggalMulai: e.tanggalMulai,
         tanggalSelesai: e.tanggalSelesai,
         butuhKehadiran: e.butuhKehadiran,
-        kapasitas: e.quotaPeserta,
-        hadir,
-        bayar,
-        daftar,
-        batal,
-        totalPartisipasi: total,
-        persenHadir: e.butuhKehadiran && total ? Math.round((hadir / total) * 100) : null,
+        kapasitas: ownEventIds.has(e.id) ? e.quotaPeserta : null,
+        hadir: r.hadir,
+        hadirWalkIn: r.hadirWalkIn,
+        bayar: sc.bayar,
+        daftar: sc.daftar,
+        /** Belum hadir = masih terdaftar tapi belum check-in. */
+        belumHadir: Math.max(0, r.aktif - r.hadir),
+        batal: r.batal,
+        batalRincian: r.batalRincian,
+        /** Total pendaftar (termasuk Auto Ketidakhadiran) — sama dengan Laporan Event. */
+        totalPartisipasi: r.terdaftar,
+        persenHadir: r.persenHadir,
+        /** Pembanding % hadir: kuota event, atau total pendaftar bila tanpa kuota. */
+        basisHadir: r.kuota ? ('KUOTA' as const) : ('PENDAFTAR' as const),
+        tamuHadir: r.tamuHadir,
         milikCabang: ownEventIds.has(e.id),
       };
     })
     // Event sinode/global hanya ditampilkan bila ada jemaat cabang ini yang ikut.
     .filter((e) => e.milikCabang || e.totalPartisipasi + e.batal > 0)
-    .sort((a, b) => b.totalPartisipasi - a.totalPartisipasi);
+    .sort((a, b) => +new Date(b.tanggalMulai) - +new Date(a.tanggalMulai));
   const eventRelevan = topEvent.length;
-  topEvent.splice(10);
+  const sumEv = (f: (e: (typeof topEvent)[number]) => number) => topEvent.reduce((n, e) => n + f(e), 0);
+  const trackedRel = topEvent.filter((e) => tracked.has(e.eventId));
+  const basisRel = trackedRel.reduce((n, e) => n + (e.kapasitas ?? e.totalPartisipasi), 0);
+  const eventRingkasan = {
+    event: eventRelevan,
+    eventCabang: topEvent.filter((e) => e.milikCabang).length,
+    terdaftar: sumEv((e) => e.totalPartisipasi),
+    hadir: sumEv((e) => e.hadir),
+    hadirWalkIn: sumEv((e) => e.hadirWalkIn),
+    belumHadir: sumEv((e) => e.belumHadir),
+    tamuHadir: sumEv((e) => e.tamuHadir),
+    batal: sumEv((e) => e.batal),
+    batalRincian: {
+      NO_SHOW: sumEv((e) => e.batalRincian.NO_SHOW),
+      MANDIRI: sumEv((e) => e.batalRincian.MANDIRI),
+      ADMIN: sumEv((e) => e.batalRincian.ADMIN + e.batalRincian.FORM_AUTO + e.batalRincian.LAINNYA),
+    },
+    persenHadir: basisRel ? Math.round((trackedRel.reduce((n, e) => n + e.hadir, 0) / basisRel) * 100) : null,
+    eventTanpaPersen: topEvent.filter((e) => !tracked.has(e.eventId)).length,
+  };
 
   // ============== Time series — kehadiran per tanggal ==============
   // Aggregate per hari. Pakai SQL groupBy supaya cepat.
@@ -476,7 +525,7 @@ async function computeCabangStats(req: Request) {
 
   // ============== Reservasi status breakdown ==============
   const reservasiStatusBreakdown = await prisma.reservasi.groupBy({
-    by: ['status'],
+    by: ['status', 'cancelReason', 'checkinMethod'],
     where: {
       ibadah: { cabangId: cabang.id },
       tanggalIbadah: { gte: from, lte: to },
@@ -484,8 +533,24 @@ async function computeCabangStats(req: Request) {
     _count: { _all: true },
   });
   const statusMap = { JOIN: 0, RESERVE: 0, CANCEL: 0 } as Record<string, number>;
+  // Rekap pendaftar ibadah (2026-12) — rumus sama dengan Kehadiran ibadah: total = tidak batal +
+  // Auto Ketidakhadiran; batal dirinci Auto Ketidakhadiran / Batal Mandiri / Dibatalkan Admin.
+  const ibadahRekap = { terdaftar: 0, hadir: 0, pelayan: 0, belumHadir: 0, batal: { NO_SHOW: 0, MANDIRI: 0, ADMIN: 0 } };
   for (const r of reservasiStatusBreakdown) {
-    statusMap[r.status] = r._count._all;
+    const c = r._count._all;
+    statusMap[r.status] = (statusMap[r.status] ?? 0) + c;
+    if (r.status === 'JOIN') {
+      ibadahRekap.hadir += c;
+      ibadahRekap.terdaftar += c;
+      if (r.checkinMethod === 'PELAYAN') ibadahRekap.pelayan += c;
+    } else if (r.status === 'RESERVE') {
+      ibadahRekap.belumHadir += c;
+      ibadahRekap.terdaftar += c;
+    } else if (r.cancelReason === 'NO_SHOW') {
+      ibadahRekap.batal.NO_SHOW += c;
+      ibadahRekap.terdaftar += c;
+    } else if (r.cancelReason === 'SELF') ibadahRekap.batal.MANDIRI += c;
+    else ibadahRekap.batal.ADMIN += c;
   }
 
   const executive = await computeExecutive(cabang.id, from, to);
@@ -513,16 +578,19 @@ async function computeCabangStats(req: Request) {
         eventDiPeriode: eventRelevan,
         eventSemua: eventDiPeriodeCount,
         totalIbadahCheckin,
-        totalEventCheckin,
+        // Kehadiran event = hadir di event cabang ini (semua peserta) + jemaat cabang ini di event sinode/umum.
+        totalEventCheckin: eventRingkasan.hadir,
         totalHomecellPertemuan,
         totalHomecellKehadiran,
       },
       topIbadah,
       topEvent,
+      eventRingkasan,
       timeSeries: trend,
       timeSeriesPerPekan: perPekan,
       homecells: homecellSummary,
       reservasiStatusBreakdown: statusMap,
+      ibadahRekap,
       executive,
   };
 }
@@ -909,17 +977,38 @@ cabangRouter.get('/:id/stats/export', async (req, res) => {
       ['IBADAH TERPOPULER', 'Kategori', 'Kehadiran'],
       ...d.topIbadah.map((i) => [i.ibadahNama, i.kategori ?? '', i.kehadiran]),
       [],
-      ['EVENT (jemaat cabang ini)', 'Tanggal', 'Event', 'Terdaftar', 'Hadir', '% hadir', 'Batal', 'Belum hadir'],
+      ['EVENT (cabang ini: semua peserta · sinode/umum: peserta dari cabang ini)'],
+      ['Event', 'Tanggal', 'Jenis', 'Kuota', 'Total pendaftar', 'Hadir', 'Hadir walk-in', '% hadir', 'Dibanding', 'Belum hadir', 'Auto Ketidakhadiran', 'Batal Mandiri', 'Dibatalkan Admin'],
       ...d.topEvent.map((e) => [
         e.judul,
         new Date(e.tanggalMulai).toISOString().slice(0, 10),
         e.milikCabang ? 'Cabang ini' : 'Sinode / umum',
+        e.kapasitas ?? '',
         e.totalPartisipasi,
         e.hadir,
+        e.hadirWalkIn,
         e.persenHadir ?? '',
-        e.batal,
-        e.daftar + e.bayar,
+        e.basisHadir === 'KUOTA' ? 'kuota' : 'total pendaftar',
+        e.belumHadir,
+        e.batalRincian.NO_SHOW,
+        e.batalRincian.MANDIRI,
+        e.batalRincian.ADMIN + e.batalRincian.FORM_AUTO + e.batalRincian.LAINNYA,
       ]),
+      [
+        'Total',
+        '',
+        `${d.eventRingkasan.event} event`,
+        '',
+        d.eventRingkasan.terdaftar,
+        d.eventRingkasan.hadir,
+        d.eventRingkasan.hadirWalkIn,
+        d.eventRingkasan.persenHadir ?? '',
+        '',
+        d.eventRingkasan.belumHadir,
+        d.eventRingkasan.batalRincian.NO_SHOW,
+        d.eventRingkasan.batalRincian.MANDIRI,
+        d.eventRingkasan.batalRincian.ADMIN,
+      ],
       [],
       ['HOMECELL', 'Zona', 'Anggota', 'Anggota baru', 'Pertemuan', 'Pertemuan belum diabsen', 'Kehadiran', 'Rata-rata hadir (%)'],
       ...d.homecells.map((h) => [h.nama, h.area, h.memberAktif, h.memberBaru, h.scheduleCount, h.pertemuanTanpaAbsen, h.totalAttendance, h.avgAttendancePercent ?? '']),

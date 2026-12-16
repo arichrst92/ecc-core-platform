@@ -32,6 +32,7 @@ import {
   LayoutDashboard,
   Church,
   Landmark,
+  ClipboardList,
 } from 'lucide-react';
 import { PersonaTabs, type PersonaTab } from '@/components/ui/persona-tabs';
 import { usePersistentState } from '@/lib/use-persistent-state';
@@ -81,12 +82,31 @@ interface CabangStats {
     hadir: number;
     bayar: number;
     daftar: number;
+    /** Total pendaftar (termasuk Auto Ketidakhadiran) — sama dengan Laporan Event. */
     totalPartisipasi: number;
     /** Server baru (opsional). */
     batal?: number;
     persenHadir?: number | null;
     milikCabang?: boolean;
+    hadirWalkIn?: number;
+    belumHadir?: number;
+    basisHadir?: 'KUOTA' | 'PENDAFTAR';
+    batalRincian?: { NO_SHOW: number; MANDIRI: number; ADMIN: number; FORM_AUTO: number; LAINNYA: number };
   }>;
+  eventRingkasan?: {
+    event: number;
+    eventCabang: number;
+    terdaftar: number;
+    hadir: number;
+    hadirWalkIn: number;
+    belumHadir: number;
+    tamuHadir: number;
+    batal: number;
+    batalRincian: { NO_SHOW: number; MANDIRI: number; ADMIN: number };
+    persenHadir: number | null;
+    eventTanpaPersen: number;
+  };
+  ibadahRekap?: { terdaftar: number; hadir: number; pelayan: number; belumHadir: number; batal: { NO_SHOW: number; MANDIRI: number; ADMIN: number } };
   timeSeries: Array<{ tanggal: string; ibadahCheckin: number; eventCheckin: number }>;
   timeSeriesPerPekan?: boolean;
   homecells: Array<{
@@ -270,10 +290,10 @@ export default function CabangDetailPage() {
       </Link>
 
       {/* Header */}
-      <div className="bg-white border border-neutral-200 rounded-xl p-6">
+      <div className="bg-white border border-neutral-200 rounded-xl p-4 sm:p-6">
         <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold text-neutral-900 flex items-center gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-neutral-900 flex flex-wrap items-center gap-2">
               <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white inline-flex items-center justify-center shadow-sm">
                 <Building2 className="w-5 h-5" />
               </span>
@@ -333,7 +353,7 @@ export default function CabangDetailPage() {
             className="px-2 py-1.5 border border-neutral-300 rounded text-sm bg-white"
           />
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {PERIODE_PRESETS.map((p) => (
             <button
               key={p.label}
@@ -344,7 +364,7 @@ export default function CabangDetailPage() {
             </button>
           ))}
         </div>
-        <div className="ml-auto flex items-center gap-3 flex-wrap">
+        <div className="sm:ml-auto flex items-center gap-3 flex-wrap">
           <span className="text-xs text-neutral-500">
             {formatDateID(stats.periode.from)} – {formatDateID(stats.periode.to)} ({stats.periode.days} hari)
           </span>
@@ -483,76 +503,95 @@ export default function CabangDetailPage() {
               <ReservasiDonut data={stats.reservasiStatusBreakdown} />
             </Card>
           </div>
+          {stats.ibadahRekap ? <IbadahRekapCard r={stats.ibadahRekap} /> : null}
         </div>
       ) : null}
 
       {tab === 'event' ? (
         <div className="space-y-4">
-          {/* Top event */}
+          {/* Ringkasan — rumus sama dengan Laporan Event & detail event (2026-12) */}
+          {stats.eventRingkasan ? <EventRingkasan r={stats.eventRingkasan} /> : null}
           <Card
             icon={Megaphone}
             title="Partisipasi Event"
-            subtitle="Event cabang ini + event sinode/umum yang diikuti jemaat cabang ini. Angka = peserta dari cabang ini."
+            subtitle="Event cabang ini dihitung semua pesertanya (sama dengan Laporan Event); event sinode/umum hanya peserta dari cabang ini. Total pendaftar termasuk yang batal otomatis karena tidak hadir; kehadiran dibanding kuota (tanpa kuota: total pendaftar)."
           >
             {stats.topEvent.length === 0 ? (
-              <p className="text-sm text-neutral-400 italic text-center py-6">
-                Belum ada event di periode ini.
-              </p>
+              <p className="text-sm text-neutral-400 italic text-center py-6">Belum ada event di periode ini.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="border-b border-neutral-200 text-neutral-500">
-                    <tr>
-                      <th className="text-left py-2 px-2 font-medium">Event</th>
-                      <th className="text-left py-2 px-2 font-medium w-32">Tanggal</th>
-                      <th className="text-right py-2 px-2 font-medium w-20">Terdaftar</th>
-                      <th className="text-right py-2 px-2 font-medium w-16">Hadir</th>
-                      <th className="text-right py-2 px-2 font-medium w-20">% hadir</th>
-                      <th className="text-right py-2 px-2 font-medium w-16">Batal</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {stats.topEvent.map((e) => (
-                      <tr key={e.eventId} className="border-b border-neutral-100 hover:bg-neutral-50">
-                        <td className="py-2 px-2">
-                          <Link
-                            href={`/dashboard/event/${e.eventId}`}
-                            className="text-brand-600 hover:underline font-medium"
-                          >
-                            {e.judul}
-                          </Link>
-                          {e.kapasitas && (
-                            <span className="ml-1.5 text-[10px] text-neutral-400">
-                              (max {e.kapasitas})
-                            </span>
-                          )}
-                          {e.butuhKehadiran && (
-                            <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] bg-green-100 text-green-700 rounded">
-                              Absensi
-                            </span>
-                          )}
-                          {e.milikCabang === false && (
-                            <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] bg-neutral-100 text-neutral-600 rounded">Sinode / umum</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-2 text-neutral-600">
-                          {formatDateID(e.tanggalMulai)}
-                        </td>
-                        <td className="py-2 px-2 text-right tabular-nums text-neutral-900 font-semibold">
-                          {e.totalPartisipasi}
-                        </td>
-                        <td className="py-2 px-2 text-right tabular-nums text-green-700 font-semibold">
-                          {e.hadir}
-                        </td>
-                        <td className="py-2 px-2 text-right tabular-nums text-neutral-600">
-                          {e.persenHadir == null ? '—' : `${e.persenHadir}%`}
-                        </td>
-                        <td className="py-2 px-2 text-right tabular-nums text-red-600">{e.batal || ''}</td>
+              <>
+                {/* HP: kartu */}
+                <div className="md:hidden divide-y divide-neutral-100">
+                  {stats.topEvent.map((e) => (
+                    <div key={e.eventId} className="py-2.5">
+                      <Link href={`/dashboard/event/${e.eventId}`} className="text-sm font-semibold text-brand-600 hover:underline break-words">
+                        {e.judul}
+                      </Link>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-500">
+                        <span>{formatDateID(e.tanggalMulai)}</span>
+                        {e.kapasitas ? <span>· kuota {e.kapasitas}</span> : null}
+                        <EventBadges e={e} />
+                      </div>
+                      <div className="mt-1.5 grid grid-cols-4 gap-1.5 text-center">
+                        <MiniStat label="Pendaftar" value={String(e.totalPartisipasi)} />
+                        <MiniStat label={e.hadirWalkIn ? `Hadir (${e.hadirWalkIn} walk-in)` : 'Hadir'} value={String(e.hadir)} />
+                        <MiniStat label={e.basisHadir === 'KUOTA' ? '% vs kuota' : '% hadir'} value={e.persenHadir == null ? '—' : `${e.persenHadir}%`} />
+                        <MiniStat label="Batal" value={String(e.batal ?? 0)} />
+                      </div>
+                      <BatalLine e={e} />
+                    </div>
+                  ))}
+                </div>
+                {/* Layar lebar: tabel */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full min-w-[820px] text-sm">
+                    <thead className="border-b border-neutral-200 text-neutral-500">
+                      <tr>
+                        <th className="text-left py-2 px-2 font-medium">Event</th>
+                        <th className="text-left py-2 px-2 font-medium w-28">Tanggal</th>
+                        <th className="text-right py-2 px-2 font-medium w-16">Kuota</th>
+                        <th className="text-right py-2 px-2 font-medium w-24" title="Termasuk Auto Ketidakhadiran">
+                          Pendaftar
+                        </th>
+                        <th className="text-right py-2 px-2 font-medium w-24">Hadir</th>
+                        <th className="text-right py-2 px-2 font-medium w-20" title="Dibanding kuota (tanpa kuota: total pendaftar)">
+                          % hadir
+                        </th>
+                        <th className="text-right py-2 px-2 font-medium w-20">Belum hadir</th>
+                        <th className="text-left py-2 px-2 font-medium w-44">Batal</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {stats.topEvent.map((e) => (
+                        <tr key={e.eventId} className="border-b border-neutral-100 hover:bg-neutral-50 align-top">
+                          <td className="py-2 px-2">
+                            <Link href={`/dashboard/event/${e.eventId}`} className="text-brand-600 hover:underline font-medium">
+                              {e.judul}
+                            </Link>
+                            <div className="mt-0.5 flex flex-wrap gap-1">
+                              <EventBadges e={e} />
+                            </div>
+                          </td>
+                          <td className="py-2 px-2 text-neutral-600">{formatDateID(e.tanggalMulai)}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-neutral-500">{e.kapasitas ?? '—'}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-neutral-900 font-semibold">{e.totalPartisipasi}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-green-700 font-semibold">
+                            {e.hadir}
+                            {e.hadirWalkIn ? <div className="text-[10px] font-normal text-amber-700">{e.hadirWalkIn} walk-in</div> : null}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums text-neutral-700" title={e.basisHadir === 'KUOTA' ? 'Dibanding kuota' : 'Dibanding total pendaftar'}>
+                            {e.persenHadir == null ? '—' : `${e.persenHadir}%`}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums text-neutral-500">{e.belumHadir ?? e.daftar + e.bayar}</td>
+                          <td className="py-2 px-2">
+                            <BatalLine e={e} compact />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </Card>
         </div>
@@ -574,7 +613,7 @@ export default function CabangDetailPage() {
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[640px] text-sm">
                   <thead className="border-b border-neutral-200 text-neutral-500">
                     <tr>
                       <th className="text-left py-2 px-2 font-medium">Homecell</th>
@@ -721,7 +760,7 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-white border border-neutral-200 rounded-xl p-5">
+    <div className="bg-white border border-neutral-200 rounded-xl p-3 sm:p-5 min-w-0">
       <div className="mb-4">
         <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
           <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white inline-flex items-center justify-center shadow-sm shrink-0">
@@ -1061,5 +1100,73 @@ function MiniStat({ label, value }: { label: string; value: string }) {
       <div className="text-lg font-bold text-neutral-900 tabular-nums">{value}</div>
       <div className="text-[10px] text-neutral-500">{label}</div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ event (2026-12)
+type TopEventRow = CabangStats['topEvent'][number];
+
+function EventBadges({ e }: { e: TopEventRow }) {
+  return (
+    <>
+      {e.butuhKehadiran ? <span className="inline-block px-1.5 py-0.5 text-[10px] bg-green-100 text-green-700 rounded">Absensi</span> : null}
+      {e.milikCabang === false ? <span className="inline-block px-1.5 py-0.5 text-[10px] bg-neutral-100 text-neutral-600 rounded">Sinode / umum · peserta cabang ini</span> : null}
+    </>
+  );
+}
+
+function BatalLine({ e, compact }: { e: TopEventRow; compact?: boolean }) {
+  const b = e.batalRincian;
+  if (!b) return e.batal ? <span className="text-xs text-red-600">{e.batal}</span> : null;
+  const admin = b.ADMIN + b.FORM_AUTO + b.LAINNYA;
+  const parts = [
+    b.NO_SHOW ? `${b.NO_SHOW} Auto Ketidakhadiran` : null,
+    b.MANDIRI ? `${b.MANDIRI} Batal Mandiri` : null,
+    admin ? `${admin} Dibatalkan Admin` : null,
+  ].filter(Boolean);
+  if (!parts.length) return compact ? <span className="text-xs text-neutral-300">—</span> : null;
+  return <div className={`text-[11px] text-red-600 ${compact ? '' : 'mt-1'}`}>{parts.join(' · ')}</div>;
+}
+
+function EventRingkasan({ r }: { r: NonNullable<CabangStats['eventRingkasan']> }) {
+  const n = (v: number) => v.toLocaleString('id-ID');
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl p-3 sm:p-5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <MiniStat label={`Event (${n(r.eventCabang)} milik cabang)`} value={n(r.event)} />
+        <MiniStat label="Total pendaftar" value={n(r.terdaftar)} />
+        <MiniStat label={r.hadirWalkIn ? `Hadir (${n(r.hadirWalkIn)} walk-in)` : 'Hadir'} value={n(r.hadir)} />
+        <MiniStat label="Kehadiran" value={r.persenHadir == null ? '—' : `${r.persenHadir}%`} />
+      </div>
+      <p className="mt-3 text-[11px] leading-5 text-neutral-500">
+        Total pendaftar = masih terdaftar + batal otomatis karena tidak hadir. Kehadiran = hadir ÷ kuota (event tanpa kuota: ÷ total pendaftar), hanya event yang mencatat
+        kehadiran & sudah dimulai{r.eventTanpaPersen ? ` (${n(r.eventTanpaPersen)} event tidak dihitung)` : ''}. Belum hadir {n(r.belumHadir)} · tamu hadir {n(r.tamuHadir)} · batal:{' '}
+        <span className="text-red-600">
+          {n(r.batalRincian.NO_SHOW)} Auto Ketidakhadiran · {n(r.batalRincian.MANDIRI)} Batal Mandiri · {n(r.batalRincian.ADMIN)} Dibatalkan Admin
+        </span>
+        .
+      </p>
+    </div>
+  );
+}
+
+function IbadahRekapCard({ r }: { r: NonNullable<CabangStats['ibadahRekap']> }) {
+  const n = (v: number) => v.toLocaleString('id-ID');
+  return (
+    <Card
+      icon={ClipboardList}
+      title="Rekap Pendaftar Ibadah"
+      subtitle="Rumus sama dengan Kehadiran ibadah: total = masih terdaftar + batal otomatis karena tidak hadir. Pelayan yang bertugas dicatat hadir otomatis (Pelayanan)."
+    >
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <MiniStat label="Total pendaftar" value={n(r.terdaftar)} />
+        <MiniStat label={r.pelayan ? `Hadir (${n(r.pelayan)} pelayan)` : 'Hadir'} value={n(r.hadir)} />
+        <MiniStat label="Belum hadir" value={n(r.belumHadir)} />
+        <MiniStat label="Batal" value={n(r.batal.NO_SHOW + r.batal.MANDIRI + r.batal.ADMIN)} />
+      </div>
+      <p className="mt-3 text-[11px] text-red-600">
+        {n(r.batal.NO_SHOW)} Auto Ketidakhadiran · {n(r.batal.MANDIRI)} Batal Mandiri · {n(r.batal.ADMIN)} Dibatalkan Admin
+      </p>
+    </Card>
   );
 }

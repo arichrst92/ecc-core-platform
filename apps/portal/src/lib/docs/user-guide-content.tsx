@@ -1043,6 +1043,7 @@ export const SECTIONS: Section[] = [
           'Detail event → tab Recap: gambar ringkasan untuk jemaat (16:9 / 9:16) — lihat bagian Ibadah & Event.',
           'Detail event & daftar peserta rapi di HP (nama + status satu baris, tombol aksi rata kanan, judul & alamat tidak terpotong).',
           'Daftarkan jemaat ke event dari Portal tidak dibatasi kuota.',
+          'Detail cabang → tab Event: angka sama dengan Laporan Event — total pendaftar termasuk Auto Ketidakhadiran, kehadiran dibanding kuota, hadir walk-in, rincian batal (Auto Ketidakhadiran / Batal Mandiri / Dibatalkan Admin), semua event di periode (bukan hanya 10 teratas). Event milik cabang dihitung semua pesertanya; event sinode/umum hanya peserta dari cabang itu. Tab Ibadah: kotak Rekap Pendaftar Ibadah (termasuk pelayan). Tampilan HP dirapikan (kartu event, tabel bisa digeser).',
           'CKids point: penukaran hadiah & beri point manual aman bila dilakukan bersamaan (saldo & stok tidak bisa minus, tidak tercatat dobel). Foto katalog & riwayat di app memakai thumbnail (scroll lebih ringan di Android).',
           'Ulasan tiket: keluarga / pengajak tamu boleh memberi ulasan di tiket anggotanya (satu ulasan per tiket) — tampil di Els App build berikutnya.',
         ],

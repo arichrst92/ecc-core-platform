@@ -275,13 +275,25 @@ export function renderCabangReportHtml(d: CabangStats, opts: { isMobileUa: boole
         : '<p class="muted">Belum ada penukaran.</p>'
     }</div></div>`;
 
+  // Rumus sama dengan Laporan Event (2026-12): total pendaftar termasuk Auto Ketidakhadiran,
+  // % hadir dibanding kuota (tanpa kuota: total pendaftar).
+  const er = d.eventRingkasan;
   const eventTable = d.topEvent.length
-    ? `<table><thead><tr><th>Event</th><th>Tanggal</th><th class="r">Terdaftar</th><th class="r">Hadir</th><th class="r">% hadir</th><th class="r">Batal</th></tr></thead><tbody>${d.topEvent
+    ? `<p class="muted small" style="margin:0 0 6px">${n(er.event)} event · total pendaftar ${n(er.terdaftar)} · hadir ${n(er.hadir)}${
+        er.hadirWalkIn ? ` (walk-in ${n(er.hadirWalkIn)})` : ''
+      }${er.persenHadir == null ? '' : ` · kehadiran ${er.persenHadir}%`} · Auto Ketidakhadiran ${n(er.batalRincian.NO_SHOW)} · Batal Mandiri ${n(
+        er.batalRincian.MANDIRI,
+      )} · Dibatalkan Admin ${n(er.batalRincian.ADMIN)}. Event cabang ini = semua peserta; event sinode/umum = peserta dari cabang ini.</p>
+      <table><thead><tr><th>Event</th><th>Tanggal</th><th class="r">Kuota</th><th class="r">Total pendaftar</th><th class="r">Hadir</th><th class="r">% hadir</th><th class="r">Auto tdk hadir</th><th class="r">Batal mandiri / admin</th></tr></thead><tbody>${d.topEvent
         .map(
           (e) =>
-            `<tr><td>${esc(e.judul)}${e.milikCabang ? '' : ' <span class="muted">(sinode/umum)</span>'}</td><td>${fmtTgl(new Date(e.tanggalMulai).toISOString().slice(0, 10))}</td><td class="r b">${e.totalPartisipasi}</td><td class="r b ok">${e.hadir}</td><td class="r">${
+            `<tr><td>${esc(e.judul)}${e.milikCabang ? '' : ' <span class="muted">(sinode/umum)</span>'}</td><td>${fmtTgl(new Date(e.tanggalMulai).toISOString().slice(0, 10))}</td><td class="r">${
+              e.kapasitas ?? '—'
+            }</td><td class="r b">${e.totalPartisipasi}</td><td class="r b ok">${e.hadir}${e.hadirWalkIn ? ` <span class="muted">(${e.hadirWalkIn} walk-in)</span>` : ''}</td><td class="r">${
               e.persenHadir == null ? '—' : `${e.persenHadir}%`
-            }</td><td class="r">${e.batal || ''}</td></tr>`,
+            }</td><td class="r">${e.batalRincian.NO_SHOW || ''}</td><td class="r">${
+              e.batalRincian.MANDIRI + e.batalRincian.ADMIN + e.batalRincian.FORM_AUTO + e.batalRincian.LAINNYA || ''
+            }</td></tr>`,
         )
         .join('')}</tbody></table>`
     : '<p class="muted">Tidak ada event di periode ini.</p>';

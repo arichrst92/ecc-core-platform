@@ -66,6 +66,16 @@ const GENERIC: Record<string, { title: string; body: string }> = {
   PRAYER_PRAYED: { title: 'Pokok doa', body: 'Pokok doa Anda sudah didoakan. Buka Els App untuk melihat.' },
   TAMU_FOLLOWUP_ASSIGNED: { title: 'Tamu', body: 'Ada tamu yang ditugaskan untuk Anda follow-up.' },
 };
+/** Penyesuaian isi khusus push: kode jemput CKids tidak ditampilkan di layar kunci. */
+function pushBody(type: string, body: string): string {
+  if (type === 'CKIDS_CHECKIN') return body.replace(/Kode jemput:\s*\S+?\.(\s|$)/i, 'Kode jemput ada di Els App.$1');
+  return body;
+}
+/** Umur pesan bila HP sedang mati / offline: pengingat 12 jam, lainnya 3 hari. */
+function ttlFor(group: PushGroup): number {
+  return group === 'REMINDER' ? 12 * 3600 : 3 * 86_400;
+}
+
 /** Jenis yang tidak boleh bergambar (privasi; foto anak tidak muncul di layar kunci). */
 const NO_IMAGE = new Set(['CKIDS_CHECKIN', 'CKIDS_PICKUP', 'POINT_EARNED', 'POINT_ADJUSTED', 'GIFT_REDEEMED', ...Object.keys(GENERIC)]);
 
@@ -151,6 +161,7 @@ type ExpoMessage = {
   priority: 'high';
   channelId: string;
   data: Record<string, unknown>;
+  ttl: number;
   badge?: number;
   richContent?: { image: string };
   mutableContent?: boolean;
@@ -167,7 +178,7 @@ async function postWithRetry(url: string, payload: unknown, tries = 3): Promise<
   let wait = 1000;
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(url, { method: 'POST', headers: headers(), body: JSON.stringify(payload) });
+      const r = await fetch(url, { method: 'POST', headers: headers(), body: JSON.stringify(payload), signal: AbortSignal.timeout(20_000) });
       if ((r.status === 429 || r.status >= 500) && i < tries - 1) throw new Error(`HTTP ${r.status}`);
       const j = (await r.json().catch(() => null)) as unknown;
       if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { fatal: true, body: j });
@@ -262,7 +273,7 @@ export async function sendPush(recipients: PushRecipient[], p: PushPayload): Pro
     const out = { hp: 0, ok: 0, failed: 0 };
     const generic = GENERIC[p.type];
     const title = (generic?.title ?? p.title).slice(0, 120);
-    const body = (generic?.body ?? p.body).slice(0, 300);
+    const body = (generic?.body ?? pushBody(p.type, p.body)).slice(0, 300);
     const image = generic ? null : (p.image ?? null);
     const meta = compactMeta(p.metadata);
 
@@ -284,6 +295,7 @@ export async function sendPush(recipients: PushRecipient[], p: PushPayload): Pro
           sound: 'default',
           priority: 'high',
           channelId: group.toLowerCase(),
+          ttl: ttlFor(group),
           data: {
             type: p.type,
             actionUrl: p.actionUrl ?? null,

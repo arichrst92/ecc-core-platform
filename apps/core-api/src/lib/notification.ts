@@ -135,8 +135,26 @@ export async function createNotification(args: CreateNotifArgs): Promise<void> {
   if (ch.push) void pushFor([{ jemaatId: args.jemaatId, notificationId }], args);
 }
 
+// Batas push bersamaan dari notifikasi biasa (loop besar → antre, tidak membanjiri DB / Expo).
+const PUSH_CONCURRENCY = 6;
+let pushActive = 0;
+const pushQueue: (() => void)[] = [];
+async function pushSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (pushActive >= PUSH_CONCURRENCY) await new Promise<void>((r) => pushQueue.push(r));
+  pushActive++;
+  try {
+    return await fn();
+  } finally {
+    pushActive--;
+    pushQueue.shift()?.();
+  }
+}
+
 /** Push ke HP (Els App 2.5.2+) — fire-and-forget, gambar otomatis dari metadata. */
 async function pushFor(recipients: { jemaatId: string; notificationId: string | null }[], args: Omit<CreateNotifArgs, 'jemaatId'>) {
+  return pushSlot(() => pushForInner(recipients, args));
+}
+async function pushForInner(recipients: { jemaatId: string; notificationId: string | null }[], args: Omit<CreateNotifArgs, 'jemaatId'>) {
   try {
     const image = await imageForNotification(args.type, args.metadata);
     await sendPush(recipients, { type: args.type, title: args.title, body: args.body, actionUrl: args.actionUrl, metadata: args.metadata, image });
@@ -273,7 +291,8 @@ export async function notifyScheduled(args: {
       logger.error({ err: e instanceof Error ? e.message : String(e) }, '[notification] notifyScheduled in-app gagal');
     }
   }
-  if (ch.push && (await claimDedup(`push:${args.dedupKey}`))) {
+  // Hanya jemaat yang punya HP terdaftar (hindari baris dedup untuk semua reservasi).
+  if (ch.push && (await prisma.pushToken.count({ where: { jemaatId: args.jemaatId } })) > 0 && (await claimDedup(`push:${args.dedupKey}`))) {
     await pushFor([{ jemaatId: args.jemaatId, notificationId }], { type: args.inAppType, title: args.title, body: args.body, actionUrl: args.actionUrl, metadata: args.metadata });
   }
   if ((ch.email || ch.waFallbackEmail) && (await claimDedup(`email:${args.dedupKey}`))) {

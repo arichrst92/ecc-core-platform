@@ -164,6 +164,12 @@ export async function runPushBroadcastJob(): Promise<{ sent: number }> {
   if (sending) return { sent: 0 };
   sending = true;
   try {
+    // Proses terputus (server restart) saat mengirim → tandai GAGAL supaya tidak menggantung.
+    const stale = new Date(Date.now() - 60 * 60_000);
+    await prisma.pushBroadcast.updateMany({
+      where: { status: 'MENGIRIM', OR: [{ jadwalAt: null, createdAt: { lt: stale } }, { jadwalAt: { lt: stale } }] },
+      data: { status: 'GAGAL' },
+    });
     const due = await prisma.pushBroadcast.findMany({
       where: { status: 'TERJADWAL', OR: [{ jadwalAt: null }, { jadwalAt: { lte: new Date() } }] },
       select: { id: true },

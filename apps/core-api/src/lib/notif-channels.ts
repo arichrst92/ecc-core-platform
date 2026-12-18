@@ -26,6 +26,8 @@ export interface NotifCatalogItem {
   waType: string | null;
   /** Default in-app bila belum diatur (= perilaku lama). */
   inAppDefault: boolean;
+  /** Default push bila belum diatur (bawaan = ikut In-app). */
+  pushDefault?: boolean;
 }
 
 const I = (key: string, label: string, group: NotifGroup, wa = false): NotifCatalogItem => ({
@@ -39,8 +41,9 @@ const I = (key: string, label: string, group: NotifGroup, wa = false): NotifCata
 
 export const NOTIF_CATALOG: NotifCatalogItem[] = [
   // Pengingat & ucapan — dulu hanya WhatsApp (in-app default mati).
-  { key: 'IBADAH_REMINDER_H1', label: 'Pengingat ibadah H-1', group: 'reminder', inAppType: 'IBADAH_REMINDER', waType: 'IBADAH_REMINDER_H1', inAppDefault: false },
-  { key: 'EVENT_REMINDER_H1', label: 'Pengingat event H-1', group: 'reminder', inAppType: 'EVENT_REMINDER', waType: 'EVENT_REMINDER_H1', inAppDefault: false },
+  // Push pengingat H-1 bawaan AKTIF (2.5.2) walau in-app mati — ajakan izin di app menjanjikan pengingat.
+  { key: 'IBADAH_REMINDER_H1', label: 'Pengingat ibadah H-1', group: 'reminder', inAppType: 'IBADAH_REMINDER', waType: 'IBADAH_REMINDER_H1', inAppDefault: false, pushDefault: true },
+  { key: 'EVENT_REMINDER_H1', label: 'Pengingat event H-1', group: 'reminder', inAppType: 'EVENT_REMINDER', waType: 'EVENT_REMINDER_H1', inAppDefault: false, pushDefault: true },
   { key: 'BIRTHDAY_GREETING', label: 'Ucapan ulang tahun', group: 'reminder', inAppType: 'BIRTHDAY_GREETING', waType: 'BIRTHDAY_GREETING', inAppDefault: false },
   // Ibadah & event
   I('EVENT_REGISTERED', 'Pendaftaran event diterima', 'ibadah_event', true),
@@ -164,7 +167,7 @@ export async function channelsFor(key: string): Promise<Channels> {
     inApp,
     email: row?.email ?? false,
     waFallbackEmail: row?.waFallbackEmail ?? false,
-    push: row?.push ?? inApp,
+    push: row?.push ?? item?.pushDefault ?? inApp,
   };
 }
 
@@ -190,7 +193,7 @@ export async function listNotifChannels() {
       group: c.group,
       supports: { inApp: !!c.inAppType, whatsapp: !!w, email: !!c.inAppType, push: !!c.inAppType },
       inApp,
-      push: c.inAppType ? (row?.push ?? inApp) : false,
+      push: c.inAppType ? (row?.push ?? c.pushDefault ?? inApp) : false,
       /** Isi push dibuat umum di layar kunci (jenis sensitif). */
       pushPrivat: c.inAppType ? PUSH_PRIVATE.has(c.inAppType) : false,
       whatsapp: !!w?.isEnabled,

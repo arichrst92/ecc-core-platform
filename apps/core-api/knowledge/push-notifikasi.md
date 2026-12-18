@@ -14,6 +14,7 @@ summary: Mulai Els App 2.5.2 notifikasi lonceng juga dikirim sebagai push ke HP.
 - **Ketuk push** → app membuka layar terkait (tiket, event, kabar, konseling, dll.) dan menandainya sudah dibaca. Belum login → setelah login. Data sudah tidak ada → daftar lonceng.
 - **Saat app sedang dibuka**, push tampil sebagai banner kecil di atas layar (bukan notifikasi sistem).
 - **Layar kunci:** kabar jemaat, konseling, catatan keuangan, prayer request, dan tamu follow-up dibuat umum ("Ada kabar jemaat untuk Anda…"); rinciannya hanya di dalam app. Tidak ada gambar untuk jenis itu maupun CKids.
+- **Pengingat ibadah & event H-1** dikirim sebagai push secara bawaan (walau tidak tampil di lonceng). Kode jemput CKids tidak ditampilkan di layar kunci — lihat di app. Push yang tidak sampai dalam 12 jam (pengingat) / 3 hari (lainnya) karena HP mati tidak dikirim lagi.
 - **Gambar:** event, announcement, news, group, dan foto profil peminta hubungan keluarga. Android langsung; iPhone mulai build 2.5.2 dengan ekstensi notifikasi.
 - **Satu HP satu akun:** bila HP dipakai login akun lain, push pindah ke akun yang login sekarang.
 

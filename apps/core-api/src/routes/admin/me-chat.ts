@@ -54,6 +54,7 @@ import {
 } from '../../lib/chat.js';
 import { chatUpload, deleteChatFile, saveChatFile } from '../../lib/chat-files.js';
 import { hasMenuAccessFor } from '../../middleware/require-menu.js';
+import { scheduleBadgeSync } from '../../lib/push.js';
 
 export const meChatRouter = Router();
 
@@ -330,6 +331,7 @@ meChatRouter.post('/rooms/:id/read', async (req, res) => {
   if (a.member) {
     const at = new Date();
     await prisma.chatMember.update({ where: { id: a.member.id }, data: { lastReadAt: at } });
+    scheduleBadgeSync(jid); // angka di ikon iPhone (lonceng + chat)
     if (!(GROUP_JENIS as readonly string[]).includes(a.room.jenis)) emitTo(await roomAudience(a.room.id), { t: 'read', roomId: a.room.id, jemaatId: jid, at: at.toISOString() });
   }
   res.json({ success: true, data: { ok: true } });

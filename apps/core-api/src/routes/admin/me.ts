@@ -63,6 +63,7 @@ import { sendOtpEmail } from '../../lib/sendgrid.js';
 import { otpRequestLimiter, authVerifyLimiter, familySearchLimiter } from '../../middleware/rate-limit.js';
 import { BadRequest, Conflict, Forbidden, NotFound, ServiceUnavailable, Unauthorized } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
+import { scheduleBadgeSync } from '../../lib/push.js';
 import { setVerifiedPhone } from '../../lib/tamu-merge.js';
 import { thumbUrl } from '../../lib/image-thumb.js';
 import { eventPelayanRows, ibadahHadirRows } from '../../lib/pelayan-hadir.js';
@@ -2470,6 +2471,7 @@ meRouter.post('/notifications/:id/read', async (req, res) => {
     where: { id: req.params.id },
     data: { readAt: new Date() },
   });
+  scheduleBadgeSync(jemaatId); // angka di ikon iPhone lain / app tertutup ikut turun
   res.json({ success: true, data: updated });
 });
 
@@ -2483,6 +2485,7 @@ meRouter.post('/notifications/mark-all-read', async (req, res) => {
     where: { jemaatId, readAt: null },
     data: { readAt: new Date() },
   });
+  if (result.count) scheduleBadgeSync(jemaatId);
   res.json({ success: true, data: { markedRead: result.count } });
 });
 

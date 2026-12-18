@@ -11,6 +11,10 @@
  *  - Gambar (richContent.image): hero event / announcement / news, foto group,
  *    foto profil peminta keluarga. Versi JPEG 1024 px dari /uploads.
  *  - Tiket kirim disimpan; receipt dicek tiap 15 menit untuk membuang token mati.
+ *  - Angka di ikon app (iPhone) = notifikasi lonceng belum dibaca + pesan chat belum
+ *    dibaca (`badgeCounts`). Ikut di setiap push; saat angka turun karena dibaca di
+ *    tempat lain (Portal / HP lain / tandai semua) dikirim push senyap berisi angka saja
+ *    (`scheduleBadgeSync`, digabung 3 detik per orang, dilewati bila angka tidak berubah).
  *
  * Opsional env EXPO_ACCESS_TOKEN (bila "Enhanced push security" dinyalakan di Expo).
  */
@@ -170,6 +174,8 @@ type ExpoMessage = {
   /** iOS: menggantikan notifikasi dengan id sama. */
   collapseId?: string;
 };
+/** Push senyap iPhone: hanya mengubah angka di ikon app (tanpa tulisan & suara). */
+type BadgeMessage = { to: string; badge: number; priority: 'normal'; ttl: number; collapseId: string; data: Record<string, unknown> };
 type Ticket = { status: 'ok' | 'error'; id?: string; message?: string; details?: { error?: string } };
 
 function headers(): Record<string, string> {
@@ -203,10 +209,10 @@ async function postWithRetry(url: string, payload: unknown, tries = 3): Promise<
 }
 
 /** Kirim pesan (maks 100 per permintaan, 4 permintaan bersamaan). Mengembalikan jumlah ok/gagal. */
-async function sendMessages(msgs: ExpoMessage[]): Promise<{ ok: number; failed: number }> {
+async function sendMessages(msgs: (ExpoMessage | BadgeMessage)[]): Promise<{ ok: number; failed: number }> {
   let ok = 0;
   let failed = 0;
-  const chunks: ExpoMessage[][] = [];
+  const chunks: (ExpoMessage | BadgeMessage)[][] = [];
   for (let i = 0; i < msgs.length; i += 100) chunks.push(msgs.slice(i, i + 100));
   const dead: string[] = [];
   const tickets: { id: string; token: string }[] = [];
@@ -294,13 +300,14 @@ export async function sendPush(recipients: PushRecipient[], p: PushPayload): Pro
 
     for (let i = 0; i < ids.length; i += 2000) {
       const part = ids.slice(i, i + 2000);
-      const [tokens, prefs, unread] = await Promise.all([
+      const [tokens, prefs] = await Promise.all([
         prisma.pushToken.findMany({ where: { jemaatId: { in: part } }, select: { jemaatId: true, token: true, platform: true } }),
         prisma.pushPreference.findMany({ where: { jemaatId: { in: part }, mutedGroups: { has: group } }, select: { jemaatId: true } }),
-        prisma.notification.groupBy({ by: ['jemaatId'], where: { jemaatId: { in: part }, readAt: null }, _count: { _all: true } }),
       ]);
       const muted = new Set(prefs.map((x) => x.jemaatId));
-      const badge = new Map(unread.map((u) => [u.jemaatId, u._count._all]));
+      const iosIds = [...new Set(tokens.filter((t) => t.platform === 'ios' && !muted.has(t.jemaatId)).map((t) => t.jemaatId))];
+      const badge = await badgeCounts(iosIds);
+      for (const [jid, n] of badge) rememberBadge(jid, n);
       const msgs: ExpoMessage[] = tokens
         .filter((t) => !muted.has(t.jemaatId))
         .map((t) => ({
@@ -374,4 +381,71 @@ export const pushSecured = () => !!process.env.EXPO_ACCESS_TOKEN?.trim();
 /** Jumlah HP aktif (punya alamat push). */
 export function countPushDevices(where: { jemaatId?: { in: string[] } } = {}) {
   return prisma.pushToken.count({ where });
+}
+
+
+// ------------------------------------------------------------------ angka di ikon app (iPhone)
+
+let chatOnCache: { at: number; v: boolean } | null = null;
+async function chatOn(): Promise<boolean> {
+  if (chatOnCache && Date.now() - chatOnCache.at < 60_000) return chatOnCache.v;
+  const r = await prisma.appConfig.findUnique({ where: { id: 'global' }, select: { chatEnabled: true } }).catch(() => null);
+  chatOnCache = { at: Date.now(), v: r?.chatEnabled ?? true };
+  return chatOnCache.v;
+}
+
+/**
+ * Angka ikon per jemaat = notifikasi lonceng belum dibaca + pesan chat belum dibaca
+ * (sama dengan hitungan lonceng + ikon Chat di app 2.5.2). Chat dilewati bila saklar chat mati.
+ */
+export async function badgeCounts(ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!ids.length) return out;
+  for (const id of ids) out.set(id, 0);
+  const [notif, chat] = await Promise.all([
+    prisma.notification.groupBy({ by: ['jemaatId'], where: { jemaatId: { in: ids }, readAt: null }, _count: { _all: true } }),
+    (await chatOn())
+      ? prisma.$queryRaw<{ jemaat_id: string; n: number }[]>`
+          SELECT cm.jemaat_id::text, count(m.id)::int AS n FROM chat_member cm
+          JOIN chat_message m ON m.room_id = cm.room_id AND m.deleted_at IS NULL AND m.sender_id IS DISTINCT FROM cm.jemaat_id
+            AND m.created_at > COALESCE(cm.last_read_at, cm.joined_at)
+          WHERE cm.jemaat_id = ANY(${ids}::uuid[]) AND cm.left_at IS NULL AND cm.peran <> 'DIKELUARKAN'
+          GROUP BY cm.jemaat_id`.catch(() => [])
+      : Promise.resolve([] as { jemaat_id: string; n: number }[]),
+  ]);
+  for (const r of notif) out.set(r.jemaatId, (out.get(r.jemaatId) ?? 0) + r._count._all);
+  for (const r of chat) out.set(r.jemaat_id, (out.get(r.jemaat_id) ?? 0) + r.n);
+  return out;
+}
+
+/** Angka terakhir yang dikirim ke HP (di memori; hilang saat restart → dikirim ulang sekali). */
+const lastBadge = new Map<string, number>();
+function rememberBadge(jemaatId: string, n: number) {
+  if (lastBadge.size > 50_000) lastBadge.clear();
+  lastBadge.set(jemaatId, n);
+}
+const badgeTimers = new Map<string, NodeJS.Timeout>();
+const BADGE_DEBOUNCE_MS = 3000;
+
+/**
+ * Panggil setelah notifikasi / chat ditandai dibaca. Digabung 3 detik per orang (mis. membaca
+ * banyak pesan beruntun), lalu push senyap ke iPhone orang itu bila angkanya berubah.
+ */
+export function scheduleBadgeSync(jemaatId: string | null | undefined) {
+  if (!jemaatId || badgeTimers.has(jemaatId)) return;
+  const t = setTimeout(() => {
+    badgeTimers.delete(jemaatId);
+    void syncBadge(jemaatId).catch((err) => logger.warn({ err: (err as Error).message }, '[push] sinkron angka ikon gagal'));
+  }, BADGE_DEBOUNCE_MS);
+  t.unref?.();
+  badgeTimers.set(jemaatId, t);
+}
+
+async function syncBadge(jemaatId: string) {
+  const tokens = await prisma.pushToken.findMany({ where: { jemaatId, platform: 'ios' }, select: { token: true } });
+  if (!tokens.length) return;
+  const n = (await badgeCounts([jemaatId])).get(jemaatId) ?? 0;
+  if (lastBadge.get(jemaatId) === n) return;
+  rememberBadge(jemaatId, n);
+  await sendMessages(tokens.map((t) => ({ to: t.token, badge: n, priority: 'normal', ttl: 86_400, collapseId: 'badge', data: { badgeOnly: '1' } })));
 }

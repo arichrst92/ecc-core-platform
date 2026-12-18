@@ -5,6 +5,7 @@
  *   POST /:id/dismiss  popup ditutup (tidak muncul lagi) → tandai dibaca
  */
 import { Router, type Request } from 'express';
+import { scheduleBadgeSync } from '../../lib/push.js';
 import { prisma } from '@ecc/database';
 import { NotFound, Unauthorized } from '../../lib/errors.js';
 import { parseLinks, publicPageUrl } from '../../lib/announcement.js';
@@ -94,5 +95,6 @@ meAnnouncementRouter.post('/:id/dismiss', async (req, res) => {
     where: { jemaatId, type: 'ANNOUNCEMENT', readAt: null, actionUrl: `/announcement/${id}` },
     data: { readAt: now },
   });
+  scheduleBadgeSync(jemaatId);
   res.json({ success: true, data: { dismissed: true } });
 });

@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Koordinator pelayanan — atur petugas dari detail ibadah / event (GUI 2.5.2)</title>
+<style>
+  :root{--b50:#FFF7ED;--b100:#FFEDD5;--b200:#FED7AA;--b500:#F97316;--b600:#EA580C;--b700:#C2410C;--b800:#9A3412;
+    --ink:#171717;--n700:#404040;--n600:#525252;--n500:#737373;--n400:#A3A3A3;--n300:#D4D4D4;--n200:#E5E5E5;--n100:#F5F5F5;--n50:#FAFAFA;
+    --grad:linear-gradient(135deg,#F97316,#C2410C);--em:#059669;--em50:#ECFDF5;--red:#DC2626;--red50:#FEF2F2}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#F3EEE8;color:var(--ink);padding:36px 28px 60px}
+  h1{font-size:26px;letter-spacing:-.02em}
+  .lead{color:var(--n600);font-size:14px;margin-top:6px;max-width:980px;line-height:1.55}
+  .row{display:flex;gap:30px;flex-wrap:wrap;margin-top:26px;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:10px;width:340px}
+  .cap{font-size:13px;font-weight:700;color:var(--n700)}
+  .cap small{display:block;font-weight:400;color:var(--n500);margin-top:3px;line-height:1.45}
+  .ph{width:340px;height:720px;border-radius:44px;background:#111;padding:10px;box-shadow:0 18px 40px #0002}
+  .sc{width:100%;height:100%;border-radius:35px;overflow:hidden;background:var(--n50);position:relative;display:flex;flex-direction:column}
+  .sb{height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:13px;font-weight:600;flex:none;color:#fff}
+  .sb.dk{color:var(--ink)}
+  .sb .isl{width:96px;height:26px;background:#111;border-radius:20px}
+  .sb .bt{display:flex;gap:4px;align-items:center}.sb .bt i{display:block;width:16px;height:9px;border-radius:2px;background:currentColor}.sb .bt b{display:block;width:22px;height:10px;border-radius:3px;border:1.5px solid currentColor}
+  svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .hero{background:var(--grad);color:#fff;padding:0 18px 54px;border-radius:0 0 26px 26px;flex:none}
+  .hero .top{display:flex;align-items:center;gap:8px;height:44px}
+  .cbtn{width:34px;height:34px;border-radius:17px;background:#ffffff2e;display:flex;align-items:center;justify-content:center}
+  .hero .t{flex:1;text-align:center;font-weight:700;font-size:14px}
+  .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:#ffffff2e}
+  .hero h3{font-size:21px;line-height:1.2;margin-top:8px;letter-spacing:-.015em}
+  .hero .sub{font-size:12px;color:#FFEDD5;margin-top:3px}
+  .sum{margin:-42px 14px 0;background:#fff;border-radius:20px;box-shadow:0 8px 20px #9A341222;border:1px solid #0000000a}
+  .sum .r{display:flex;gap:10px;padding:10px 14px;align-items:flex-start}
+  .sum .r + .r{border-top:1px solid var(--n100)}
+  .ib{width:30px;height:30px;border-radius:10px;background:var(--b50);color:var(--b600);display:flex;align-items:center;justify-content:center;flex:none}
+  .sum .k{font-size:10px;color:var(--n500);font-weight:600}
+  .sum .v{font-size:12.5px;font-weight:700;margin-top:1px}
+  /* koordinator */
+  .koor{margin:12px 14px 0;border-radius:18px;background:var(--b50);border:1px solid var(--b200);padding:12px}
+  .koor .hd{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;color:var(--b800)}
+  .koor .hd .gt{width:26px;height:26px;border-radius:9px;background:var(--grad);color:#fff;display:flex;align-items:center;justify-content:center}
+  .koor .hd small{margin-left:auto;font-size:10px;font-weight:600;color:var(--b700)}
+  .mi{margin-top:8px;display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:9px 10px;border:1px solid #0000000a}
+  .mi .ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}
+  .mi .nm{font-size:12.5px;font-weight:800}
+  .mi .ds{font-size:10.5px;color:var(--n500);margin-top:1px}
+  .mi .ds.warn{color:var(--red);font-weight:700}
+  .atur{margin-left:auto;height:30px;padding:0 12px;border-radius:99px;background:var(--grad);color:#fff;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:4px;flex:none}
+  .atur.o{background:#fff;color:var(--b700);border:1px solid var(--b200)}
+  .tabs{display:flex;gap:6px;margin:14px 14px 0;background:var(--n100);border-radius:12px;padding:4px}
+  .tab{flex:1;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;color:var(--n500)}
+  .tab.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px #0001}
+  .team{margin:10px 14px 0;background:#fff;border-radius:16px;border:1px solid var(--n100);padding:4px 12px}
+  .tm{display:flex;align-items:center;gap:10px;padding:8px 0}
+  .tm + .tm{border-top:1px solid var(--n100)}
+  .av{width:28px;height:28px;border-radius:14px;background:var(--b100);color:var(--b700);font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+  .tm .n{font-size:12px;font-weight:700}.tm .s{font-size:10.5px;color:var(--n500)}
+  .cta{margin-top:auto;background:#fff;border-top:1px solid var(--n100);padding:10px 14px 22px;display:flex;gap:8px}
+  .btn{flex:1;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:800}
+  .btn.p{background:var(--grad);color:#fff}.btn.s{background:var(--n100);color:var(--n700)}
+  /* sheet */
+  .sh{flex:1;display:flex;flex-direction:column;background:var(--n50)}
+  .shh{background:#fff;border-bottom:1px solid var(--n100);padding:6px 16px 12px}
+  .grab{width:38px;height:5px;border-radius:3px;background:var(--n300);margin:4px auto 10px}
+  .shh .tt{display:flex;align-items:center;gap:10px}
+  .shh .tt b{font-size:15px;flex:1}
+  .shh .x{width:30px;height:30px;border-radius:15px;background:var(--n100);display:flex;align-items:center;justify-content:center;color:var(--n600)}
+  .shh .ctx{font-size:11px;color:var(--n500);margin-top:4px}
+  .seg{display:flex;gap:6px;margin:12px 14px 0;background:var(--n100);border-radius:12px;padding:4px}
+  .seg div{flex:1;text-align:center;font-size:11.5px;font-weight:700;color:var(--n500);padding:7px 0;border-radius:9px}
+  .seg .on{background:#fff;color:var(--b700);box-shadow:0 1px 3px #0001}
+  .hint{margin:8px 16px 0;font-size:10.5px;color:var(--n500);line-height:1.45}
+  .lbl{margin:14px 16px 6px;font-size:11px;font-weight:800;color:var(--n600);display:flex;justify-content:space-between}
+  .pt{margin:0 14px 8px;background:#fff;border:1px solid var(--n100);border-radius:16px;padding:10px 12px}
+  .pt .r1{display:flex;align-items:center;gap:10px}
+  .pt .n{font-size:12.5px;font-weight:800;flex:1}
+  .del{width:28px;height:28px;border-radius:14px;background:var(--red50);color:var(--red);display:flex;align-items:center;justify-content:center}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .ch{font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:99px;background:var(--n100);color:var(--n600)}
+  .ch.on{background:var(--b500);color:#fff}
+  .tg{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:10.5px;color:var(--n600);font-weight:600}
+  .tg .sw{margin-left:auto;width:32px;height:18px;border-radius:9px;background:var(--n300);position:relative}
+  .tg .sw::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:7px;background:#fff}
+  .tg .sw.on{background:var(--b500)}.tg .sw.on::after{left:16px}
+  .add{margin:2px 14px 0;height:42px;border-radius:14px;border:1.5px dashed var(--b200);color:var(--b700);display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:800;background:#fff}
+  .foot{margin-top:auto;background:#fff;border-top:1px solid var(--n100);padding:10px 14px 22px}
+  .foot .reset{text-align:center;font-size:11px;font-weight:700;color:var(--n500);margin-top:8px}
+  /* picker */
+  .srch{margin:12px 14px 0;height:40px;border-radius:12px;background:#fff;border:1px solid var(--n200);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px;color:var(--n400)}
+  .pk{margin:0 14px;background:#fff;border:1px solid var(--n100);border-radius:16px;padding:2px 12px}
+  .pr{display:flex;align-items:center;gap:10px;padding:9px 0}
+  .pr + .pr{border-top:1px solid var(--n100)}
+  .pr .n{font-size:12px;font-weight:700;flex:1}
+  .pr .n small{display:block;font-weight:500;color:var(--n500);font-size:10.5px}
+  .bx{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--n300);display:flex;align-items:center;justify-content:center}
+  .bx.on{background:var(--b500);border-color:var(--b500);color:#fff}
+  .bz{font-size:9.5px;font-weight:800;color:var(--b700);background:var(--b100);border-radius:99px;padding:2px 7px}
+  .toast{position:absolute;left:18px;right:18px;top:52px;background:#065F46;color:#fff;border-radius:14px;padding:10px 12px;font-size:11.5px;font-weight:700;display:flex;gap:8px;align-items:center;box-shadow:0 8px 20px #0003;z-index:5}
+  .note{font-size:12px;color:var(--n600);line-height:1.55;background:#fff;border-radius:14px;padding:12px 14px;border:1px solid var(--n200)}
+  .note b{color:var(--ink)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 22s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  <symbol id="spk" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+  <symbol id="cam" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></symbol>
+  <symbol id="edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></symbol>
+  <symbol id="qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 20h1M17 20h1M20 17h1"/></symbol>
+  <symbol id="tix" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z"/><path d="M13 6v12"/></symbol>
+</svg>
+
+<h1>Koordinator pelayanan — atur petugas dari detail ibadah / event</h1>
+<p class="lead">Els App 2.5.2. Kartu <b>"Anda koordinator"</b> tampil di atas tab detail ibadah / event, hanya untuk koordinator (otoritas pelayanan di cabang itu) dan hanya untuk pelayanan yang <b>sudah ditugaskan admin</b> di ibadah / event tersebut. Ibadah: pertemuan hari ini & mendatang. Event: sebelum selesai (event lewat → kartu tidak tampil). Tombol <b>Atur</b> membuka lembar yang sama dengan Pelayanan → Jadwal.</p>
+
+<div class="row">
+
+<!-- 1. Detail ibadah -->
+<div class="col">
+  <div class="cap">1 · Detail ibadah — kartu koordinator<small>Koordinator Sound &amp; Worship di ECC Jakarta. Worship belum ada petugas → merah.</small></div>
+  <div class="ph"><div class="sc">
+    <div style="background:var(--grad)"><div class="sb"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div></div>
+    <div class="hero" style="padding-top:0">
+      <div class="top"><span class="cbtn"><svg class="i"><use href="#back"/></svg></span><span class="t">Ibadah</span><span class="cbtn"><svg class="i"><use href="#share"/></svg></span></div>
+      <span class="pill">Ibadah Raya · ECC Jakarta</span>
+      <h3>Ibadah Raya 2</h3>
+      <div class="sub">Minggu, 21 Desember 2026</div>
+    </div>
+    <div class="sum">
+      <div class="r"><span class="ib"><svg class="i"><use href="#clock"/></svg></span><div><div class="k">Waktu</div><div class="v">10:00 – 12:00 Waktu Jakarta</div></div></div>
+      <div class="r"><span class="ib"><svg class="i"><use href="#pin"/></svg></span><div><div class="k">Lokasi</div><div class="v">Main Hall, ECC Jakarta</div></div></div>
+    </div>
+    <div class="koor">
+      <div class="hd"><span class="gt"><svg class="i" style="width:14px;height:14px"><use href="#users"/></svg></span>Anda koordinator<small>Atur petugas</small></div>
+      <div class="mi">
+        <span class="ic" style="background:#EFF6FF;color:#2563EB"><svg class="i"><use href="#spk"/></svg></span>
+        <div><div class="nm">Sound</div><div class="ds">3 petugas · Budi, Rina, Yosua</div></div>
+        <span class="atur o"><svg class="i" style="width:13px;height:13px"><use href="#edit"/></svg>Atur</span>
+      </div>
+      <div class="mi">
+        <span class="ic" style="background:#FDF2F8;color:#DB2777"><svg class="i"><use href="#music"/></svg></span>
+        <div><div class="nm">Worship</div><div class="ds warn">Belum ada petugas</div></div>
+        <span class="atur"><svg class="i" style="width:13px;height:13px"><use href="#plus"/></svg>Atur</span>
+      </div>
+    </div>
+    <div class="tabs"><div class="tab">Tentang</div><div class="tab on">Tim pelayanan</div></div>
+    <div class="team">
+      <div class="tm"><span class="av">BU</span><div><div class="n">Budi Santoso</div><div class="s">Sound · Leader · Mixer</div></div></div>
+      <div class="tm"><span class="av">RI</span><div><div class="n">Rina Wijaya</div><div class="s">Sound · Anggota · Monitor</div></div></div>
+    </div>
+    <div class="cta"><div class="btn s"><svg class="i"><use href="#qr"/></svg>QR saya</div><div class="btn p"><svg class="i"><use href="#tix"/></svg>Reservasi</div></div>
+  </div></div>
+</div>
+
+<!-- 2. Lembar atur -->
+<div class="col">
+  <div class="cap">2 · Atur petugas — Sound<small>Lembar yang sama dengan Pelayanan → Jadwal, langsung ke pertemuan 21 Des.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb dk"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="sh">
+      <div class="shh">
+        <div class="grab"></div>
+        <div class="tt"><span class="ic" style="width:30px;height:30px;border-radius:10px;background:#EFF6FF;color:#2563EB;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#spk"/></svg></span><b>Atur petugas · Sound</b><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <div class="ctx">Ibadah Raya 2 · Minggu, 21 Des 2026 · 10:00</div>
+      </div>
+      <div class="seg"><div class="on">Tanggal ini saja</div><div>Setiap minggu</div></div>
+      <div class="hint">"Setiap minggu" mengubah susunan bawaan untuk semua Ibadah Raya 2 yang belum diatur khusus.</div>
+      <div class="lbl"><span>Petugas (3)</span><span style="color:var(--b700)">Urut peran</span></div>
+      <div class="pt">
+        <div class="r1"><span class="av">BU</span><span class="n">Budi Santoso</span><span class="del"><svg class="i" style="width:14px;height:14px"><use href="#trash"/></svg></span></div>
+        <div class="chips"><span class="ch on">Leader</span><span class="ch">Anggota</span><span class="ch">Trainee</span></div>
+        <div class="chips"><span class="ch on">Mixer</span><span class="ch">Monitor</span><span class="ch">Stage</span></div>
+        <div class="tg"><svg class="i" style="width:14px;height:14px"><use href="#scan"/></svg>Boleh scan kehadiran<span class="sw on"></span></div>
+      </div>
+      <div class="pt">
+        <div class="r1"><span class="av">RI</span><span class="n">Rina Wijaya</span><span class="del"><svg class="i" style="width:14px;height:14px"><use href="#trash"/></svg></span></div>
+        <div class="chips"><span class="ch">Leader</span><span class="ch on">Anggota</span><span class="ch">Trainee</span></div>
+        <div class="chips"><span class="ch">Mixer</span><span class="ch on">Monitor</span><span class="ch">Stage</span></div>
+      </div>
+      <div class="add"><svg class="i"><use href="#plus"/></svg>Tambah petugas</div>
+      <div class="foot"><div class="btn p">Simpan</div><div class="reset">Kembali ke susunan tiap minggu</div></div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 3. Pilih anggota -->
+<div class="col">
+  <div class="cap">3 · Tambah petugas<small>Hanya anggota aktif pelayanan Sound di cabang ini.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb dk"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="sh">
+      <div class="shh">
+        <div class="grab"></div>
+        <div class="tt"><b>Pilih anggota Sound</b><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <div class="ctx">ECC Jakarta · 12 anggota</div>
+      </div>
+      <div class="srch"><svg class="i"><use href="#search"/></svg>Cari nama</div>
+      <div class="lbl"><span>Anggota</span><span>2 dipilih</span></div>
+      <div class="pk">
+        <div class="pr"><span class="av">AD</span><div class="n">Andre Halim<small>Anggota</small></div><span class="bx on"><svg class="i" style="width:13px;height:13px"><use href="#check"/></svg></span></div>
+        <div class="pr"><span class="av">DE</span><div class="n">Debora Lim<small>Trainee</small></div><span class="bx on"><svg class="i" style="width:13px;height:13px"><use href="#check"/></svg></span></div>
+        <div class="pr"><span class="av">FE</span><div class="n">Felix Tan<small>Anggota</small></div><span class="bx"></span></div>
+        <div class="pr"><span class="av">GR</span><div class="n">Grace Natalia<small>Leader</small></div><span class="bx"></span></div>
+        <div class="pr"><span class="av">HE</span><div class="n">Hendra Gunawan<small>Anggota</small></div><span class="bx"></span></div>
+        <div class="pr"><span class="av">IR</span><div class="n">Irene Kusuma<small>Anggota</small></div><span class="bx"></span></div>
+      </div>
+      <div class="foot"><div class="btn p">Tambahkan 2 petugas</div></div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 4. Detail event setelah simpan -->
+<div class="col">
+  <div class="cap">4 · Detail event — setelah disimpan<small>Event: tanpa pilihan tanggal (satu susunan per event). Petugas dapat notifikasi; tiket "Pelayanan" ikut diperbarui otomatis.</small></div>
+  <div class="ph"><div class="sc">
+    <div style="background:var(--grad)"><div class="sb"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div></div>
+    <div class="toast"><svg class="i"><use href="#check"/></svg>Jadwal Multimedia disimpan</div>
+    <div class="hero" style="padding-top:0">
+      <div class="top"><span class="cbtn"><svg class="i"><use href="#back"/></svg></span><span class="t">Event</span><span class="cbtn"><svg class="i"><use href="#share"/></svg></span></div>
+      <span class="pill">Event · ECC Jakarta</span>
+      <h3>Candle Light Service</h3>
+      <div class="sub">Rabu, 24 Desember 2026</div>
+    </div>
+    <div class="sum">
+      <div class="r"><span class="ib"><svg class="i"><use href="#cal"/></svg></span><div><div class="k">Waktu</div><div class="v">18:00 – 20:30 Waktu Jakarta</div></div></div>
+      <div class="r"><span class="ib"><svg class="i"><use href="#pin"/></svg></span><div><div class="k">Lokasi</div><div class="v">Main Hall, ECC Jakarta</div></div></div>
+    </div>
+    <div class="koor">
+      <div class="hd"><span class="gt"><svg class="i" style="width:14px;height:14px"><use href="#users"/></svg></span>Anda koordinator<small>Atur petugas</small></div>
+      <div class="mi">
+        <span class="ic" style="background:#F5F3FF;color:#7C3AED"><svg class="i"><use href="#cam"/></svg></span>
+        <div><div class="nm">Multimedia</div><div class="ds">4 petugas · Kevin, Andre, Debora, Sam</div></div>
+        <span class="atur o"><svg class="i" style="width:13px;height:13px"><use href="#edit"/></svg>Atur</span>
+      </div>
+    </div>
+    <div class="tabs"><div class="tab">Tentang</div><div class="tab on">Tim pelayanan</div></div>
+    <div class="team">
+      <div class="tm"><span class="av">KE</span><div><div class="n">Kevin Pratama</div><div class="s">Multimedia · Leader · Kamera 1</div></div></div>
+      <div class="tm"><span class="av">AD</span><div><div class="n">Andre Halim</div><div class="s">Multimedia · Anggota · Slide</div></div></div>
+    </div>
+    <div class="cta"><div class="btn p"><svg class="i"><use href="#tix"/></svg>Daftar</div></div>
+  </div></div>
+</div>
+
+</div>
+
+<div class="row">
+  <div class="note" style="max-width:1450px">
+    <b>Aturan tampil:</b> kartu hanya untuk koordinator (otoritas approval pelayanan di cabang ibadah / event; tanpa jalan pintas Fulltimer) · hanya pelayanan yang ditugaskan admin di ibadah / event itu (Portal) · ibadah: pertemuan hari ini &amp; mendatang (tanggal ikut detail; tanpa tanggal = pertemuan terdekat) · event: sebelum selesai, event lewat → kartu tidak tampil ·
+    jemaat biasa &amp; app 2.5.1 tidak melihat kartu (tetap bisa lewat Pelayanan → Jadwal di 2.5.1).
+    <b>Setelah simpan:</b> notifikasi ke petugas baru / yang dikeluarkan (sudah ada), tiket "Pelayanan" dibuat / dihapus otomatis, daftar Tim pelayanan &amp; jumlah di kartu diperbarui.
+  </div>
+</div>
+</body>
+</html>

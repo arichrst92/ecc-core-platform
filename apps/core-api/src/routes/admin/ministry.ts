@@ -27,6 +27,8 @@ import { audit } from '../../lib/audit.js';
 import { createNotification } from '../../lib/notification.js';
 import { sendWaIfEnabled } from '../../lib/wa-notif.js';
 import { generateOccurrences } from '../../lib/ibadah-occurrences.js';
+import { todayInTz, tzOr } from '../../lib/tz.js';
+import { eventEndsAt } from '../../lib/event-time.js';
 import { isMobileClient } from '../../lib/client-kind.js';
 import { privacyGate } from '../../lib/privacy.js';
 import {
@@ -308,6 +310,123 @@ ministryRouter.get('/join-requests', async (req, res) => {
       requests: requests.map((r) => ({ ...r, canProcess: canProcess(r.pelayanan.id, r.jemaat.cabang?.id) })),
     },
   });
+});
+
+const ymdUtc = (d: Date) => d.toISOString().slice(0, 10);
+
+// ============================================================
+//  Kartu "Anda koordinator" di detail ibadah / event (app 2.5.2)
+//   GET /admin/ministry/koordinator?ibadahId=&tanggal=YYYY-MM-DD   (tanpa tanggal = pertemuan terdekat)
+//   GET /admin/ministry/koordinator?eventId=
+//  → pelayanan yang requester koordinatori (otoritas di cabang ibadah/event) DAN
+//    sudah ditugaskan admin di ibadah/event tsb. Ibadah: hari ini & mendatang;
+//    event: sebelum selesai. Selain itu items = [].
+// ============================================================
+ministryRouter.get('/koordinator', async (req, res) => {
+  if (!req.user) throw Unauthorized();
+  const q = z
+    .object({
+      ibadahId: z.string().uuid().optional(),
+      eventId: z.string().uuid().optional(),
+      tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    })
+    .parse(req.query);
+  const empty = (extra: Record<string, unknown> = {}) =>
+    res.json({ success: true, data: { cabangId: null, tanggal: null, items: [], ...extra } });
+  const scope = await approvalScope(req, { menu: 'pelayanan' });
+  if (scope !== 'ALL' && scope.size === 0) return empty();
+  const allowedFor = (cabangId: string | null) =>
+    !cabangId
+      ? []
+      : scope === 'ALL'
+        ? null
+        : [...scope.entries()].filter(([, cab]) => cab.has(cabangId)).map(([pid]) => pid);
+  const pelSelect = { id: true, nama: true, ikon: true, warna: true } as const;
+  const personSel = { jemaatId: true, jemaat: { select: { namaLengkap: true } } } as const;
+
+  if (q.ibadahId) {
+    const ib = await prisma.ibadah.findUnique({
+      where: { id: q.ibadahId },
+      select: {
+        id: true,
+        isActive: true,
+        cabangId: true,
+        jamMulai: true,
+        tipeJadwal: true,
+        tanggalMulai: true,
+        hari: true,
+        mingguKe: true,
+        cabang: { select: { timezone: true } },
+      },
+    });
+    if (!ib || !ib.isActive) return empty();
+    const pids = allowedFor(ib.cabangId);
+    if (pids && !pids.length) return empty();
+    const today = todayInTz(tzOr(ib.cabang?.timezone));
+    let tanggal = q.tanggal ?? null;
+    if (!tanggal) {
+      // Pertemuan terdekat (hari ini / mendatang) yang tidak dibatalkan.
+      const to = new Date(today.getTime() + 35 * 86_400_000);
+      const cancelled = new Set(
+        (
+          await prisma.ibadahOccurrenceStatus.findMany({
+            where: { ibadahId: ib.id, status: 'CANCELLED', tanggalIbadah: { gte: today, lte: to } },
+            select: { tanggalIbadah: true },
+          })
+        ).map((c) => ymdUtc(c.tanggalIbadah)),
+      );
+      tanggal = generateOccurrences(ib, today, to).map(ymdUtc).find((d) => !cancelled.has(d)) ?? null;
+    }
+    if (!tanggal || tanggal < ymdUtc(today)) return empty();
+    const links = await prisma.ibadahPelayanan.findMany({
+      where: { ibadahId: ib.id, ...(pids ? { pelayananId: { in: pids } } : {}), pelayanan: { isActive: true } },
+      select: {
+        pelayanan: { select: pelSelect },
+        petugas: { select: { ...personSel, tanggalIbadah: true } },
+      },
+      orderBy: { pelayanan: { nama: 'asc' } },
+    });
+    const items = links.map((l) => {
+      const over = l.petugas.filter((p) => p.tanggalIbadah && ymdUtc(p.tanggalIbadah) === tanggal);
+      const list = over.length ? over : l.petugas.filter((p) => p.tanggalIbadah === null);
+      return { pelayanan: l.pelayanan, jumlah: list.length, nama: list.map((p) => p.jemaat.namaLengkap) };
+    });
+    res.json({ success: true, data: { cabangId: ib.cabangId, tanggal, items } });
+    return;
+  }
+
+  if (q.eventId) {
+    const ev = await prisma.event.findUnique({
+      where: { id: q.eventId },
+      select: {
+        id: true,
+        isActive: true,
+        cabangId: true,
+        tanggalMulai: true,
+        tanggalSelesai: true,
+        jamMulai: true,
+        jamSelesai: true,
+        cabang: { select: { timezone: true } },
+      },
+    });
+    if (!ev || !ev.isActive) return empty();
+    if (eventEndsAt(ev, tzOr(ev.cabang?.timezone)) <= new Date()) return empty();
+    const pids = allowedFor(ev.cabangId);
+    if (pids && !pids.length) return empty();
+    const links = await prisma.eventPelayanan.findMany({
+      where: { eventId: ev.id, ...(pids ? { pelayananId: { in: pids } } : {}), pelayanan: { isActive: true } },
+      select: { pelayanan: { select: pelSelect }, petugas: { select: personSel } },
+      orderBy: { pelayanan: { nama: 'asc' } },
+    });
+    const items = links.map((l) => ({
+      pelayanan: l.pelayanan,
+      jumlah: l.petugas.length,
+      nama: l.petugas.map((p) => p.jemaat.namaLengkap),
+    }));
+    res.json({ success: true, data: { cabangId: ev.cabangId, tanggal: ymdUtc(ev.tanggalMulai), items } });
+    return;
+  }
+  throw BadRequest('ibadahId atau eventId wajib diisi.');
 });
 
 ministryRouter.get('/:id', async (req, res) => {
@@ -1117,7 +1236,6 @@ ministryRouter.delete('/:id/schedule/:scheduleId', async (req, res) => {
 //   PUT /admin/ministry/:id/jadwal/event/:eventId { petugas: [{ jemaatId, pelayananRoleId }] }
 // ============================================================
 
-const ymdUtc = (d: Date) => d.toISOString().slice(0, 10);
 const UUIDV = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Cabang tempat requester boleh mengatur jadwal pelayanan ini. */
@@ -1149,7 +1267,13 @@ ministryRouter.get('/:id/jadwal', async (req, res) => {
   if (!UUIDV.test(req.params.id)) throw NotFound('Pelayanan tidak ditemukan.');
   const allowed = await jadwalCabangIds(req, req.params.id);
   const q = z
-    .object({ cabangId: z.string().uuid().optional(), weeks: z.coerce.number().int().min(1).max(12).default(8) })
+    .object({
+      cabangId: z.string().uuid().optional(),
+      weeks: z.coerce.number().int().min(1).max(12).default(8),
+      // 2.5.2 — dibuka dari detail ibadah / event: pastikan pertemuan / event itu ikut termuat.
+      tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      eventId: z.string().uuid().optional(),
+    })
     .parse(req.query);
   const pel = await prisma.pelayanan.findUnique({
     where: { id: req.params.id },
@@ -1190,7 +1314,11 @@ ministryRouter.get('/:id/jadwal', async (req, res) => {
 
   const now = new Date();
   const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const to = new Date(from.getTime() + q.weeks * 7 * 86_400_000);
+  let to = new Date(from.getTime() + q.weeks * 7 * 86_400_000);
+  if (q.tanggal) {
+    const t = new Date(`${q.tanggal}T00:00:00.000Z`);
+    if (t > to && t.getTime() - from.getTime() <= 400 * 86_400_000) to = t;
+  }
 
   const [links, cancelledRows, eventRows, members] = await Promise.all([
     prisma.ibadahPelayanan.findMany({
@@ -1211,11 +1339,18 @@ ministryRouter.get('/:id/jadwal', async (req, res) => {
       where: {
         isActive: true,
         cabangId,
-        OR: [{ tanggalSelesai: { gte: from } }, { tanggalSelesai: null, tanggalMulai: { gte: from } }],
-        tanggalMulai: { lte: to },
+        OR: [
+          {
+            AND: [
+              { OR: [{ tanggalSelesai: { gte: from } }, { tanggalSelesai: null, tanggalMulai: { gte: from } }] },
+              { tanggalMulai: { lte: to } },
+            ],
+          },
+          ...(q.eventId ? [{ id: q.eventId }] : []),
+        ],
       },
       orderBy: { tanggalMulai: 'asc' },
-      take: 50,
+      take: 80,
       select: {
         id: true,
         judul: true,

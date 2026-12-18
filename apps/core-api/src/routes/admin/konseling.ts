@@ -12,7 +12,7 @@
  *   PATCH /bidang/:bid             { nama?, isActive?, urutan? }
  *   DELETE /bidang/:bid            hapus (lepas dari konselor)
  *   GET   /konselor                konselor saat ini + profil (gelar, profesi, bidang)
- *   PUT   /konselor/:jemaatId/profil { namaGelar?, profesi?, bidangIds[] }
+ *   PUT   /konselor/:jemaatId/profil { namaGelar?, profesi?, bidangIds[], tampilDiApp?, tampilCabangIds? }
  *   GET   /:id                   detail
  *   PATCH /:id/assign            { konselorId }
  *   POST  /:id/cancel            { alasan }
@@ -254,12 +254,19 @@ konselingRouter.get('/konselor', R, async (_req, res) => {
       fotoUrl: true,
       jenisKelamin: true,
       cabang: { select: { nama: true } },
-      konselorProfil: { select: profilSelect },
+      konselorProfil: { select: { ...profilSelect, tampilDiApp: true, tampilCabangIds: true } },
     },
   });
   res.json({
     success: true,
-    data: rows.map(({ konselorProfil, cabang, ...x }) => ({ ...x, cabang: cabang?.nama ?? null, profil: profilOut(konselorProfil) })),
+    data: rows.map(({ konselorProfil, cabang, ...x }) => ({
+      ...x,
+      cabang: cabang?.nama ?? null,
+      profil: profilOut(konselorProfil),
+      // Ditampilkan ke jemaat di form pengajuan (app 2.5.2); cabang kosong = semua cabang.
+      tampilDiApp: konselorProfil?.tampilDiApp ?? false,
+      tampilCabangIds: konselorProfil?.tampilCabangIds ?? [],
+    })),
     meta: { configured: true },
   });
 });
@@ -268,6 +275,8 @@ const profilInput = z.object({
   namaGelar: z.string().trim().max(200).nullish(),
   profesi: z.string().trim().max(100).nullish(),
   bidangIds: z.array(z.string().uuid()).max(40).default([]),
+  tampilDiApp: z.boolean().optional(),
+  tampilCabangIds: z.array(z.string().uuid()).max(100).optional(),
 });
 
 konselingRouter.put('/konselor/:jemaatId/profil', W, async (req, res) => {
@@ -281,23 +290,34 @@ konselingRouter.put('/konselor/:jemaatId/profil', W, async (req, res) => {
   if (ids.length && (await prisma.konselingBidang.count({ where: { id: { in: ids } } })) !== ids.length) {
     throw BadRequest('Ada bidang yang tidak ditemukan. Muat ulang halaman.');
   }
-  const before = await prisma.konselorProfil.findUnique({ where: { jemaatId }, select: profilSelect });
-  const data = { namaGelar: input.namaGelar || null, profesi: input.profesi || null };
+  const tampilCabangIds = input.tampilCabangIds ? [...new Set(input.tampilCabangIds)] : undefined;
+  if (tampilCabangIds?.length && (await prisma.cabangGereja.count({ where: { id: { in: tampilCabangIds } } })) !== tampilCabangIds.length) {
+    throw BadRequest('Ada cabang yang tidak ditemukan. Muat ulang halaman.');
+  }
+  const sel = { ...profilSelect, tampilDiApp: true, tampilCabangIds: true } as const;
+  const before = await prisma.konselorProfil.findUnique({ where: { jemaatId }, select: sel });
+  const data = {
+    namaGelar: input.namaGelar || null,
+    profesi: input.profesi || null,
+    ...(input.tampilDiApp === undefined ? {} : { tampilDiApp: input.tampilDiApp }),
+    ...(tampilCabangIds === undefined ? {} : { tampilCabangIds }),
+  };
   await prisma.$transaction([
     prisma.konselorProfil.upsert({ where: { jemaatId }, create: { jemaatId, ...data }, update: data }),
     prisma.konselorBidang.deleteMany({ where: { konselorId: jemaatId } }),
     prisma.konselorBidang.createMany({ data: ids.map((bidangId) => ({ konselorId: jemaatId, bidangId })) }),
   ]);
-  const after = await prisma.konselorProfil.findUnique({ where: { jemaatId }, select: profilSelect });
+  const after = await prisma.konselorProfil.findUnique({ where: { jemaatId }, select: sel });
+  const view = (p: typeof after) => (p ? { ...profilOut(p), tampilDiApp: p.tampilDiApp, tampilCabangIds: p.tampilCabangIds } : null);
   audit(req, {
     action: 'UPDATE',
     resource: 'konselor-profil',
     resourceId: jemaatId,
     resourceLabel: `Profil konselor ${data.namaGelar ?? ''}`.trim(),
-    before: profilOut(before),
-    after: profilOut(after),
+    before: view(before),
+    after: view(after),
   });
-  res.json({ success: true, data: profilOut(after) });
+  res.json({ success: true, data: view(after) });
 });
 
 // ------------------------------------------------------------------ per permintaan

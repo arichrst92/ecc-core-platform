@@ -9,12 +9,13 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { AlertTriangle, CalendarClock, HeartHandshake, Loader2, Lock, Mail, Phone, Plus, Search, Settings2, Trash2, UserCheck, X, Inbox } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Eye, EyeOff, HeartHandshake, Loader2, Lock, Mail, Phone, Plus, Search, Settings2, Trash2, UserCheck, X, Inbox } from 'lucide-react';
 import { PersonaTabs } from '@/components/ui/persona-tabs';
 import { KONSELING_STATUS_LABEL } from '@ecc/shared-types';
 import { apiClient } from '@/lib/api-client';
 import { AppVersionBadge } from '@/components/ui/app-version-badge';
 import { useDebounce } from '@/lib/use-debounce';
+import { useCabangOptions } from '@/components/report/report-ui';
 
 type Profil = { namaGelar: string | null; profesi: string | null; bidang: { id: string; nama: string }[] } | null;
 type Person = { id: string; namaLengkap: string; fotoUrl: string | null; jenisKelamin: 'L' | 'P' | null; profil?: Profil } | null;
@@ -499,7 +500,18 @@ function SumberKonselor() {
 // ------------------------------------------------------------------ profil konselor (2026-12)
 
 type Bidang = { id: string; nama: string; urutan: number; isActive: boolean; jumlahKonselor: number };
-type Konselor = { id: string; namaLengkap: string; fotoUrl: string | null; jenisKelamin: 'L' | 'P' | null; cabang: string | null; profil: Profil };
+type Konselor = {
+  id: string;
+  namaLengkap: string;
+  fotoUrl: string | null;
+  jenisKelamin: 'L' | 'P' | null;
+  cabang: string | null;
+  profil: Profil;
+  /** Ditampilkan ke jemaat di form pengajuan konseling (Els App 2.5.2). */
+  tampilDiApp: boolean;
+  /** Cakupan cabang jemaat yang melihat; kosong = semua cabang. */
+  tampilCabangIds: string[];
+};
 
 const useBidang = () =>
   useQuery({ queryKey: ['konseling', 'bidang'], queryFn: async () => (await apiClient.get<{ data: Bidang[] }>('/admin/konseling/bidang')).data.data });
@@ -522,6 +534,7 @@ function ProfilKonselor() {
           </h2>
           <p className="text-sm text-neutral-500">
             Nama bergelar, profesi, dan bidang keahlian tampil saat menugaskan konselor dan di Els App (detail pengajuan jemaat). Foto memakai foto profil jemaat.
+            Konselor bertanda <b>Tampil ke jemaat</b> muncul sebagai informasi di form pengajuan konseling, hanya untuk jemaat di cabang cakupannya.
           </p>
         </div>
         <div className="flex items-center gap-1.5 border border-neutral-300 rounded-lg px-2 w-full sm:w-56">
@@ -560,6 +573,17 @@ function ProfilKonselor() {
                         ))}
                       </div>
                     ) : null}
+                    <div className="mt-1.5">
+                      {k.tampilDiApp ? (
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                          <Eye className="w-3 h-3" /> Tampil ke jemaat · {k.tampilCabangIds.length ? `${k.tampilCabangIds.length} cabang` : 'semua cabang'}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded-full bg-neutral-100 text-neutral-500">
+                          <EyeOff className="w-3 h-3" /> Tidak ditampilkan ke jemaat
+                        </span>
+                      )}
+                    </div>
                     {!lengkap ? <div className="text-[11px] text-amber-700 mt-1">Profil belum lengkap — klik untuk mengisi</div> : null}
                   </div>
                 </div>
@@ -579,9 +603,19 @@ function ProfilModal({ k, onClose }: { k: Konselor; onClose: () => void }) {
   const [namaGelar, setNamaGelar] = useState(k.profil?.namaGelar ?? '');
   const [profesi, setProfesi] = useState(k.profil?.profesi ?? '');
   const [ids, setIds] = useState<Set<string>>(() => new Set((k.profil?.bidang ?? []).map((b) => b.id)));
+  const cabangOpts = useCabangOptions();
+  const [tampil, setTampil] = useState(k.tampilDiApp);
+  const [semuaCabang, setSemuaCabang] = useState(k.tampilCabangIds.length === 0);
+  const [cabIds, setCabIds] = useState<Set<string>>(() => new Set(k.tampilCabangIds));
   const save = useMutation({
     mutationFn: async () =>
-      apiClient.put(`/admin/konseling/konselor/${k.id}/profil`, { namaGelar: namaGelar.trim() || null, profesi: profesi.trim() || null, bidangIds: [...ids] }),
+      apiClient.put(`/admin/konseling/konselor/${k.id}/profil`, {
+        namaGelar: namaGelar.trim() || null,
+        profesi: profesi.trim() || null,
+        bidangIds: [...ids],
+        tampilDiApp: tampil,
+        tampilCabangIds: semuaCabang ? [] : [...cabIds],
+      }),
     onSuccess: () => {
       toast.success('Profil konselor disimpan');
       qc.invalidateQueries({ queryKey: ['konseling'] });
@@ -661,12 +695,76 @@ function ProfilModal({ k, onClose }: { k: Konselor; onClose: () => void }) {
             )}
             <p className="text-[11px] text-neutral-400 mt-1.5">Bidang baru ditambahkan di bagian Bidang keahlian di bawah.</p>
           </div>
+          {/* Tampil ke jemaat (Els App 2.5.2) — informasi di form pengajuan, bukan pilihan */}
+          <div className="border-t border-neutral-100 pt-3 space-y-2">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" checked={tampil} onChange={(e) => setTampil(e.target.checked)} className="mt-0.5 w-4 h-4 accent-brand-500" />
+              <span className="flex-1">
+                <span className="text-sm font-semibold text-neutral-900 inline-flex flex-wrap items-center gap-1.5">
+                  Tampilkan ke jemaat <AppVersionBadge compact />
+                </span>
+                <span className="block text-[11px] text-neutral-500">
+                  Nama bergelar, profesi & bidang keahlian muncul di form pengajuan konseling sebagai informasi. Jemaat tidak memilih konselor — penugasan tetap dari Portal.
+                </span>
+              </span>
+            </label>
+            {tampil ? (
+              <div className="pl-6 space-y-1.5">
+                <div className="text-xs font-semibold text-neutral-600">Ditampilkan untuk jemaat cabang</div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSemuaCabang(true)}
+                    className={`text-xs px-2.5 py-1 rounded-full border ${semuaCabang ? 'bg-brand-500 border-brand-500 text-white' : 'bg-white border-neutral-300 text-neutral-700'}`}
+                  >
+                    Semua cabang
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSemuaCabang(false)}
+                    className={`text-xs px-2.5 py-1 rounded-full border ${!semuaCabang ? 'bg-brand-500 border-brand-500 text-white' : 'bg-white border-neutral-300 text-neutral-700'}`}
+                  >
+                    Cabang tertentu
+                  </button>
+                </div>
+                {!semuaCabang ? (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(cabangOpts.data ?? []).map((c) => {
+                      const on = cabIds.has(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() =>
+                            setCabIds((cur) => {
+                              const n = new Set(cur);
+                              if (n.has(c.id)) n.delete(c.id);
+                              else n.add(c.id);
+                              return n;
+                            })
+                          }
+                          className={`text-xs px-2.5 py-1 rounded-full border ${on ? 'bg-brand-50 border-brand-400 text-brand-800 font-semibold' : 'bg-white border-neutral-300 text-neutral-700'}`}
+                        >
+                          {c.nama}
+                        </button>
+                      );
+                    })}
+                    {!cabIds.size ? <p className="w-full text-[11px] text-amber-700">Pilih minimal satu cabang, atau pilih Semua cabang.</p> : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
         <div className="flex justify-end gap-2 px-4 py-3 border-t border-neutral-100">
           <button onClick={onClose} className="px-3 py-1.5 text-sm rounded-lg hover:bg-neutral-100">
             Batal
           </button>
-          <button onClick={() => save.mutate()} disabled={save.isPending} className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-brand-500 text-white text-sm font-semibold disabled:opacity-50">
+          <button
+            onClick={() => save.mutate()}
+            disabled={save.isPending || (tampil && !semuaCabang && cabIds.size === 0)}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-brand-500 text-white text-sm font-semibold disabled:opacity-50"
+          >
             {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Simpan
           </button>
         </div>

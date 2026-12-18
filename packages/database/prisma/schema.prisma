@@ -5038,6 +5038,10 @@ model KonselorProfil {
   namaGelar String?          @map("nama_gelar") @db.VarChar(200)
   // Mis. "Konselor", "Psikolog", "Family Psychology".
   profesi   String?          @db.VarChar(100)
+  // Ditampilkan ke jemaat di form pengajuan konseling (app 2.5.2), hanya informasi.
+  tampilDiApp     Boolean  @default(false) @map("tampil_di_app")
+  // Cakupan cabang jemaat yang melihat; kosong = semua cabang.
+  tampilCabangIds String[] @default([]) @map("tampil_cabang_ids") @db.Uuid
   updatedAt DateTime         @updatedAt @map("updated_at")
   jemaat    Jemaat           @relation(fields: [jemaatId], references: [id], onDelete: Cascade)
   bidang    KonselorBidang[]

@@ -1079,6 +1079,7 @@ export const SECTIONS: Section[] = [
           'Profil konselor: klik kartu konselor → isi nama dengan gelar (mis. "Ps. Mario Yanuardo, S.Kom., M.A."), profesi (Konselor / Psikolog / …), dan centang bidang keahlian. Foto memakai foto profil jemaat. Kartu bertanda "Profil belum lengkap" bila ada yang kosong.',
           'Bidang keahlian: daftar baku (sudah terisi dari daftar konselor ECC) — tambah, klik nama untuk mengganti, nonaktifkan, atau hapus.',
           'Saat menugaskan konselor, pilihan menampilkan nama bergelar, profesi & bidang, dan bisa disaring per bidang keahlian. Jemaat di Els App versi terbaru melihat profil konselornya di detail pengajuan.',
+          'Tampilkan ke jemaat (Els App 2.5.2): di modal profil centang "Tampilkan ke jemaat", lalu pilih Semua cabang atau Cabang tertentu. Konselor itu muncul di bagian "Konselor kami" pada form pengajuan konseling untuk jemaat di cabang tersebut — hanya informasi; jemaat tidak memilih, penugasan tetap dari Portal. Kartu konselor menunjukkan status tampil.',
         ],
       },
       {

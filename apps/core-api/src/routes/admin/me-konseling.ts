@@ -3,6 +3,8 @@
  *
  *   GET  /                         permintaan saya + isKonselor + jumlah tugas aktif
  *   POST /                         ajukan (pokok masalah, harapan, usulan jadwal, preferensi, izin kontak)
+ *   GET  /konselor                 [2.5.2] konselor yang ditampilkan ke jemaat (Portal: Tampilkan ke jemaat
+ *                                  + cakupan cabang) — hanya informasi, bukan pilihan
  *   GET  /assigned?status=         [konselor] permintaan yang ditugaskan ke saya
  *   GET  /assigned/:id             [konselor] detail + kontak jemaat
  *   POST /assigned/:id/schedule    [konselor] tetapkan jadwal { jadwalFinal, catatanKonselor }
@@ -21,11 +23,14 @@ import {
   UUID_RE,
   fmtWaktu,
   isKonselor,
+  konselorPelayananWhere,
   konselorView,
   notifyJemaat,
   notifyKonselor,
   ownerView,
   peopleMap,
+  profilOut,
+  profilSelect,
 } from '../../lib/konseling.js';
 
 export const meKonselingRouter = Router();
@@ -50,6 +55,40 @@ meKonselingRouter.get('/', async (req, res) => {
     ? await prisma.konselingRequest.count({ where: { konselorId: jemaatId, status: { in: ['DITUGASKAN', 'DIJADWALKAN'] } } })
     : 0;
   res.json({ success: true, data: { items: rows.map((r) => ownerView(r, people)), isKonselor: konselor, assignedOpen } });
+});
+
+// Daftar konselor untuk form pengajuan (2.5.2): masih anggota pelayanan konselor, diaktifkan
+// "Tampilkan ke jemaat" di Portal, dan cakupan cabangnya kosong (semua) atau memuat cabang jemaat.
+// Didaftarkan sebelum '/:id'.
+meKonselingRouter.get('/konselor', async (req, res) => {
+  const jemaatId = me(req);
+  const w = await konselorPelayananWhere();
+  if (!w) {
+    res.json({ success: true, data: [] });
+    return;
+  }
+  const cabangId = (await prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { cabangId: true } }))?.cabangId ?? null;
+  const rows = await prisma.jemaat.findMany({
+    where: {
+      isActive: true,
+      id: { not: jemaatId },
+      jemaatPelayanan: { some: w },
+      konselorProfil: {
+        tampilDiApp: true,
+        OR: [{ tampilCabangIds: { isEmpty: true } }, ...(cabangId ? [{ tampilCabangIds: { has: cabangId } }] : [])],
+      },
+    },
+    orderBy: { namaLengkap: 'asc' },
+    take: 100,
+    select: { id: true, namaLengkap: true, fotoUrl: true, jenisKelamin: true, konselorProfil: { select: profilSelect } },
+  });
+  res.json({
+    success: true,
+    data: rows.map((r) => {
+      const p = profilOut(r.konselorProfil);
+      return { id: r.id, nama: p?.namaGelar || r.namaLengkap, fotoUrl: r.fotoUrl, jenisKelamin: r.jenisKelamin, profesi: p?.profesi ?? null, bidang: p?.bidang ?? [] };
+    }),
+  });
 });
 
 meKonselingRouter.post('/', async (req, res) => {

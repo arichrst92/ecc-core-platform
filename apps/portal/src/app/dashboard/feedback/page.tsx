@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Inbox, Loader2, MessageSquareText, Search, Send, Smartphone } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiClient } from '@/lib/api-client';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 
 type Status = 'BARU' | 'DIPROSES' | 'SELESAI';
 type Tipe = 'KRITIK' | 'SARAN';
@@ -108,6 +109,10 @@ export default function FeedbackPage() {
         </h1>
         <p className="text-sm text-neutral-500 mt-0.5">
           Masukan jemaat dari menu Profil di Els App. Balasan Anda dikirim sebagai notifikasi ke pengirim.
+        </p>
+        <p className="text-xs text-neutral-500 mt-1 flex flex-wrap items-center gap-1.5">
+          <AppVersionBadge compact /> Pengirim juga bisa memulai <b>Chat dengan admin</b> dari kritik &amp; sarannya — pesannya masuk ke menu{' '}
+          <a href="/dashboard/chat" className="text-brand-700 hover:underline">Chat</a> (tab Pribadi); perlu Role Access menu Chat juga.
         </p>
       </div>
 

@@ -17,6 +17,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { AddGuestModal } from '@/components/tamu/add-guest-modal';
 import toast from 'react-hot-toast';
 import { apiClient } from '@/lib/api-client';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 import { useDebounce } from '@/lib/use-debounce';
 import { ExportButtons, selectCls, useCabangOptions } from '@/components/report/report-ui';
 import { todayYmd } from '@/lib/dates';
@@ -222,7 +223,10 @@ export default function TamuPage() {
             className={`text-left bg-white border rounded-xl px-4 py-3 ${status === st ? 'border-brand-400 ring-2 ring-brand-100' : 'border-neutral-200'}`}
           >
             <div className="text-2xl font-bold text-neutral-900">{meta?.counts[st] ?? '—'}</div>
-            <div className="text-xs text-neutral-500">{STATUS_LABEL[st]}</div>
+            <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-1">
+              {STATUS_LABEL[st]}
+              {st === 'TIDAK_TERGABUNG' ? <AppVersionBadge compact /> : null}
+            </div>
           </button>
         ))}
       </div>

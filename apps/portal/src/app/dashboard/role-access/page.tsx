@@ -18,6 +18,10 @@ import {
 import toast from 'react-hot-toast';
 import type { MenuItem } from '@ecc/shared-types';
 import { apiClient } from '@/lib/api-client';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
+
+/** Menu yang bagian jemaatnya baru ada di Els App 2.5.2 (penanda hilang sendiri setelah 2.5.2 terbit). */
+const MENU_252 = new Set(['kabar-jemaat', 'push-notifikasi', 'chat', 'chat-moderasi']);
 import { useAuthStore } from '@/lib/auth-store';
 
 // ============== Types ==============
@@ -714,6 +718,7 @@ function MenuRow({
       <td className="py-1.5 px-2 text-neutral-800">
         <div className="flex items-center gap-1.5 flex-wrap">
           {menu.label}
+          {MENU_252.has(menu.key) ? <AppVersionBadge compact /> : null}
           {menu.approval && (
             <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
               Approval

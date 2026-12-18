@@ -22,6 +22,7 @@ import { PenugasanModal } from '@/components/pelayanan/penugasan-modal';
 import { EditPelayananModal, RoleManager, usePendingJoinCounts } from '@/components/pelayanan/pelayanan-manage';
 import toast from 'react-hot-toast';
 import { apiClient } from '@/lib/api-client';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { useDebounce } from '@/lib/use-debounce';
 import { usePersistentState } from '@/lib/use-persistent-state';
@@ -361,6 +362,10 @@ function PelayananDetail() {
             <span className="w-full text-[11px] text-neutral-500 inline-flex items-center gap-3">
               <span className="inline-flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> = atur koordinator (otoritas approval per cabang)
+              </span>
+              <span className="inline-flex flex-wrap items-center gap-1">
+                <AppVersionBadge compact /> koordinator juga mengatur petugas yang sudah ditugaskan dari detail ibadah / event di app &amp; jadi
+                moderator ruang chat pelayanan
               </span>
               <span className="inline-flex items-center gap-1">
                 <UserMinus className="w-3.5 h-3.5" /> = keluarkan (riwayat tetap tersimpan)

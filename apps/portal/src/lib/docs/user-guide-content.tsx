@@ -911,6 +911,15 @@ export const SECTIONS: Section[] = [
         text: 'Server Health auto-refresh 5 detik dengan alert otomatis (memory >90%, CPU overload, DB latency >500ms, dll). Termasuk troubleshooting section lengkap untuk 16 case umum di production.',
       },
       {
+        kind: 'bullet',
+        title: 'Server Health → Chat realtime & Push (Els App 2.5.2)',
+        items: [
+          'Chat: Aktif / Dimatikan (saklar darurat di Chat → Pengaturan), jumlah jemaat yang sedang tersambung realtime, ruang terbuka, pesan 7 hari, laporan pesan yang belum ditangani, dan ukuran file chat.',
+          'Push: token Expo terpasang atau belum (wajib bila Enhanced push security dinyalakan), jumlah HP terdaftar Android / iOS, dan tiket push yang masih menunggu konfirmasi pengiriman.',
+          'Bila chat tidak masuk langsung (harus tarik untuk muat ulang) padahal Chat Aktif: periksa blok Nginx /chat/ws — langkahnya di Technical Documentation → Nginx + SSL.',
+        ],
+      },
+      {
         kind: 'steps',
         title: 'Atur notifikasi WhatsApp',
         items: [
@@ -1029,6 +1038,8 @@ export const SECTIONS: Section[] = [
           'Ruang chat otomatis untuk homecell, pelayanan (per cabang + Semua cabang), dan group; chat dengan petugas untuk konseling, prayer request (termasuk pengirim anonim), Kabar Jemaat, Tanya PIC homecell, dan Kritik & saran. Jemaat memakai Els App 2.5.2 (ikon Chat di sebelah lonceng). Tanpa pesan pribadi antar-jemaat; anak < 13 tahun & tamu tidak ikut.',
           'Di Portal: buka percakapan Anda, balas Kritik & saran / Kabar Jemaat tanpa homecell sebagai "Admin ECC", buat Ruang admin (+ Ruang) dan pesan ke admin lain (Admin). Kirim teks, gambar, voice note.',
           'Tab Laporan (Role Access "Chat — Laporan & Pengaturan"): pesan yang dilaporkan + 10 pesan sekitarnya → Hapus pesan / Peringatkan / Keluarkan dari ruang / Abaikan. Tab Pengaturan: saklar darurat (matikan chat tanpa update app) & batas ukuran gambar / voice note.',
+          'Ubah pesan: pesan teks sendiri bisa diubah kapan saja (app: tekan lama → Ubah pesan; Portal: tombol Ubah, Enter simpan, Esc batal). Penerima melihat tanda "diedit" beserta jamnya; isi lama tidak disimpan. Gambar & voice note tidak bisa diubah — hapus lalu kirim ulang. Hapus: pesan sendiri, moderator semua pesan.',
+          'Kritik & saran / Kabar Jemaat tanpa homecell: jemaat bisa memulai chat dengan admin; pesannya masuk ke menu Chat (tab Pribadi) bagi pemegang menu Kritik & Saran / Kabar Jemaat yang juga punya akses menu Chat.',
           'Berikan Role Access menu Chat & Chat — Laporan & Pengaturan (menu baru).',
         ],
       },
@@ -1040,6 +1051,7 @@ export const SECTIONS: Section[] = [
           'Kirim push langsung: Broadcast → Push Notifikasi → isi judul & isi (teks biasa, judul ≤ 60 & isi ≤ 180 karakter), pilih tujuan saat diketuk, gambar, penerima (sama dengan Announcement: semua pemakai Els App atau saring cabang / area / homecell / jemaat), lalu Kirim atau Jadwalkan. Coba dulu dengan "Kirim tes ke HP saya". Riwayat menampilkan jumlah HP terkirim & dibuka.',
           'Event: saat membuat / mengubah event dan mencentang "Publish event sekarang", centang "Kirim push notifikasi ke jemaat" untuk mengabarkan event baru ke HP jemaat yang bisa melihat event itu.',
           'Announcement: centang kanal "Kirim juga sebagai push". Menu Push Notifikasi perlu diberi Role Access (menu baru).',
+          'Angka di ikon Els App (iPhone) = notifikasi lonceng + chat yang belum dibaca, dan ikut turun walau dibaca di HP lain atau Portal. Android: tergantung launcher HP, diperbarui saat app dibuka.',
         ],
       },
       {

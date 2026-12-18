@@ -25,6 +25,10 @@ import { UPLOADS_DIR } from '../../lib/storage.js';
 import { logger } from '../../lib/logger.js';
 import { WORSHIP_DIR } from '../../lib/worship-media.js';
 import { elsaReadiness } from '../../lib/worship-elsa.js';
+import { chatOnlineCount } from '../../lib/chat-ws.js';
+import { chatConfig } from '../../lib/chat.js';
+import { CHAT_DIR } from '../../lib/chat-files.js';
+import { pushSecured } from '../../lib/push.js';
 
 export const serverHealthRouter = Router();
 
@@ -151,6 +155,35 @@ serverHealthRouter.get('/', async (_req, res) => {
   const elsaJobs: Record<string, number> = {};
   for (const g of elsaGrouped) elsaJobs[g.status] = g._count._all;
 
+  // ===== Chat realtime & push (Els App 2.5.2) =====
+  const [chatCfg, chatSizeBytes, chatMsgs7, chatReportsBaru, chatRooms, pushDevices, pushTicketsPending] = await Promise.all([
+    chatConfig().catch(() => null),
+    dirSize(CHAT_DIR).catch(() => 0),
+    prisma.chatMessage.count({ where: { createdAt: { gte: since7 } } }).catch(() => -1),
+    prisma.chatReport.count({ where: { status: 'BARU' } }).catch(() => -1),
+    prisma.chatRoom.count({ where: { ditutupAt: null } }).catch(() => -1),
+    prisma.pushToken.groupBy({ by: ['platform'], _count: { _all: true } }).catch(() => []),
+    prisma.pushTicket.count().catch(() => -1),
+  ]);
+  const realtime = {
+    chat: {
+      enabled: chatCfg?.enabled ?? null,
+      online: chatOnlineCount(),
+      dir: CHAT_DIR,
+      sizeBytes: chatSizeBytes,
+      messages7d: chatMsgs7,
+      openRooms: chatRooms,
+      reportsBaru: chatReportsBaru,
+    },
+    push: {
+      secured: pushSecured(),
+      devices: Object.fromEntries(pushDevices.map((g) => [g.platform, g._count._all])) as Record<string, number>,
+      ticketsPending: pushTicketsPending,
+    },
+    /** PM2 berhenti dengan rapi (src/index.ts SIGINT/SIGTERM). */
+    graceful: true,
+  };
+
   const tookMs = Date.now() - startMs;
   res.json({
     success: true,
@@ -191,6 +224,7 @@ serverHealthRouter.get('/', async (_req, res) => {
         uploadsSizeBytes: uploadsBytes,
         uploadsError,
       },
+      realtime,
       worship: {
         dir: WORSHIP_DIR,
         sizeBytes: worshipSizeBytes,

@@ -350,7 +350,7 @@ const canWrite = hasMenuAccess(user.menuAccess, 'jemaat', 'write');`,
     id: 'notification',
     title: 'Notification System',
     icon: Bell,
-    summary: 'WhatsApp (Fonnte), Email (SendGrid), dan In-App Feed (Modul 30).',
+    summary: 'WhatsApp (Fonnte), Email (SendGrid), In-App Feed (Modul 30), Push HP (Expo, 2.5.2) & Chat realtime (2.5.2).',
     blocks: [
       {
         kind: 'p',
@@ -362,6 +362,10 @@ const canWrite = hasMenuAccess(user.menuAccess, 'jemaat', 'write');`,
           'WhatsApp via Fonnte gateway: OTP login, reminder ibadah/event H-1, ulang tahun, dan notif transaksi. Semua notif non-OTP lewat sendWaIfEnabled(type, noHp, vars) — kirim hanya kalau row WaNotificationConfig untuk type tsb ada + aktif; template di-edit dari portal (cache 60s).',
           'Email via SendGrid: magic link login backup, welcome email, notif transaksi (opsional).',
           'In-App Notification (Modul 30): 19 InAppNotifType — kids checkin/pickup, gift redeem, point earn/adjust, family link, group add/remove/dismiss, event register/approve/checkin, homecell attend, visit, branch change, ministry join requested/approved/rejected.',
+          'Push HP (Els App 2.5.2): createNotification / createNotificationBatch / notifyScheduled ikut mengirim push lewat Expo Push Service (exp.host → FCM / APNs) bila kolom Push di Saluran notifikasi aktif (notification_channel_config.push; NULL = ikut In-app). lib/push.ts sendPush: 9 grup = saluran Android (reminder, ibadah_event, family, group_homecell, ministry, rohani, kids, other, chat) yang bisa dimatikan jemaat (push_preference); jenis sensitif → judul/isi umum (GENERIC) & tanpa gambar; TTL pengingat 12 jam, lainnya 3 hari; gambar JPEG 1024 px /uploads/_thumb/push1024/…; receipt dicek tiap 15 menit (token mati dihapus).',
+          'Push broadcast (menu push-notifikasi): lib/push-broadcast.ts — penerima = saringan Announcement (audienceWhere), job tiap menit untuk jadwal, sumber PORTAL / ANNOUNCEMENT (kanal PUSH) / EVENT (centang kirimPush saat event pertama dipublish, pushEventPublished).',
+          'Angka ikon iPhone = lonceng + chat belum dibaca (badgeCounts) di setiap push; saat dibaca di Portal / HP lain → push senyap berisi angka saja (scheduleBadgeSync, digabung 3 detik, dilewati bila tidak berubah). Android: launcher HP (angka diset saat app dibuka).',
+          'Chat (2.5.2): tidak masuk lonceng; push 1 per ruang (tag / collapseId), tanpa push bila ruang sedang dibuka (WebSocket open), 1 push per 30 detik per ruang kecuali @nama.',
         ],
       },
       {
@@ -387,12 +391,17 @@ await createNotificationBatch(guardians, {...});`,
       {
         kind: 'p',
         text:
-          'Mobile app polling GET /admin/me/notifications/unread-count setiap 30s untuk badge. GET /admin/me/notifications untuk list (cursor pagination). POST :id/read + mark-all-read.',
+          'Mobile app polling GET /admin/me/notifications/unread-count setiap 30s untuk badge (2.5.2: juga langsung dimuat ulang saat push masuk). GET /admin/me/notifications untuk list (cursor pagination). POST :id/read + mark-all-read (memicu sinkron angka ikon iPhone).',
       },
       {
         kind: 'callout',
         variant: 'warning',
         text: 'Tambah tipe WA baru = WAJIB seed row wa_notification_config di migration (default is_enabled=false). Tanpa row, getConfig() return null → notif diam-diam tidak terkirim. Guard test src/wa-notif-seed.test.ts akan gagal kalau ada type di code yang belum di-seed.',
+      },
+      {
+        kind: 'callout',
+        variant: 'warning',
+        text: 'Push: jangan mengganti id saluran Android (reminder, ibadah_event, …) — push ke saluran yang tidak ada di HP tidak tampil. EXPO_ACCESS_TOKEN wajib bila "Enhanced push security" dinyalakan di expo.dev; tanpa token semua push ditolak UNAUTHORIZED (status terlihat di Message Provider → Saluran notifikasi & Server Health).',
       },
     ],
   },
@@ -475,12 +484,13 @@ pnpm --filter @ecc/database db:generate  # kalau schema berubah
 pnpm --filter @ecc/core-api test          # unit test (vitest)
 git add -A && git commit -m "..." && git push origin main
 
-# VPS — login root lalu pindah ke user deploy
-ssh root@187.77.118.85
-sudo su - deploy
+# VPS — langsung sebagai user deploy (JANGAN ssh root)
+ssh deploy@187.77.118.85
 
 cd /var/www/ecc-core-platform
 git pull
+# backup DB dulu bila ada migrasi (subshell supaya .env tidak bocor ke shell)
+( set -a; . ./.env; set +a; pg_dump "\${DATABASE_URL%%\\?*}" -Fc -f ~/backup-\$(date +%Y%m%d-%H%M).dump )
 pnpm install
 pnpm --filter @ecc/database db:migrate:deploy   # kalau ada migration baru
 pnpm --filter @ecc/database db:generate
@@ -490,13 +500,19 @@ pnpm --filter @ecc/core-api build
 pnpm --filter @ecc/portal build                 # sesuai app yang berubah
 pnpm --filter @ecc/landing build
 pnpm --filter @ecc/planning build
-pm2 restart ecc-core-api ecc-portal --update-env
-pm2 status`,
+pm2 restart ecc-portal
+pm2 reload ecosystem.config.cjs --only ecc-core-api --update-env   # API terakhir
+pm2 save && pm2 status`,
       },
       {
         kind: 'callout',
         variant: 'success',
-        text: 'Cara cepat: push ke main → GitHub Actions menjalankan scripts/deploy.sh di VPS (install, migrate deploy, generate, build, pm2 reload). Manual: ssh root@187.77.118.85 → sudo su - deploy → cd /var/www/ecc-core-platform → git pull origin main → ./scripts/deploy.sh. Setelah ubah .env: pm2 restart all --update-env.',
+        text: 'Cara cepat: push ke main → GitHub Actions menjalankan scripts/deploy.sh di VPS (install, migrate deploy, generate, build, pm2 reload). Manual: ssh deploy@187.77.118.85 → cd /var/www/ecc-core-platform → git pull origin main → ./scripts/deploy.sh. Setelah ubah .env: pm2 restart all --update-env.',
+      },
+      {
+        kind: 'callout',
+        variant: 'info',
+        text: 'API berhenti dengan rapi (Desember 2026): src/index.ts menangani SIGINT/SIGTERM — tidak menerima koneksi baru, menyelesaikan permintaan berjalan maks. 10 detik, menutup chat WebSocket (app tersambung ulang sendiri), melepas DB. PM2 kill_timeout 12000, wait_ready + listen_timeout 20000. Jeda beberapa detik saat reload tetap ada (1 proses fork); app mencoba ulang permintaan baca otomatis. Deploy Portal saja tidak perlu reload API. Cek setelan: pm2 jlist (pm2_env.kill_timeout / wait_ready / listen_timeout).',
       },
       {
         kind: 'callout',
@@ -541,6 +557,11 @@ pm2 status`,
           ['Worship', 'WORSHIP_DIR / WORSHIP_MEDIA_SECRET / WHISPER_BIN / FFMPEG_BIN', 'Media & sinkron lirik ECC Worship'],
           ['Akses', 'ROLE_ACCESS_ADMIN_JEMAAT_IDS', 'ID jemaat (dipisah koma) yang selalu bisa membuka Portal & Role Access (pengaman darurat) — WAJIB diisi di production'],
           ['App', 'APP_MANUAL_URL_ID / APP_MANUAL_URL_EN', 'URL User Manual Els App per bahasa (dikirim lewat /public/app-config links; kosong = /download/manual.pdf)'],
+          ['Push', 'EXPO_ACCESS_TOKEN', 'Access token Expo (expo.dev → Access tokens) — wajib bila Enhanced push security aktif; diteruskan lewat ecosystem.config.cjs sharedEnv (pm2 reload --update-env setelah diubah)'],
+          ['Push', 'PUBLIC_API_URL', 'Basis URL gambar push (default https://api.eccchurch.global)'],
+          ['Chat', 'CHAT_DIR', 'Folder file chat PRIVAT (default ./private/chat → apps/core-api/private/chat) — ikut backup, bukan /uploads'],
+          ['Chat', 'CHAT_FILE_SECRET', 'Signing link file chat /chat-file/:id (default JWT_SECRET)'],
+          ['Doa', 'PRAYER_VOICE_DIR', 'Folder voice note prayer request (privat)'],
           ['Ports', 'PORT', 'core-api port (4100)'],
           ['URLs', 'PORTAL_URL', 'Portal base URL (untuk email link)'],
           ['CORS', 'CORS_ALLOWED_ORIGINS', 'Comma-separated allowed origins'],
@@ -752,6 +773,51 @@ node -r dotenv/config dist/scripts/backfill-pelayan-hadir.js dotenv_config_path=
     ],
   },
   {
+    id: 'changes-2026-12b',
+    title: 'Perubahan Desember 2026 — Els App 2.5.2 (Chat, Push, Kabar, Keuangan)',
+    icon: Smartphone,
+    summary: 'Chat realtime (WebSocket), push notifikasi (Expo), Kabar Jemaat, Catatan Keuangan, profil konselor, voice note doa, kartu koordinator, API berhenti dengan rapi. Server & Portal sudah live; bagian jemaat aktif setelah Els App 2.5.2 terbit.',
+    blocks: [
+      {
+        kind: 'table',
+        headers: ['Area', 'Endpoint / lokasi', 'Catatan'],
+        rows: [
+          ['Chat', 'routes/admin/me-chat.ts (/admin/me/chat, dipakai app & Portal), lib/chat.ts, lib/chat-ws.ts, lib/chat-files.ts, routes/chat-file.ts, routes/admin/chat-admin.ts (menu chat, chat-moderasi)', 'Ruang otomatis HOMECELL / PELAYANAN (per cabang ≥ 2 anggota) / PELAYANAN_GLOBAL / GROUP / ADMIN + DM antar-admin; 1-lawan-1 KONSELING / DOA (anonim) / KABAR / TANYA_PIC / FEEDBACK (pool menu Portal). Anak < 13 & tamu tidak ikut. Isi terenkripsi; file PRIVAT lewat /chat-file/:id?v&exp&sig (tanda tangan dibulatkan per 3 jam → bisa di-cache). syncAllChatRooms tiap 30 menit; konseling & Tanya PIC tutup 30 hari. Saklar darurat app_config.chat_enabled'],
+          ['Chat realtime', 'GET /chat/ws?token=<access token> (WebSocket RFC 6455 tanpa modul, 1 proses)', 'Server → klien: msg / edit / del / pin / read; klien → server: open / close / ping. Ruang yang sedang dibuka tidak mendapat push. Butuh Nginx location /chat/ws (Upgrade). API harus tetap 1 instance (daftar koneksi di memori)'],
+          ['Ubah pesan', 'PATCH /admin/me/chat/messages/:id { isi }', 'Pesan teks sendiri, tanpa batas waktu; chat_message.edited_at → label "diedit <jam>"; WS edit; tanpa push baru; isi lama tidak disimpan'],
+          ['Push', 'lib/push.ts, lib/push-broadcast.ts, routes/admin/me-push.ts (/admin/me/push token/prefs/opened), routes/admin/push-notifikasi.ts', 'Lihat bagian Notification System. Tabel push_token, push_preference, push_ticket, push_broadcast(+_open)'],
+          ['Kabar Jemaat', 'lib/kabar.ts, routes/admin/me-kabar.ts, routes/admin/kabar-jemaat.ts (menu kabar-jemaat)', 'Sakit / duka / melahirkan → pastor & PIC zona, pemimpin + anggota homecell; tanpa homecell → Portal. Terenkripsi, tanpa Elsa, Simulasi ditolak'],
+          ['Catatan Keuangan', 'routes/admin/me-keuangan.ts, lib/keuangan.ts, lib/keuangan-plus.ts', 'Data pribadi: tanpa route Portal, admin / Elsa tidak bisa membaca, Simulasi ditolak (KEUANGAN_PRIVAT)'],
+          ['Konseling', 'routes/admin/konseling.ts /bidang*, /konselor, PUT /konselor/:jemaatId/profil', 'Profil konselor: nama bergelar, profesi, bidang keahlian'],
+          ['Prayer request', 'lib/prayer-voice.ts, routes/prayer-voice.ts, me-prayer.ts POST/DELETE /:id/voice', 'Voice note privat (app_config.prayer_voice_max_detik), waNumber petugas; app ≤ 2.5.1 tanpa ?vn=1 mendapat keterangan di isi'],
+          ['Koordinator', 'routes/admin/ministry.ts GET /koordinator?ibadahId|eventId, GET /:id/jadwal?tanggal|eventId', 'Kartu "Anda koordinator" di detail ibadah / event (atur petugas yang sudah ditugaskan admin)'],
+          ['Tamu', 'lib/tamu-status.ts TIDAK_TERGABUNG (statusAsli)', 'Jangan kirim TIDAK_TERGABUNG di field status (app ≤ 2.5.1 error)'],
+          ['Server Health', 'routes/admin/server-health.ts realtime', 'Kartu Chat realtime & Push: status chat, jemaat tersambung, ruang, pesan 7 hari, laporan baru, ukuran file chat, token Expo, HP terdaftar per platform'],
+          ['Portal', 'components/ui/app-version-badge.tsx (APP_NEXT)', 'Penanda ungu "Els App 2.5.2" di menu & bagian terkait; hilang sendiri setelah 2.5.2 terbit di App Versions'],
+        ],
+      },
+      {
+        kind: 'code',
+        lang: 'text',
+        content: `Migrasi (urut):
+20261228100000_prayer_voice_note
+20261228110000_konselor_profil
+20261228120000_keuangan · 20261228120100_keuangan_notif
+20261228130000_keuangan_anggaran_tujuan · 20261228130100_keuangan_info_notif
+20261228140000_kabar_jemaat · 20261228140100_kabar_jemaat_notif
+20261228150000_push_notifikasi
+20261228160000_chat · 20261228160100_chat_notif
+20261228170000_push_audience
+20261228180000_chat_edit`,
+      },
+      {
+        kind: 'callout',
+        variant: 'warning',
+        text: 'Backup: folder privat apps/core-api/private/chat (CHAT_DIR) & voice note doa (PRAYER_VOICE_DIR) TIDAK ada di /uploads — ikutkan di backup server. Role Access menu baru: chat, chat-moderasi, push-notifikasi, kabar-jemaat.',
+      },
+    ],
+  },
+  {
     id: 'map-view',
     title: 'Map View & Pemetaan Alamat',
     icon: Globe,
@@ -876,6 +942,33 @@ server {
       },
       {
         kind: 'code',
+        lang: 'nginx',
+        content: `# Chat realtime (Els App 2.5.2 & Portal) — di server block api.eccchurch.global (listen 443),
+# SEBELUM location /. Sudah terpasang di production (2026-12-18).
+location /chat/ws {
+  proxy_pass http://127.0.0.1:4100;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_read_timeout 120s;
+  proxy_send_timeout 120s;
+}`,
+      },
+      {
+        kind: 'code',
+        lang: 'bash',
+        content: `# Tes chat WebSocket — WAJIB --http1.1 (curl ke https memakai HTTP/2, Upgrade tidak berlaku → 404 palsu)
+curl --http1.1 -s -o /dev/null -w "%{http_code}\\n" -H "Connection: Upgrade" -H "Upgrade: websocket" \\
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" "https://api.eccchurch.global/chat/ws?token=x"
+# 401 = benar (sampai ke API, token palsu ditolak). 404/400 = blok Nginx belum ada.
+# File sites-enabled berupa symlink → pakai grep -R (bukan -r) untuk mencari proxy_pass.`,
+      },
+      {
+        kind: 'code',
         lang: 'bash',
         content: `# Setup subdomain baru (contoh ckids.eccchurch.global)
 # 1. DNS A record di Hostinger panel → point ke 187.77.118.85
@@ -897,7 +990,7 @@ sudo certbot --nginx -d ckids.eccchurch.global`,
       {
         kind: 'p',
         text:
-          'PM2 handle 5 process (semua fork mode): ecc-core-api :4100, ecc-portal :3100, ecc-landing :3200, ecc-ckids :3300, ecc-planning :3400. Config di ecosystem.config.cjs. Auto-restart on crash, log rotation via pm2-logrotate module.',
+          'PM2 handle 5 process (semua fork mode): ecc-core-api :4100, ecc-portal :3100, ecc-landing :3200, ecc-ckids :3300, ecc-planning :3400. Config di ecosystem.config.cjs. Auto-restart on crash, log rotation via pm2-logrotate module. ecc-core-api: kill_timeout 12000, wait_ready, listen_timeout 20000 (berhenti dengan rapi) dan HARUS 1 instance (chat WebSocket & job terjadwal di memori).',
       },
       {
         kind: 'code',

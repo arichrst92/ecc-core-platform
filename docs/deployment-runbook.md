@@ -630,6 +630,59 @@ sudo ufw status verbose
 
 ---
 
+## Phase 13 — Chat realtime, Push & deploy tanpa memutus (Els App 2.5.2, Desember 2026)
+
+Sudah terpasang di production 2026-12-18. Ulangi langkah ini bila server dipasang ulang.
+
+### 13.1 Nginx `location /chat/ws`
+
+Di server block `api.eccchurch.global` (yang `listen 443`), **sebelum** `location /`:
+
+```nginx
+location /chat/ws {
+  proxy_pass http://127.0.0.1:4100;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_read_timeout 120s;
+  proxy_send_timeout 120s;
+}
+```
+
+```bash
+ssh deploy@187.77.118.85
+sudo cp /etc/nginx/sites-enabled/api.eccchurch.global ~/api.eccchurch.global.bak-$(date +%Y%m%d)
+sudo nano /etc/nginx/sites-enabled/api.eccchurch.global
+sudo nginx -t && sudo systemctl reload nginx
+# Tes — WAJIB --http1.1 (HTTP/2 mengabaikan Upgrade → 404 palsu). Hasil benar: 401
+curl --http1.1 -s -o /dev/null -w "%{http_code}\n" -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" "https://api.eccchurch.global/chat/ws?token=x"
+```
+
+Catatan: isi `sites-enabled` berupa symlink — cari dengan `grep -R` (bukan `grep -r`). Peringatan `protocol options redefined for [::]:443` dari `portal.eccchurch.global` sudah ada sebelumnya dan tidak berbahaya.
+
+### 13.2 PM2 — API berhenti dengan rapi
+
+`ecosystem.config.cjs` ecc-core-api: `kill_timeout: 12000`, `wait_ready: true`, `listen_timeout: 20000`; `src/index.ts` menyelesaikan permintaan berjalan (maks. 10 detik) saat SIGINT/SIGTERM. **Harus 1 instance** (chat WebSocket & job terjadwal di memori). Setelan baru di ecosystem baru terbaca lewat `pm2 delete ecc-core-api && pm2 start ecosystem.config.cjs --only ecc-core-api && pm2 save`. Cek:
+
+```bash
+pm2 jlist | node -e 'const a=JSON.parse(require("fs").readFileSync(0,"utf8")).find(p=>p.name==="ecc-core-api").pm2_env;console.log({kill_timeout:a.kill_timeout,wait_ready:a.wait_ready,listen_timeout:a.listen_timeout,status:a.status})'
+```
+
+### 13.3 Env & folder privat
+
+- `EXPO_ACCESS_TOKEN` di root `.env` (wajib bila Enhanced push security Expo aktif) → `pm2 reload ecosystem.config.cjs --only ecc-core-api --update-env`.
+- Folder privat (bukan `/uploads`, ikutkan backup): `apps/core-api/private/chat` (`CHAT_DIR`), voice note doa (`PRAYER_VOICE_DIR`).
+- Status chat & push terlihat di Portal → Developer Tools → Server Health (kartu "Chat realtime & Push").
+
+### 13.4 Role Access menu baru
+
+`chat`, `chat-moderasi` (admin pusat), `push-notifikasi` (admin pusat), `kabar-jemaat`.
+
 ## Troubleshooting
 
 ### DNS belum propagate

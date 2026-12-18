@@ -20,7 +20,7 @@ import {
   ChevronRight,
   Bell,
   Settings,
-  Music, Hourglass
+  Music, Hourglass, Radio
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 
@@ -60,6 +60,12 @@ interface ServerHealth {
     uploadsDir: string;
     uploadsSizeBytes: number;
     uploadsError: string | null;
+  };
+  /** Chat realtime & push notifikasi (Els App 2.5.2). */
+  realtime?: {
+    chat: { enabled: boolean | null; online: number; dir: string; sizeBytes: number; messages7d: number; openRooms: number; reportsBaru: number };
+    push: { secured: boolean; devices: Record<string, number>; ticketsPending: number };
+    graceful: boolean;
   };
   worship?: {
     dir: string;
@@ -289,6 +295,40 @@ export default function ServerHealthPage() {
                 <div className="text-xs text-red-600 mt-1">Error: {d.storage.uploadsError}</div>
               )}
             </Card>
+
+            {d.realtime ? (
+              <Card title="Chat realtime & Push (Els App 2.5.2)" icon={Radio}>
+                <Row
+                  label="Chat"
+                  value={d.realtime.chat.enabled === false ? 'Dimatikan (saklar darurat)' : 'Aktif'}
+                  accent={d.realtime.chat.enabled === false ? 'text-amber-700' : 'text-green-700'}
+                />
+                <Row label="Jemaat tersambung (WebSocket)" value={fmtNumber(d.realtime.chat.online)} />
+                <Row label="Ruang terbuka" value={fmtNumber(d.realtime.chat.openRooms)} />
+                <Row label="Pesan (7 hari)" value={fmtNumber(d.realtime.chat.messages7d)} />
+                <Row
+                  label="Laporan pesan baru"
+                  value={fmtNumber(d.realtime.chat.reportsBaru)}
+                  accent={d.realtime.chat.reportsBaru > 0 ? 'text-amber-700' : undefined}
+                />
+                <Row label="File chat (privat)" value={fmtBytes(d.realtime.chat.sizeBytes)} />
+                <Row label="Folder" value={d.realtime.chat.dir} small />
+                <Row
+                  label="Push — Expo access token"
+                  value={d.realtime.push.secured ? 'Terpasang' : 'Belum (wajib bila Enhanced push security aktif)'}
+                  accent={d.realtime.push.secured ? 'text-green-700' : 'text-amber-700'}
+                />
+                <Row
+                  label="HP terdaftar push (Android / iOS)"
+                  value={`${fmtNumber(d.realtime.push.devices.android ?? 0)} / ${fmtNumber(d.realtime.push.devices.ios ?? 0)}`}
+                />
+                <Row label="Tiket push menunggu receipt" value={fmtNumber(d.realtime.push.ticketsPending)} />
+                <div className="text-[11px] text-neutral-500 mt-1 leading-4">
+                  Chat realtime butuh blok Nginx <code>location /chat/ws</code> (Upgrade). Tes dari VPS: <code>curl --http1.1</code> + header Upgrade ke
+                  /chat/ws?token=x → harus 401. API berhenti dengan rapi saat deploy (selesaikan permintaan ≤ 10 dtk).
+                </div>
+              </Card>
+            ) : null}
 
             {/* Entities */}
             {d.worship ? (

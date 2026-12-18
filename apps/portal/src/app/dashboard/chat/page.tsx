@@ -141,30 +141,31 @@ function ChatPageInner() {
   const canModW = useMenuAccess('chat-moderasi', 'write');
   const [tab, setTab] = useState<'chat' | 'laporan' | 'pengaturan'>(sp.get('tab') === 'laporan' ? 'laporan' : 'chat');
   return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-2 flex-wrap">
-        <MessageCircle className="w-6 h-6 text-brand-500 mt-0.5" />
+    <div className="space-y-3 sm:space-y-4">
+      {/* Judul + deskripsi di baris sendiri, tab di bawahnya (dulu satu baris → deskripsi terjepit di HP). */}
+      <div className="flex items-start gap-2">
+        <MessageCircle className="w-6 h-6 text-brand-500 mt-0.5 shrink-0" />
         <div className="flex-1 min-w-0">
-          <h1 className="text-2xl font-bold text-neutral-900 flex flex-wrap items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-bold text-neutral-900 flex flex-wrap items-center gap-2">
             Chat <AppVersionBadge />
           </h1>
-          <p className="text-sm text-neutral-500">Ruang admin, pesan antar-admin, ruang yang Anda ikuti, dan percakapan petugas. Isi chat hanya dibaca anggota percakapan.</p>
+          <p className="text-xs sm:text-sm text-neutral-500">Ruang admin, pesan antar-admin, ruang yang Anda ikuti, dan percakapan petugas. Isi chat hanya dibaca anggota percakapan.</p>
         </div>
-        <div className="flex gap-1.5">
-          {(
-            [
-              ['chat', 'Percakapan', true],
-              ['laporan', 'Laporan', canModR],
-              ['pengaturan', 'Pengaturan', canModW],
-            ] as const
-          )
-            .filter((x) => x[2])
-            .map(([k, l]) => (
-              <button key={k} onClick={() => setTab(k)} className={`px-3 py-1.5 rounded-full text-sm ${tab === k ? 'bg-brand-500 text-white font-semibold' : 'bg-white border border-neutral-300 text-neutral-700'}`}>
-                {l}
-              </button>
-            ))}
-        </div>
+      </div>
+      <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-0.5">
+        {(
+          [
+            ['chat', 'Percakapan', true],
+            ['laporan', 'Laporan', canModR],
+            ['pengaturan', 'Pengaturan', canModW],
+          ] as const
+        )
+          .filter((x) => x[2])
+          .map(([k, l]) => (
+            <button key={k} onClick={() => setTab(k)} className={`shrink-0 px-3 py-1.5 rounded-full text-sm ${tab === k ? 'bg-brand-500 text-white font-semibold' : 'bg-white border border-neutral-300 text-neutral-700'}`}>
+              {l}
+            </button>
+          ))}
       </div>
       {tab === 'chat' ? <ChatPane /> : tab === 'laporan' ? <ReportsPane /> : <SettingsPane />}
     </div>
@@ -201,7 +202,11 @@ function ChatPane() {
   );
   useChatSocket(onEvent, open);
   return (
-    <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden flex h-[calc(100vh-220px)] min-h-[480px]">
+    <div
+      className="bg-white border border-neutral-200 rounded-xl overflow-hidden flex min-h-[420px]"
+      // Tinggi = layar dikurangi judul & bottom dock (--dock-space), supaya kotak tulis tidak tertutup dock di HP.
+      style={{ height: 'calc(100dvh - var(--dock-space, 8rem) - 11rem)' }}
+    >
       <div className={`w-full md:w-80 border-r border-neutral-100 flex-col ${open ? 'hidden md:flex' : 'flex'}`}>
         <div className="p-2.5 flex flex-wrap gap-1.5 border-b border-neutral-100">
           {(['semua', 'ruang', 'pribadi'] as const).map((s) => (
@@ -435,7 +440,7 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
           <div className="text-xs text-neutral-500">{d ? (d.ruang ? `${d.jumlahAnggota} anggota` : d.saya.peran === 'PORTAL' ? 'Dibalas sebagai Admin ECC' : 'Percakapan pribadi') : ''}</div>
         </div>
         {d && d.saya.peran !== 'PORTAL' ? (
-          <select value={muted ? 'on' : ''} onChange={(e) => mute.mutate((e.target.value || null) as '8j' | '1m' | 'selalu' | null)} className="text-xs border border-neutral-300 rounded-lg px-2 py-1">
+          <select value={muted ? 'on' : ''} onChange={(e) => mute.mutate((e.target.value || null) as '8j' | '1m' | 'selalu' | null)} className="text-xs border border-neutral-300 rounded-lg px-2 py-1 max-w-[9.5rem] shrink-0">
             <option value="">{muted ? 'Bunyikan lagi' : 'Notifikasi aktif'}</option>
             {muted ? <option value="on">Dibisukan</option> : null}
             <option value="8j">Bisukan 8 jam</option>
@@ -623,9 +628,9 @@ function Bubble({
             {m.isi ? <div className="whitespace-pre-wrap break-words">{m.isi}</div> : null}
           </>
         )}
-        <div className={`text-[10px] mt-0.5 flex items-center justify-end gap-2 ${m.self ? 'text-white/75' : 'text-neutral-400'}`}>
+        <div className={`text-[10px] mt-0.5 flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 ${m.self ? 'text-white/75' : 'text-neutral-400'}`}>
           {/* Layar sentuh (tanpa hover): tombol aksi selalu tampil */}
-          <span className="inline-flex gap-2 [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:inline-flex">
+          <span className="inline-flex flex-wrap gap-x-2 [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:inline-flex">
             {!m.deleted ? (
               <button onClick={onReply} className="hover:underline">
                 Balas
@@ -732,7 +737,7 @@ function PeoplePicker({ onPick, exclude }: { onPick: (p: { id: string; nama: str
           .map((p) => (
             <button key={p.id} onClick={() => onPick(p)} className="w-full text-left px-3 py-2 text-sm hover:bg-brand-50 flex">
               <span className="flex-1 truncate">{p.nama}</span>
-              <span className="text-xs text-neutral-500">{p.cabang}</span>
+              <span className="text-xs text-neutral-500 ml-2 shrink-0 max-w-[40%] truncate">{p.cabang}</span>
             </button>
           ))}
       </div>
@@ -824,7 +829,7 @@ function ReportsPane() {
           <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
             <Flag className="w-3.5 h-3.5 text-red-600" />
             <span className="font-semibold text-neutral-800">{rep.alasan.join(', ')}</span>· {rep.room.nama} · dilaporkan oleh {rep.pelapor.join(', ')}
-            <span className="ml-auto">{new Date(rep.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+            <span className="sm:ml-auto">{new Date(rep.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           </div>
           {rep.catatan.length ? <div className="text-xs text-neutral-600">Catatan pelapor: {rep.catatan.join(' · ')}</div> : null}
           <div className="bg-neutral-50 rounded-lg p-2 space-y-1 max-h-72 overflow-y-auto">

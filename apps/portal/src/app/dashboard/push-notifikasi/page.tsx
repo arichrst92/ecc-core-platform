@@ -240,7 +240,7 @@ export default function PushNotifikasiPage() {
                 }}
               />
               {gambarMode === 'UPLOAD' ? (
-                <div className="mt-2 flex items-center gap-2 text-xs">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   {upload.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : previewImg ? <img src={previewImg} alt="" className="h-14 rounded-md border border-neutral-200" /> : null}
                   <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-neutral-300">
                     <ImagePlus className="w-3.5 h-3.5" /> Ganti gambar
@@ -318,7 +318,7 @@ export default function PushNotifikasiPage() {
                       {est.data.sample.map((p) => (
                         <div key={p.id} className="px-2.5 py-1.5 flex">
                           <span className="flex-1 truncate">{p.namaLengkap}</span>
-                          <span className="text-neutral-500">{p.cabang?.nama}</span>
+                          <span className="text-neutral-500 ml-2 shrink-0 max-w-[40%] truncate">{p.cabang?.nama}</span>
                         </div>
                       ))}
                     </div>
@@ -473,7 +473,7 @@ export default function PushNotifikasiPage() {
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="flex items-baseline gap-2 mb-1.5">
+      <div className="flex flex-wrap items-baseline gap-x-2 mb-1.5">
         <span className="text-xs font-semibold text-neutral-700">{label}</span>
         {hint ? <span className="text-[11px] text-neutral-400">{hint}</span> : null}
       </div>

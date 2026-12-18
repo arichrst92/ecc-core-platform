@@ -359,7 +359,7 @@ function PelayananDetail() {
                 Reset
               </button>
             ) : null}
-            <span className="w-full text-[11px] text-neutral-500 inline-flex items-center gap-3">
+            <span className="w-full text-[11px] text-neutral-500 inline-flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="inline-flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> = atur koordinator (otoritas approval per cabang)
               </span>

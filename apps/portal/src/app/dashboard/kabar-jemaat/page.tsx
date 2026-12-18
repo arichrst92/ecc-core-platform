@@ -259,8 +259,8 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               {d.penerima.length ? (
                 <ul className="text-sm space-y-0.5">
                   {d.penerima.map((p) => (
-                    <li key={p.jemaatId} className="flex items-center gap-2">
-                      <span className="truncate">{p.nama}</span>
+                    <li key={p.jemaatId} className="flex flex-wrap items-center gap-x-2">
+                      <span className="truncate max-w-full">{p.nama}</span>
                       <span className="text-xs text-neutral-500">· {p.peranLabel}</span>
                       {p.dibaca ? <span className="text-[10px] text-emerald-700">dibaca</span> : null}
                     </li>

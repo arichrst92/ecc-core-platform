@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Catatan Keuangan — Els App 2.5.2 (GUI)</title>
+<style>
+  :root{--b50:#FFF7ED;--b100:#FFEDD5;--b200:#FED7AA;--b300:#FDBA74;--b500:#F97316;--b600:#EA580C;--b700:#C2410C;--b800:#9A3412;
+    --ink:#171717;--n700:#404040;--n600:#525252;--n500:#737373;--n400:#A3A3A3;--n300:#D4D4D4;--n200:#E5E5E5;--n100:#F5F5F5;--n50:#FAFAFA;
+    --grad:linear-gradient(135deg,#F97316,#C2410C);--em700:#047857;--rd700:#B91C1C}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#F3EEE8;color:var(--ink);padding:36px 28px 60px}
+  h1{font-size:26px;letter-spacing:-.02em}
+  .lead{color:var(--n600);font-size:14px;margin-top:6px;max-width:1040px;line-height:1.55}
+  .row{display:flex;gap:30px;flex-wrap:wrap;margin-top:26px;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:10px;width:340px}
+  .cap{font-size:13px;font-weight:700;color:var(--n700)}
+  .cap small{display:block;font-weight:400;color:var(--n500);margin-top:3px;line-height:1.45}
+  .ph{width:340px;height:720px;border-radius:44px;background:#111;padding:10px;box-shadow:0 18px 40px #0002}
+  .sc{width:100%;height:100%;border-radius:35px;overflow:hidden;background:var(--n50);position:relative;display:flex;flex-direction:column}
+  .sb{height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:13px;font-weight:600;flex:none}
+  .sb.w{color:#fff;background:var(--grad)}
+  .sb.d{background:#fff}
+  .sb .isl{width:96px;height:26px;background:#111;border-radius:20px}
+  .sb .bt{display:flex;gap:4px;align-items:center}.sb .bt i{display:block;width:16px;height:9px;border-radius:2px;background:currentColor}.sb .bt b{display:block;width:22px;height:10px;border-radius:3px;border:1.5px solid currentColor}
+  svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  /* teks panjang: satu baris dipotong / dua baris dipotong — tidak pernah menumpuk */
+  .t1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .c2{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+  .fx{flex:1;min-width:0}
+  .gt{background:var(--grad);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+  .ah{background:#fff;border-bottom:1px solid var(--n100);padding:6px 16px 10px;display:flex;align-items:center;gap:10px;flex:none}
+  .ah b{font-size:15px}
+  .body{flex:1;min-height:0;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:12px}
+  .card{background:#fff;border:1px solid var(--n100);border-radius:18px;padding:12px;box-shadow:0 4px 12px #9A341210}
+  .muted{color:var(--n500)}
+  /* pesan privasi */
+  .priv{display:flex;gap:10px;align-items:flex-start;background:var(--b50);border:1px solid var(--b200);border-radius:16px;padding:10px 12px}
+  .priv .gt{width:30px;height:30px;border-radius:10px}
+  .priv .fx b{display:block;font-size:12px;color:var(--b800)}
+  .priv .fx span{display:block;font-size:11px;color:var(--b800);opacity:.85;line-height:1.45;margin-top:1px}
+  .privl{display:flex;gap:6px;align-items:center;font-size:10.5px;font-weight:600;color:#fff;background:#ffffff26;border-radius:99px;padding:4px 10px;margin-top:10px;max-width:100%}
+  /* profil */
+  .phead{background:var(--grad);color:#fff;padding:4px 18px 22px;flex:none}
+  .pav{width:56px;height:56px;border-radius:28px;background:#fff3;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex:none}
+  .menu{background:#fff;border:1px solid var(--n100);border-radius:18px}
+  .mi{display:flex;align-items:center;gap:12px;padding:10px 12px;font-size:13px;font-weight:600}
+  .mi + .mi{border-top:1px solid var(--n100)}
+  .mi .gt{width:32px;height:32px;border-radius:10px}
+  .mi .ch{color:var(--n400)}
+  .new{font-size:9.5px;font-weight:800;color:#fff;background:var(--grad);border-radius:99px;padding:2px 7px;flex:none}
+  .mi.hl{background:var(--b50)}
+  /* beranda */
+  .hero{background:var(--grad);color:#fff;padding:0 16px 16px;flex:none}
+  .hero .top{display:flex;align-items:center;gap:8px;height:42px}
+  .cb{width:32px;height:32px;border-radius:16px;background:#ffffff2e;display:flex;align-items:center;justify-content:center;flex:none}
+  .hero .tt{flex:1;text-align:center;font-weight:700;font-size:14px}
+  .wl{display:flex;gap:6px;overflow:hidden;margin-top:2px}
+  .wc{flex:none;max-width:200px;padding:6px 11px;border-radius:99px;background:#ffffff26;font-size:11.5px;font-weight:700;display:flex;gap:5px;align-items:center}
+  .wc.on{background:#fff;color:var(--b700)}
+  .wc .cur{font-size:9.5px;opacity:.75;flex:none}
+  .mon{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;font-weight:700}
+  .bal{font-size:11px;opacity:.85;margin-top:8px}
+  .bal b{display:block;font-size:26px;letter-spacing:-.02em;margin-top:2px}
+  .io{display:flex;gap:8px;margin-top:10px}
+  .io div{flex:1;min-width:0;background:#ffffff26;border-radius:12px;padding:8px 10px;font-size:10.5px}
+  .io b{display:block;font-size:13.5px;margin-top:2px}
+  .sec{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;font-weight:800}
+  .sec span{font-size:11px;font-weight:600;color:var(--b700);flex:none}
+  .tx{display:flex;align-items:center;gap:10px;padding:8px 0}
+  .tx + .tx{border-top:1px solid var(--n100)}
+  .tx .gt{width:34px;height:34px;border-radius:11px}
+  .tx .nm{font-size:12.5px;font-weight:700}
+  .tx .sbt{font-size:10.5px;color:var(--n500);margin-top:1px}
+  .tx .am{flex:none;font-size:12.5px;font-weight:800;text-align:right;white-space:nowrap}
+  .neg{color:var(--rd700)}.pos{color:var(--em700)}
+  .day{font-size:10.5px;font-weight:700;color:var(--n400);margin-top:4px}
+  .fab{position:absolute;right:18px;bottom:26px;width:54px;height:54px;border-radius:27px;box-shadow:0 8px 18px #C2410C55}
+  /* PersonaTabs */
+  .ptabs{display:flex;gap:4px;background:#fff;border:1px solid var(--n200);border-radius:14px;padding:4px}
+  .ptabs div{flex:1;text-align:center;font-size:11.5px;font-weight:700;color:var(--n500);padding:7px 0;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:5px}
+  .ptabs .on{background:var(--grad);color:#fff}
+  /* catat */
+  .amt{text-align:center;padding:4px 0 0}
+  .amt .cur{font-size:12px;font-weight:700;color:var(--b700);display:inline-flex;align-items:center;gap:3px;background:var(--b50);border:1px solid var(--b200);border-radius:99px;padding:3px 10px}
+  .amt .v{font-size:32px;font-weight:800;letter-spacing:-.02em;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lbl{font-size:11px;font-weight:800;color:var(--n600);margin-bottom:6px;display:flex;justify-content:space-between}
+  .lbl span{font-weight:700;color:var(--b700)}
+  .kg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
+  .k{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10px;font-weight:600;color:var(--n600);text-align:center;min-width:0;line-height:1.25}
+  .k .gt{width:42px;height:42px;border-radius:14px;position:relative}
+  .k.on .gt{box-shadow:0 0 0 2.5px #fff,0 0 0 4.5px var(--b500)}
+  .k.on{color:var(--b700);font-weight:800}
+  .k .ok{position:absolute;right:-5px;top:-5px;width:16px;height:16px;border-radius:8px;background:#fff;color:var(--b600);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px #0003}
+  .k .add{background:#fff;color:var(--b600);border:1.5px dashed var(--b300)}
+  .k .nm2{width:100%}
+  .fld{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--n200);border-radius:14px;padding:10px 12px;font-size:12.5px;min-width:0}
+  .fld .k2{color:var(--n500);font-size:11px;width:58px;flex:none}
+  .fld b{font-weight:700}
+  .btn{height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13.5px;font-weight:800;flex:none}
+  .btn.p{background:var(--grad);color:#fff}
+  .btn.s{background:#fff;border:1px solid var(--b200);color:var(--b700)}
+  /* laporan */
+  .donut{width:118px;height:118px;border-radius:59px;position:relative;flex:none;
+    background:conic-gradient(#C2410C 0 34%,#EA580C 34% 52%,#F97316 52% 66%,#FB923C 66% 78%,#FDBA74 78% 88%,#FED7AA 88% 100%)}
+  .donut::after{content:"";position:absolute;inset:20px;border-radius:50%;background:#fff}
+  .donut span{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1;font-size:10px;color:var(--n500)}
+  .donut span b{font-size:13px;color:var(--ink)}
+  .leg{display:flex;flex-direction:column;gap:5px;font-size:10.5px;flex:1;min-width:0}
+  .leg div{display:flex;align-items:center;gap:6px;min-width:0}
+  .leg i{width:9px;height:9px;border-radius:3px;display:block;flex:none}
+  .leg b{flex:none}
+  .bars{display:flex;align-items:flex-end;gap:10px;height:92px;padding:0 4px;margin-top:8px}
+  .bars .g{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .bars .g .p{display:flex;gap:2px;align-items:flex-end;height:76px}
+  .bars .g .p i{width:9px;border-radius:3px 3px 0 0;display:block}
+  .bars .g small{font-size:9px;color:var(--n500)}
+  .cmp{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:6px 0;min-width:0}
+  .cmp + .cmp{border-top:1px solid var(--n100)}
+  .cmp b,.cmp .up,.cmp .dn{flex:none}
+  .up{color:var(--rd700);font-weight:800;font-size:10.5px}.dn{color:var(--em700);font-weight:800;font-size:10.5px}
+  .chips{display:flex;gap:6px;overflow:hidden}
+  .chp{flex:none;max-width:140px;padding:5px 10px;border-radius:99px;border:1px solid var(--n200);background:#fff;font-size:11px;font-weight:700;color:var(--n600)}
+  .chp.on{background:var(--grad);border-color:transparent;color:#fff}
+  /* anggota */
+  .mb{display:flex;align-items:center;gap:10px;padding:9px 0;min-width:0}
+  .mb + .mb{border-top:1px solid var(--n100)}
+  .av{width:34px;height:34px;border-radius:17px;background:var(--b100);color:var(--b700);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+  .mb .n{font-size:12.5px;font-weight:700}.mb .s{font-size:10.5px;color:var(--n500)}
+  .tag{flex:none;font-size:10px;font-weight:800;border-radius:99px;padding:3px 9px}
+  .tag.ok{background:var(--b50);color:var(--b700);border:1px solid var(--b200)}
+  .tag.wait{background:var(--n100);color:var(--n600)}
+  .tag.inv{background:var(--grad);color:#fff}
+  .tag.off{background:var(--n100);color:var(--n400)}
+  /* kategori */
+  .kr{display:flex;align-items:center;gap:10px;padding:8px 0;min-width:0}
+  .kr + .kr{border-top:1px solid var(--n100)}
+  .kr .gt{width:32px;height:32px;border-radius:10px}
+  .kr .n{font-size:12.5px;font-weight:700}
+  .kr .s{font-size:10px;color:var(--n500)}
+  .pill2{flex:none;font-size:9.5px;font-weight:800;color:var(--b700);background:var(--b50);border-radius:99px;padding:2px 7px}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -12px 30px #0002;padding:10px 16px 24px}
+  .grab{width:38px;height:5px;border-radius:3px;background:var(--n300);margin:0 auto 10px}
+  .dim{position:absolute;inset:0;background:#0005}
+  .icg{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:6px}
+  .icg span{height:36px;border-radius:11px;background:var(--n100);color:var(--n600);display:flex;align-items:center;justify-content:center}
+  .icg span.on{background:var(--grad);color:#fff}
+  .srch{display:flex;align-items:center;gap:8px;background:#fff;border:1.5px solid var(--b300);border-radius:14px;padding:9px 12px;font-size:12.5px;min-width:0}
+  .srch .x{flex:none;width:18px;height:18px;border-radius:9px;background:var(--n200);color:var(--n600);display:flex;align-items:center;justify-content:center}
+  .fc{flex:none;max-width:150px;display:flex;align-items:center;gap:4px;padding:5px 10px;border-radius:99px;border:1px solid var(--n200);background:#fff;font-size:11px;font-weight:700;color:var(--n600)}
+  .fc.on{background:var(--b50);border-color:var(--b300);color:var(--b700)}
+  .fc.btnf{background:var(--grad);border-color:transparent;color:#fff}
+  .rsum{display:flex;gap:8px;font-size:11px;color:var(--n600);align-items:center;min-width:0}
+  .rsum b{flex:none}
+  mark{background:#FED7AA;color:inherit;border-radius:3px;padding:0 1px}
+  .fopt{display:flex;flex-wrap:wrap;gap:6px}
+  .fopt span{font-size:11px;font-weight:700;padding:5px 10px;border-radius:99px;border:1px solid var(--n200);color:var(--n600);background:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fopt span.on{background:var(--grad);border-color:transparent;color:#fff}
+  .rng{display:flex;gap:8px}
+  .rng .fld{flex:1;padding:8px 10px}
+  .qa{background:#fff;border:1px solid var(--b200);border-radius:20px;padding:12px;box-shadow:0 6px 14px #9A341214}
+  .qa .hd{display:flex;align-items:center;gap:10px;min-width:0}
+  .qa .hd .gt{width:38px;height:38px;border-radius:12px}
+  .qa .tt{font-size:13px;font-weight:800}
+  .qa .st{font-size:10.5px;color:var(--n500);margin-top:1px}
+  .eye{flex:none;width:30px;height:30px;border-radius:15px;background:var(--b50);color:var(--b700);display:flex;align-items:center;justify-content:center}
+  .qa .vals{display:flex;gap:8px;margin-top:10px}
+  .qa .vals div{flex:1;min-width:0;background:var(--n50);border-radius:12px;padding:7px 9px;font-size:10px;color:var(--n500)}
+  .qa .vals b{display:block;font-size:12.5px;color:var(--ink);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .qa .acts{display:flex;gap:8px;margin-top:10px}
+  .qa .acts div{flex:1;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:800}
+  .qa .acts .p{background:var(--grad);color:#fff}
+  .qa .acts .s{background:var(--b50);color:var(--b700);border:1px solid var(--b200)}
+  .sl{font-size:10.5px;font-weight:800;color:var(--n500);letter-spacing:.04em;text-transform:uppercase;margin-bottom:-4px}
+  .fm{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--n100);border-radius:16px;padding:10px;min-width:0}
+  .fm .n{font-size:12.5px;font-weight:700}
+  .fm .s{font-size:10.5px;color:var(--n500);margin-top:1px}
+  .rb{flex:none;font-size:9.5px;font-weight:800;border-radius:6px;padding:2px 6px;background:var(--b50);color:var(--b700)}
+  .ahb{flex:none;width:36px;height:36px;border-radius:18px}
+  .note{font-size:12px;color:var(--n600);line-height:1.55;background:#fff;border-radius:14px;padding:12px 14px;border:1px solid var(--n200);max-width:1440px}
+  .note b{color:var(--ink)}
+  .curlist{padding:0 12px}
+  .curlist .fld{border-radius:0;border-width:0 0 1px 0;padding-left:0;padding-right:0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="chevl" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  <symbol id="tix" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z"/><path d="M13 6v12"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="food" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></symbol>
+  <symbol id="car" viewBox="0 0 24 24"><path d="M19 17h2v-5l-2-5H5L3 12v5h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M6.5 17H20v5H6.5A2.5 2.5 0 0 1 4 19.5"/></symbol>
+  <symbol id="pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4"/><path d="M12 8v13M19 12v9H5v-9M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></symbol>
+  <symbol id="card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></symbol>
+  <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 2v20M17 2v20M2 12h20"/></symbol>
+  <symbol id="brief" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
+  <symbol id="store" viewBox="0 0 24 24"><path d="M3 9 4.5 4h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/></symbol>
+  <symbol id="paw" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="note" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16V9M12 16V5M17 16v-4"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.5"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="eyeoff" viewBox="0 0 24 24"><path d="M9.9 4.2A10 10 0 0 1 12 4c6.4 0 10 8 10 8a18 18 0 0 1-2.2 3.2M6.6 6.6A18 18 0 0 0 2 12s3.6 8 10 8a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.5V19l4 2v-8.5z"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+</svg>
+
+<h1>Catatan Keuangan — Els App 2.5.2</h1>
+<p class="lead">Profil → <b>Catatan Keuangan</b>. Dompet <b>Pribadi</b> &amp; <b>Keluarga</b> (anggota keluarga ikut lewat undangan yang diterima; semua anggota bisa mencatat &amp; mengubah), transaksi pemasukan / pengeluaran berkategori (kategori bisa ditambah), laporan &amp; analisa. Satu dompet = satu mata uang. Pesan privasi tampil di Profil, beranda, buat dompet, undangan, dan saat pertama kali membuka: <b>catatan keuangan tidak terlihat oleh gereja maupun orang lain</b>. Semua teks panjang dipotong rapi (satu / dua baris) — tidak ada tulisan menumpuk.</p>
+
+<div class="row">
+
+<!-- 1. Profil -->
+<div class="col">
+  <div class="cap">1 · Profil — menu baru<small>Ikon putih di kotak gradasi oranye (persona Els App).</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb w"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="phead">
+      <div style="display:flex;align-items:center;gap:12px"><div class="pav">BS</div><div class="fx"><div class="t1" style="font-size:16px;font-weight:800">Budi Santoso Wijaya Kusumaatmadja</div><div class="t1" style="font-size:11.5px;color:#FFEDD5">ECC Jakarta · Jemaat Tetap</div></div></div>
+    </div>
+    <div class="body">
+      <div class="menu">
+        <div class="mi"><span class="gt"><svg class="i"><use href="#user"/></svg></span><span class="fx t1">Data diri</span><svg class="i ch"><use href="#chev"/></svg></div>
+        <div class="mi"><span class="gt"><svg class="i"><use href="#users"/></svg></span><span class="fx t1">Keluarga</span><svg class="i ch"><use href="#chev"/></svg></div>
+        <div class="mi"><span class="gt"><svg class="i"><use href="#tix"/></svg></span><span class="fx t1">Tiket saya</span><svg class="i ch"><use href="#chev"/></svg></div>
+        <div class="mi"><span class="gt"><svg class="i"><use href="#heart"/></svg></span><span class="fx t1">Konseling</span><svg class="i ch"><use href="#chev"/></svg></div>
+        <div class="mi hl"><span class="gt"><svg class="i"><use href="#wallet"/></svg></span><span class="fx t1">Catatan Keuangan</span><span class="new">Baru</span><svg class="i ch"><use href="#chev"/></svg></div>
+        <div class="mi"><span class="gt"><svg class="i"><use href="#gear"/></svg></span><span class="fx t1">Pengaturan</span><svg class="i ch"><use href="#chev"/></svg></div>
+      </div>
+      <div class="priv"><span class="gt"><svg class="i"><use href="#shield"/></svg></span><div class="fx"><b>Hanya untuk Anda</b><span>Catatan keuangan tidak terlihat oleh gereja maupun orang lain — kecuali anggota dompet keluarga yang Anda undang.</span></div></div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 2. Pertama kali -->
+<div class="col">
+  <div class="cap">2 · Pertama kali dibuka<small>Penjelasan privasi sebelum mulai mencatat.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb w"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="hero" style="padding-bottom:24px">
+      <div class="top"><span class="cb"><svg class="i"><use href="#back"/></svg></span><span class="tt">Catatan Keuangan</span><span class="cb" style="opacity:0"></span></div>
+      <div style="text-align:center;margin-top:10px"><span class="gt" style="width:64px;height:64px;border-radius:20px;background:#ffffff33;margin:0 auto"><svg class="i" style="width:30px;height:30px"><use href="#wallet"/></svg></span>
+      <div style="font-size:18px;font-weight:800;margin-top:12px">Kelola keuangan dengan bijak</div>
+      <div style="font-size:12px;color:#FFEDD5;margin-top:4px;line-height:1.5">Catat pemasukan &amp; pengeluaran, lalu lihat ke mana uang Anda pergi setiap bulan.</div></div>
+    </div>
+    <div class="body">
+      <div class="card" style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:10px"><span class="gt" style="width:32px;height:32px;border-radius:10px"><svg class="i"><use href="#shield"/></svg></span><div class="fx"><div style="font-size:12.5px;font-weight:800">Tidak terlihat oleh gereja</div><div style="font-size:11px;color:var(--n500);line-height:1.45;margin-top:2px">Admin, pengurus, maupun pelayan gereja tidak bisa membuka catatan keuangan Anda.</div></div></div>
+        <div style="display:flex;gap:10px"><span class="gt" style="width:32px;height:32px;border-radius:10px"><svg class="i"><use href="#user"/></svg></span><div class="fx"><div style="font-size:12.5px;font-weight:800">Tidak terlihat oleh orang lain</div><div style="font-size:11px;color:var(--n500);line-height:1.45;margin-top:2px">Dompet Pribadi hanya untuk Anda. Dompet Keluarga hanya untuk anggota yang Anda undang dan menerima.</div></div></div>
+        <div style="display:flex;gap:10px"><span class="gt" style="width:32px;height:32px;border-radius:10px"><svg class="i"><use href="#chart"/></svg></span><div class="fx"><div style="font-size:12.5px;font-weight:800">Laporan otomatis</div><div style="font-size:11px;color:var(--n500);line-height:1.45;margin-top:2px">Ringkasan per kategori, tren 6 bulan, dan perbandingan dengan bulan lalu.</div></div></div>
+      </div>
+      <div class="btn p" style="margin-top:auto"><svg class="i"><use href="#plus"/></svg>Buat dompet pertama</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 3. Beranda -->
+<div class="col">
+  <div class="cap">3 · Beranda dompet<small>Nama dompet, catatan &amp; nominal panjang dipotong satu baris; nominal tidak pernah tertimpa.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb w"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="hero">
+      <div class="top"><span class="cb"><svg class="i"><use href="#back"/></svg></span><span class="tt">Catatan Keuangan</span><span class="cb"><svg class="i"><use href="#chart"/></svg></span></div>
+      <div class="wl">
+        <div class="wc"><svg class="i" style="width:13px;height:13px"><use href="#user"/></svg><span class="t1">Pribadi</span><span class="cur">IDR</span></div>
+        <div class="wc on"><svg class="i" style="width:13px;height:13px"><use href="#users"/></svg><span class="t1">Keluarga Besar Santoso Wijaya</span><span class="cur">IDR</span></div>
+        <div class="wc"><svg class="i" style="width:13px;height:13px"><use href="#plus"/></svg>Dompet</div>
+      </div>
+      <div class="mon"><svg class="i"><use href="#chevl"/></svg>Desember 2026<svg class="i"><use href="#chev"/></svg></div>
+      <div class="bal">Selisih bulan ini<b class="t1">+Rp 4.350.000</b></div>
+      <div class="io"><div><span style="display:flex;gap:4px;align-items:center"><svg class="i" style="width:12px;height:12px"><use href="#down"/></svg>Pemasukan</span><b class="t1">Rp 18.500.000</b></div><div><span style="display:flex;gap:4px;align-items:center"><svg class="i" style="width:12px;height:12px"><use href="#up"/></svg>Pengeluaran</span><b class="t1">Rp 14.150.000</b></div></div>
+      <div class="privl"><svg class="i" style="width:12px;height:12px"><use href="#shield"/></svg><span class="t1">Tidak terlihat oleh gereja maupun orang lain</span></div>
+    </div>
+    <div class="body" style="padding-top:12px">
+      <div class="card" style="padding:10px 12px">
+        <div class="sec">Transaksi terakhir<span>Lihat semua</span></div>
+        <div class="day">Hari ini · Jum, 18 Des</div>
+        <div class="tx"><span class="gt"><svg class="i"><use href="#book"/></svg></span><div class="fx"><div class="nm t1">Pendidikan</div><div class="sbt t1">Uang pangkal &amp; seragam semester genap untuk Kevin · Maria</div></div><div class="am neg">−Rp 12.500.000</div></div>
+        <div class="tx"><span class="gt"><svg class="i"><use href="#food"/></svg></span><div class="fx"><div class="nm t1">Makan</div><div class="sbt t1">Makan malam keluarga · Budi</div></div><div class="am neg">−Rp 385.000</div></div>
+        <div class="day">Rab, 16 Des</div>
+        <div class="tx"><span class="gt"><svg class="i"><use href="#gift"/></svg></span><div class="fx"><div class="nm t1">Persembahan/Perpuluhan</div><div class="sbt t1">Perpuluhan Desember · Budi</div></div><div class="am neg">−Rp 1.850.000</div></div>
+        <div class="tx"><span class="gt"><svg class="i"><use href="#brief"/></svg></span><div class="fx"><div class="nm t1">Gaji</div><div class="sbt t1">Gaji Desember · Maria</div></div><div class="am pos">+Rp 9.000.000</div></div>
+      </div>
+    </div>
+    <div class="fab gt"><svg class="i" style="width:24px;height:24px"><use href="#plus"/></svg></div>
+  </div></div>
+</div>
+
+<!-- 4. Catat -->
+<div class="col">
+  <div class="cap">4 · Catat transaksi<small>PersonaTabs Pengeluaran / Pemasukan. Kategori berikon gradasi; nama kategori panjang maksimal dua baris.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><b class="fx t1">Catat transaksi</b></div>
+    <div class="body" style="gap:11px">
+      <div class="ptabs"><div class="on"><svg class="i" style="width:13px;height:13px"><use href="#up"/></svg>Pengeluaran</div><div><svg class="i" style="width:13px;height:13px"><use href="#down"/></svg>Pemasukan</div></div>
+      <div class="amt"><span class="cur">IDR · Rupiah</span><div class="v">Rp 385.000</div></div>
+      <div>
+        <div class="lbl">Kategori<span>Kelola</span></div>
+        <div class="kg">
+          <div class="k on"><span class="gt"><svg class="i"><use href="#food"/></svg><span class="ok"><svg class="i" style="width:10px;height:10px;stroke-width:3"><use href="#check"/></svg></span></span><span class="nm2 c2">Makan</span></div>
+          <div class="k"><span class="gt"><svg class="i"><use href="#car"/></svg></span><span class="nm2 c2">Transportasi</span></div>
+          <div class="k"><span class="gt"><svg class="i"><use href="#home"/></svg></span><span class="nm2 c2">Rumah &amp; Listrik</span></div>
+          <div class="k"><span class="gt"><svg class="i"><use href="#book"/></svg></span><span class="nm2 c2">Pendidikan</span></div>
+          <div class="k"><span class="gt"><svg class="i"><use href="#pulse"/></svg></span><span class="nm2 c2">Kesehatan</span></div>
+          <div class="k"><span class="gt"><svg class="i"><use href="#gift"/></svg></span><span class="nm2 c2">Persembahan/ Perpuluhan</span></div>
+          <div class="k"><span class="gt"><svg class="i"><use href="#paw"/></svg></span><span class="nm2 c2">Perawatan Hewan Peliharaan Keluarga</span></div>
+          <div class="k"><span class="gt add"><svg class="i"><use href="#plus"/></svg></span><span class="nm2 c2">Tambah</span></div>
+        </div>
+      </div>
+      <div class="fld"><span class="k2">Tanggal</span><b class="fx t1">Jum, 18 Des 2026</b><svg class="i muted"><use href="#cal"/></svg></div>
+      <div class="fld"><span class="k2">Catatan</span><span class="fx t1" style="font-weight:500">Makan malam keluarga merayakan ulang tahun Oma</span><svg class="i muted"><use href="#note"/></svg></div>
+      <div class="fld"><span class="k2">Dompet</span><b class="fx t1">Keluarga Besar Santoso Wijaya · IDR</b><svg class="i muted"><use href="#chevd"/></svg></div>
+      <div class="btn p" style="margin-top:auto">Simpan</div>
+    </div>
+  </div></div>
+</div>
+
+</div>
+
+<div class="row">
+
+<!-- 5. Laporan -->
+<div class="col">
+  <div class="cap">5 · Laporan &amp; analisa<small>PersonaTabs Bulan / Tahun, saringan anggota (dompet keluarga). Grafik memakai gradasi oranye persona.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Laporan</b><div class="t1" style="font-size:11px;color:var(--n500)">Keluarga Besar Santoso Wijaya · IDR</div></div></div>
+    <div class="body" style="gap:10px">
+      <div class="ptabs"><div class="on">Bulan</div><div>Tahun</div></div>
+      <div class="chips"><span class="chp on t1">Semua anggota</span><span class="chp t1">Budi</span><span class="chp t1">Maria Magdalena</span><span class="chp t1">Kevin</span></div>
+      <div class="card">
+        <div class="sec"><span class="t1" style="font-size:13px;font-weight:800;color:var(--ink)">Pengeluaran Desember</span><span>Rp 14,15 jt</span></div>
+        <div style="display:flex;gap:12px;align-items:center;margin-top:8px">
+          <div class="donut"><span>Total<b>14,15 jt</b></span></div>
+          <div class="leg">
+            <div><i style="background:#C2410C"></i><span class="fx t1">Pendidikan</span><b>34%</b></div>
+            <div><i style="background:#EA580C"></i><span class="fx t1">Makan</span><b>18%</b></div>
+            <div><i style="background:#F97316"></i><span class="fx t1">Rumah &amp; Listrik</span><b>14%</b></div>
+            <div><i style="background:#FB923C"></i><span class="fx t1">Persembahan/Perpuluhan</span><b>12%</b></div>
+            <div><i style="background:#FDBA74"></i><span class="fx t1">Transportasi</span><b>10%</b></div>
+            <div><i style="background:#FED7AA"></i><span class="fx t1">Lainnya</span><b>12%</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sec"><span class="t1" style="font-size:13px;font-weight:800;color:var(--ink)">Tren 6 bulan</span><span style="color:var(--n500)"><i style="display:inline-block;width:8px;height:8px;background:#FDBA74;border-radius:2px"></i> masuk <i style="display:inline-block;width:8px;height:8px;background:#C2410C;border-radius:2px;margin-left:6px"></i> keluar</span></div>
+        <div class="bars">
+          <div class="g"><div class="p"><i style="height:58px;background:#FDBA74"></i><i style="height:52px;background:#C2410C"></i></div><small>Jul</small></div>
+          <div class="g"><div class="p"><i style="height:58px;background:#FDBA74"></i><i style="height:56px;background:#C2410C"></i></div><small>Agu</small></div>
+          <div class="g"><div class="p"><i style="height:60px;background:#FDBA74"></i><i style="height:45px;background:#C2410C"></i></div><small>Sep</small></div>
+          <div class="g"><div class="p"><i style="height:58px;background:#FDBA74"></i><i style="height:49px;background:#C2410C"></i></div><small>Okt</small></div>
+          <div class="g"><div class="p"><i style="height:62px;background:#FDBA74"></i><i style="height:54px;background:#C2410C"></i></div><small>Nov</small></div>
+          <div class="g"><div class="p"><i style="height:74px;background:#FDBA74"></i><i style="height:57px;background:#C2410C"></i></div><small>Des</small></div>
+        </div>
+      </div>
+      <div class="card" style="padding:8px 12px">
+        <div class="sec" style="margin-bottom:2px"><span class="t1" style="font-size:13px;font-weight:800;color:var(--ink)">Dibanding November</span></div>
+        <div class="cmp"><span class="fx t1">Pendidikan</span><b>Rp 4,8 jt</b><span class="up">▲ 92%</span></div>
+        <div class="cmp"><span class="fx t1">Perawatan Hewan Peliharaan Keluarga</span><b>Rp 450 rb</b><span class="dn">▼ 40%</span></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 6. Kategori -->
+<div class="col">
+  <div class="cap">6 · Kelola kategori (bisa ditambah)<small>Per dompet. Kategori bawaan bisa disembunyikan; kategori buatan sendiri bisa diganti nama, ikon, atau dihapus.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Kategori</b><div class="t1" style="font-size:11px;color:var(--n500)">Keluarga Besar Santoso Wijaya</div></div></div>
+    <div class="body" style="gap:10px">
+      <div class="ptabs"><div class="on">Pengeluaran</div><div>Pemasukan</div></div>
+      <div class="card" style="padding:4px 12px">
+        <div class="kr"><span class="gt"><svg class="i"><use href="#food"/></svg></span><div class="fx"><div class="n t1">Makan</div><div class="s">Bawaan</div></div><svg class="i muted"><use href="#dots"/></svg></div>
+        <div class="kr"><span class="gt"><svg class="i"><use href="#book"/></svg></span><div class="fx"><div class="n t1">Pendidikan</div><div class="s">Bawaan</div></div><svg class="i muted"><use href="#dots"/></svg></div>
+        <div class="kr"><span class="gt"><svg class="i"><use href="#gift"/></svg></span><div class="fx"><div class="n t1">Persembahan/Perpuluhan</div><div class="s">Bawaan</div></div><svg class="i muted"><use href="#dots"/></svg></div>
+        <div class="kr"><span class="gt"><svg class="i"><use href="#paw"/></svg></span><div class="fx"><div class="n t1">Perawatan Hewan Peliharaan Keluarga</div><div class="s">Dibuat Maria</div></div><span class="pill2">Baru</span><svg class="i muted"><use href="#dots"/></svg></div>
+        <div class="kr"><span class="gt"><svg class="i"><use href="#bag"/></svg></span><div class="fx"><div class="n t1">Belanja</div><div class="s">Bawaan</div></div><svg class="i muted"><use href="#dots"/></svg></div>
+      </div>
+      <div class="btn s"><svg class="i"><use href="#plus"/></svg>Tambah kategori</div>
+    </div>
+    <div class="dim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div style="font-size:14px;font-weight:800">Kategori baru</div>
+      <div class="lbl" style="margin-top:10px">Nama</div>
+      <div class="fld"><span class="fx t1" style="font-weight:600">Arisan Keluarga</span><span style="font-size:10px;color:var(--n400);flex:none">15/40</span></div>
+      <div class="lbl" style="margin-top:10px">Jenis</div>
+      <div class="ptabs"><div class="on">Pengeluaran</div><div>Pemasukan</div></div>
+      <div class="lbl" style="margin-top:10px">Ikon</div>
+      <div class="icg">
+        <span><svg class="i"><use href="#food"/></svg></span><span class="on"><svg class="i"><use href="#users"/></svg></span><span><svg class="i"><use href="#car"/></svg></span><span><svg class="i"><use href="#home"/></svg></span><span><svg class="i"><use href="#bag"/></svg></span><span><svg class="i"><use href="#tag"/></svg></span>
+      </div>
+      <div class="btn p" style="margin-top:14px">Simpan kategori</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 7. Buat dompet -->
+<div class="col">
+  <div class="cap">7 · Buat dompet<small>Mata uang tidak bisa diubah setelah ada transaksi.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><b class="fx t1">Dompet baru</b></div>
+    <div class="body" style="gap:11px">
+      <div><div class="lbl">Nama dompet</div><div class="fld"><b class="fx t1">Tabungan Kuliah Kevin &amp; Grace di Luar Negeri</b><span style="font-size:10px;color:var(--n400);flex:none">46/60</span></div></div>
+      <div><div class="lbl">Jenis</div>
+        <div class="ptabs"><div><svg class="i" style="width:13px;height:13px"><use href="#user"/></svg>Pribadi</div><div class="on"><svg class="i" style="width:13px;height:13px"><use href="#users"/></svg>Keluarga</div></div>
+      </div>
+      <div><div class="lbl">Mata uang</div>
+        <div class="card curlist">
+          <div class="fld"><b class="fx t1">IDR · Rupiah Indonesia</b></div>
+          <div class="fld"><b class="fx t1" style="color:var(--b700)">SGD · Dolar Singapura</b><svg class="i" style="color:var(--b600)"><use href="#check"/></svg></div>
+          <div class="fld"><span class="fx t1">USD · Dolar Amerika Serikat</span></div>
+          <div class="fld" style="border:0"><span class="fx t1 muted" style="display:flex;gap:6px;align-items:center"><svg class="i"><use href="#globe"/></svg>Cari mata uang lain…</span></div>
+        </div>
+      </div>
+      <div class="priv"><span class="gt"><svg class="i"><use href="#shield"/></svg></span><div class="fx"><b>Tidak terlihat oleh gereja maupun orang lain</b><span>Dompet Keluarga hanya terlihat oleh anggota keluarga yang Anda undang dan menerima.</span></div></div>
+      <div class="btn p" style="margin-top:auto">Buat dompet</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 8. Anggota & undangan -->
+<div class="col">
+  <div class="cap">8 · Anggota dompet keluarga &amp; undangan<small>Anak tanpa akun tidak bisa diundang. Anggota yang keluar: transaksinya tetap ada.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><b class="fx t1">Keluarga Besar Santoso Wijaya</b><svg class="i muted"><use href="#dots"/></svg></div>
+    <div class="body" style="gap:10px">
+      <div class="card" style="padding:8px 12px">
+        <div class="sec">Anggota (2)</div>
+        <div class="mb"><span class="av">BS</span><div class="fx"><div class="n t1">Budi Santoso Wijaya Kusumaatmadja (Anda)</div><div class="s t1">Pembuat dompet</div></div><span class="tag ok">Anggota</span></div>
+        <div class="mb"><span class="av">MS</span><div class="fx"><div class="n t1">Maria Magdalena Santoso</div><div class="s t1">Istri</div></div><span class="tag ok">Anggota</span></div>
+      </div>
+      <div class="card" style="padding:8px 12px">
+        <div class="sec">Undang dari keluarga</div>
+        <div class="mb"><span class="av">KS</span><div class="fx"><div class="n t1">Kevin Santoso</div><div class="s t1">Anak · 19 th</div></div><span class="tag wait">Menunggu</span></div>
+        <div class="mb"><span class="av">OS</span><div class="fx"><div class="n t1">Oma Theresia Santoso</div><div class="s t1">Orang tua</div></div><span class="tag inv">Undang</span></div>
+        <div class="mb" style="opacity:.55"><span class="av" style="background:var(--n100);color:var(--n500)">GS</span><div class="fx"><div class="n t1">Grace Santoso</div><div class="s t1">Anak · 8 th · tanpa akun</div></div><span class="tag off">Tidak bisa</span></div>
+      </div>
+      <div class="card" style="border-color:var(--b200);background:var(--b50);padding:12px">
+        <div style="display:flex;gap:10px;align-items:flex-start"><span class="gt" style="width:34px;height:34px;border-radius:11px"><svg class="i"><use href="#send"/></svg></span><div class="fx"><div style="font-size:12.5px;font-weight:800" class="t1">Undangan untuk Kevin</div><div class="c2" style="font-size:11px;color:var(--n600);margin-top:2px;line-height:1.45">Kevin akan melihat kartu "Terima / Tolak". Setelah menerima, ia bisa melihat &amp; mencatat semua transaksi dompet ini.</div></div></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+</div>
+
+<div class="row">
+
+<!-- 9. Semua transaksi: cari + filter -->
+<div class="col">
+  <div class="cap">9 · Semua transaksi — cari &amp; filter<small>Dibuka dari "Lihat semua" di beranda. Cari di catatan &amp; nama kategori; filter aktif tampil sebagai chip (ketuk × untuk hapus). Ringkasan mengikuti hasil filter.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Semua transaksi</b><div class="t1" style="font-size:11px;color:var(--n500)">Keluarga Besar Santoso Wijaya · IDR</div></div></div>
+    <div class="body" style="gap:10px">
+      <div class="srch"><svg class="i" style="color:var(--b600)"><use href="#search"/></svg><span class="fx t1" style="font-weight:600">sekolah</span><span class="x"><svg class="i" style="width:11px;height:11px"><use href="#x"/></svg></span></div>
+      <div class="chips">
+        <span class="fc btnf"><svg class="i" style="width:12px;height:12px"><use href="#filter"/></svg>Filter · 3</span>
+        <span class="fc on"><span class="t1">Pengeluaran</span><svg class="i" style="width:11px;height:11px"><use href="#x"/></svg></span>
+        <span class="fc on"><span class="t1">Pendidikan</span><svg class="i" style="width:11px;height:11px"><use href="#x"/></svg></span>
+        <span class="fc on"><span class="t1">Jul – Des 2026</span><svg class="i" style="width:11px;height:11px"><use href="#x"/></svg></span>
+      </div>
+      <div class="card" style="padding:9px 12px">
+        <div class="rsum"><span class="fx t1">6 transaksi ditemukan</span><b class="neg">−Rp 21.400.000</b></div>
+      </div>
+      <div class="card" style="padding:4px 12px">
+        <div class="day">Desember 2026</div>
+        <div class="tx"><span class="gt"><svg class="i"><use href="#book"/></svg></span><div class="fx"><div class="nm t1">Pendidikan</div><div class="sbt t1">Uang pangkal &amp; seragam <mark>sekolah</mark> semester genap untuk Kevin · Maria · 18 Des</div></div><div class="am neg">−Rp 12.500.000</div></div>
+        <div class="tx"><span class="gt"><svg class="i"><use href="#book"/></svg></span><div class="fx"><div class="nm t1">Pendidikan</div><div class="sbt t1">Uang <mark>sekolah</mark> Januari Grace · Budi · 2 Des</div></div><div class="am neg">−Rp 2.500.000</div></div>
+        <div class="day">November 2026</div>
+        <div class="tx"><span class="gt"><svg class="i"><use href="#book"/></svg></span><div class="fx"><div class="nm t1">Pendidikan</div><div class="sbt t1">Uang <mark>sekolah</mark> Desember Grace · Budi · 3 Nov</div></div><div class="am neg">−Rp 2.500.000</div></div>
+        <div class="tx"><span class="gt"><svg class="i"><use href="#book"/></svg></span><div class="fx"><div class="nm t1">Pendidikan</div><div class="sbt t1">Buku &amp; alat tulis <mark>sekolah</mark> · Maria · 1 Nov</div></div><div class="am neg">−Rp 650.000</div></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 10. Lembar filter -->
+<div class="col">
+  <div class="cap">10 · Lembar filter<small>Jenis, kategori (pilih beberapa), dicatat oleh (dompet keluarga), rentang tanggal, rentang nominal, urutan.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><b class="fx t1">Semua transaksi</b></div>
+    <div class="body"></div>
+    <div class="dim"></div>
+    <div class="sheet" style="top:70px;display:flex;flex-direction:column;gap:11px">
+      <div class="grab" style="margin-bottom:0"></div>
+      <div style="display:flex;align-items:center"><span style="font-size:14px;font-weight:800;flex:1">Filter</span><span style="font-size:11.5px;font-weight:700;color:var(--b700)">Atur ulang</span></div>
+      <div><div class="lbl">Jenis</div><div class="ptabs"><div>Semua</div><div class="on">Pengeluaran</div><div>Pemasukan</div></div></div>
+      <div><div class="lbl">Kategori<span>2 dipilih</span></div>
+        <div class="fopt"><span class="on">Pendidikan</span><span>Makan</span><span>Rumah &amp; Listrik</span><span class="on">Perawatan Hewan Peliharaan Keluarga</span><span>Persembahan/Perpuluhan</span><span>Kesehatan</span><span>+ 6 lainnya</span></div>
+      </div>
+      <div><div class="lbl">Dicatat oleh</div><div class="fopt"><span class="on">Semua</span><span>Budi</span><span>Maria Magdalena</span><span>Kevin</span></div></div>
+      <div><div class="lbl">Tanggal</div>
+        <div class="fopt" style="margin-bottom:6px"><span>Bulan ini</span><span>3 bulan</span><span class="on">6 bulan</span><span>Tahun ini</span><span>Pilih tanggal</span></div>
+        <div class="rng"><div class="fld"><span class="fx t1" style="font-weight:600">1 Jul 2026</span><svg class="i muted"><use href="#cal"/></svg></div><div class="fld"><span class="fx t1" style="font-weight:600">31 Des 2026</span><svg class="i muted"><use href="#cal"/></svg></div></div>
+      </div>
+      <div><div class="lbl">Nominal (IDR)</div><div class="rng"><div class="fld"><span class="fx t1 muted">Minimal</span></div><div class="fld"><span class="fx t1 muted">Maksimal</span></div></div></div>
+      <div><div class="lbl">Urutkan</div><div class="fopt"><span class="on">Terbaru</span><span>Terlama</span><span>Nominal terbesar</span></div></div>
+      <div class="btn p" style="margin-top:auto">Tampilkan 6 transaksi</div>
+    </div>
+  </div></div>
+</div>
+
+</div>
+
+<div class="row">
+
+<!-- 11. Keluarga: quick access (nominal tersembunyi) -->
+<div class="col">
+  <div class="cap">11 · Halaman Keluarga — akses cepat<small>Profil → Keluarga. Kartu di atas daftar anggota. Nominal <b>tersembunyi</b> secara bawaan (ketuk ikon mata) supaya aman bila layar dilihat orang lain.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Keluarga</b><div class="t1" style="font-size:11px;color:var(--n500)">4 anggota</div></div><span class="ahb gt"><svg class="i"><use href="#plus"/></svg></span></div>
+    <div class="body" style="gap:10px">
+      <div class="sl">Akses cepat</div>
+      <div class="qa">
+        <div class="hd"><span class="gt"><svg class="i"><use href="#wallet"/></svg></span><div class="fx"><div class="tt t1">Catatan Keuangan Keluarga</div><div class="st t1">Keluarga Besar Santoso Wijaya · IDR · 2 anggota</div></div><span class="eye"><svg class="i"><use href="#eyeoff"/></svg></span></div>
+        <div class="vals"><div>Desember · Masuk<b>Rp ••••••</b></div><div>Keluar<b>Rp ••••••</b></div><div>Selisih<b>Rp ••••••</b></div></div>
+        <div class="acts"><div class="p"><svg class="i"><use href="#plus"/></svg>Catat</div><div class="s"><svg class="i"><use href="#chart"/></svg>Laporan</div></div>
+        <div class="privl" style="background:var(--b50);color:var(--b800);margin-top:10px"><svg class="i" style="width:12px;height:12px"><use href="#shield"/></svg><span class="t1">Tidak terlihat oleh gereja maupun orang lain</span></div>
+      </div>
+      <div class="sl">Anggota keluarga (4)</div>
+      <div class="fm"><span class="av">MS</span><div class="fx"><div class="n t1">Maria Magdalena Santoso</div><div class="s t1">Istri · ✓ Terverifikasi</div></div><span class="rb">Pasangan</span></div>
+      <div class="fm"><span class="av">KS</span><div class="fx"><div class="n t1">Kevin Santoso</div><div class="s t1">Anak · ✓ Terverifikasi</div></div><span class="rb">Anak</span></div>
+      <div class="fm"><span class="av">GS</span><div class="fx"><div class="n t1">Grace Santoso</div><div class="s t1">Anak · Dikelola wali</div></div><span class="rb">Anak</span></div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 12. Nominal ditampilkan + 2 dompet keluarga -->
+<div class="col">
+  <div class="cap">12 · Nominal ditampilkan &amp; lebih dari satu dompet<small>Ketuk mata → nominal tampil (diingat di HP ini). Bila ada beberapa dompet keluarga, geser kartunya ke samping.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Keluarga</b><div class="t1" style="font-size:11px;color:var(--n500)">4 anggota</div></div><span class="ahb gt"><svg class="i"><use href="#plus"/></svg></span></div>
+    <div class="body" style="gap:10px">
+      <div class="sl">Akses cepat</div>
+      <div class="qa">
+        <div class="hd"><span class="gt"><svg class="i"><use href="#wallet"/></svg></span><div class="fx"><div class="tt t1">Catatan Keuangan Keluarga</div><div class="st t1">Keluarga Besar Santoso Wijaya · IDR · 2 anggota</div></div><span class="eye"><svg class="i"><use href="#eye"/></svg></span></div>
+        <div class="vals"><div>Desember · Masuk<b class="pos">Rp 18.500.000</b></div><div>Keluar<b class="neg">Rp 14.150.000</b></div><div>Selisih<b>+Rp 4.350.000</b></div></div>
+        <div class="acts"><div class="p"><svg class="i"><use href="#plus"/></svg>Catat</div><div class="s"><svg class="i"><use href="#chart"/></svg>Laporan</div></div>
+        <div style="display:flex;justify-content:center;gap:5px;margin-top:10px"><i style="width:16px;height:5px;border-radius:3px;background:var(--b500);display:block"></i><i style="width:5px;height:5px;border-radius:3px;background:var(--b200);display:block"></i></div>
+      </div>
+      <div class="sl">Anggota keluarga (4)</div>
+      <div class="fm"><span class="av">MS</span><div class="fx"><div class="n t1">Maria Magdalena Santoso</div><div class="s t1">Istri · ✓ Terverifikasi</div></div><span class="rb">Pasangan</span></div>
+      <div class="fm"><span class="av">KS</span><div class="fx"><div class="n t1">Kevin Santoso</div><div class="s t1">Anak · ✓ Terverifikasi</div></div><span class="rb">Anak</span></div>
+      <div class="fm"><span class="av">GS</span><div class="fx"><div class="n t1">Grace Santoso</div><div class="s t1">Anak · Dikelola wali</div></div><span class="rb">Anak</span></div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 13. Belum punya dompet keluarga / undangan -->
+<div class="col">
+  <div class="cap">13 · Belum punya dompet keluarga / ada undangan<small>Ajakan membuat dompet keluarga; bila ada undangan dari anggota keluarga, kartu berganti menjadi Terima / Tolak.</small></div>
+  <div class="ph"><div class="sc">
+    <div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div>
+    <div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Keluarga</b><div class="t1" style="font-size:11px;color:var(--n500)">4 anggota</div></div><span class="ahb gt"><svg class="i"><use href="#plus"/></svg></span></div>
+    <div class="body" style="gap:10px">
+      <div class="sl">Akses cepat</div>
+      <div class="qa">
+        <div class="hd"><span class="gt"><svg class="i"><use href="#wallet"/></svg></span><div class="fx"><div class="tt t1">Catatan Keuangan Keluarga</div><div class="st c2" style="line-height:1.4">Catat pemasukan &amp; pengeluaran bersama keluarga, lihat laporannya tiap bulan.</div></div></div>
+        <div class="acts"><div class="p"><svg class="i"><use href="#plus"/></svg>Buat dompet keluarga</div></div>
+        <div class="privl" style="background:var(--b50);color:var(--b800);margin-top:10px"><svg class="i" style="width:12px;height:12px"><use href="#shield"/></svg><span class="t1">Tidak terlihat oleh gereja maupun orang lain</span></div>
+      </div>
+      <div class="qa" style="background:var(--b50)">
+        <div class="hd"><span class="gt"><svg class="i"><use href="#send"/></svg></span><div class="fx"><div class="tt t1">Undangan dompet keluarga</div><div class="st c2" style="line-height:1.4">Maria Magdalena Santoso mengajak Anda ke "Keluarga Besar Santoso Wijaya" (IDR).</div></div></div>
+        <div class="acts"><div class="s" style="background:#fff">Tolak</div><div class="p">Terima</div></div>
+      </div>
+      <div class="sl">Anggota keluarga (4)</div>
+      <div class="fm"><span class="av">MS</span><div class="fx"><div class="n t1">Maria Magdalena Santoso</div><div class="s t1">Istri · ✓ Terverifikasi</div></div><span class="rb">Pasangan</span></div>
+      <div class="fm"><span class="av">KS</span><div class="fx"><div class="n t1">Kevin Santoso</div><div class="s t1">Anak · ✓ Terverifikasi</div></div><span class="rb">Anak</span></div>
+      <div class="fm"><span class="av">GS</span><div class="fx"><div class="n t1">Grace Santoso</div><div class="s t1">Anak · Dikelola wali</div></div><span class="rb">Anak</span></div>
+    </div>
+  </div></div>
+</div>
+
+</div>
+
+<div class="row">
+  <div class="note">
+    <b>Keputusan:</b> satu dompet = satu mata uang, tanpa konversi kurs · kategori bawaan (Pemasukan: Gaji, Usaha, Bonus, Hadiah, Lainnya · Pengeluaran: Makan, Transportasi, Rumah &amp; Listrik, Pendidikan, Kesehatan, Persembahan/Perpuluhan, Cicilan, Belanja, Hiburan, Lainnya) + kategori buatan sendiri per dompet · anggota keluar → transaksinya tetap di dompet · anak tanpa akun tidak bisa jadi anggota (pengeluarannya dicatat orang tua).
+    <b>Teks panjang:</b> nama dompet, catatan, nama anggota &amp; kategori di daftar = satu baris dipotong "…"; nama kategori di grid ikon = maksimal dua baris; nominal &amp; label status tidak pernah menyusut atau tertimpa.
+    <b>Cari &amp; filter:</b> pencarian di catatan &amp; nama kategori (huruf besar/kecil diabaikan, kata yang cocok disorot); filter jenis, kategori, pencatat, rentang tanggal, nominal, urutan; ringkasan total mengikuti hasil. Laporan tetap punya saringan anggota &amp; periode sendiri.
+    <b>Akses cepat di Keluarga:</b> kartu Catatan Keuangan Keluarga di atas daftar anggota (Catat · Laporan); nominal tersembunyi bawaan, ketuk mata untuk menampilkan; tanpa dompet keluarga → ajakan membuat; undangan masuk → Terima / Tolak. Kartu hanya untuk diri sendiri — anggota keluarga yang belum bergabung tidak melihat isi dompet.
+    <b>Privasi:</b> tidak ada menu Portal / akses admin, Fulltimer, maupun Elsa; catatan dienkripsi di server.
+  </div>
+</div>
+</body>
+</html>

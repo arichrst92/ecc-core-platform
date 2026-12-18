@@ -298,6 +298,7 @@ model Jemaat {
   tamuFollowupBy               Jemaat?                       @relation("TamuFollowup", fields: [tamuFollowupById], references: [id], onDelete: SetNull)
   tamuDifollowup               Jemaat[]                      @relation("TamuFollowup")
   konselorProfil               KonselorProfil?
+  keuAnggota                   KeuAnggota[]
   homecellScheduleCreator      HomecellSchedule[]            @relation("HomecellScheduleCreator")
   homecellAttendance           HomecellAttendance[]          @relation("HomecellAttendanceJemaat")
   homecellAttendanceScans      HomecellAttendance[]          @relation("HomecellAttendanceScanner")
@@ -2391,6 +2392,8 @@ enum InAppNotifType {
   KONSELING_UPDATED
   // Tamu ditugaskan ke jemaat untuk di-follow-up (2026-12)
   TAMU_FOLLOWUP_ASSIGNED
+  // Catatan Keuangan (2.5.2): undangan dompet keluarga
+  KEUANGAN_INVITED
 
   @@map("in_app_notif_type")
 }
@@ -5138,4 +5141,84 @@ model VideoSyncRun {
 
   @@index([startedAt])
   @@map("video_sync_run")
+}
+
+// ============================================================
+//  Catatan Keuangan (Els App 2.5.2) — PRIBADI. Tidak ada akses Portal /
+//  admin / Fulltimer / Elsa. Hanya anggota AKTIF dompet yang bisa membaca.
+//  Catatan transaksi dienkripsi (DATA_ENCRYPTION_KEY).
+// ============================================================
+model KeuDompet {
+  id        String          @id @default(uuid()) @db.Uuid
+  nama      String          @db.VarChar(60)
+  // PRIBADI | KELUARGA
+  jenis     String          @db.VarChar(10)
+  // Kode ISO 4217 (IDR, SGD, USD, …). Tidak bisa diubah setelah ada transaksi.
+  mataUang  String          @map("mata_uang") @db.VarChar(3)
+  pembuatId String?         @map("pembuat_id") @db.Uuid
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+  anggota   KeuAnggota[]
+  kategori  KeuKategori[]
+  transaksi KeuTransaksi[]
+
+  @@map("keu_dompet")
+}
+
+model KeuAnggota {
+  id             String    @id @default(uuid()) @db.Uuid
+  dompetId       String    @map("dompet_id") @db.Uuid
+  jemaatId       String    @map("jemaat_id") @db.Uuid
+  // AKTIF | UNDANGAN | DITOLAK | KELUAR
+  status         String    @db.VarChar(10)
+  diundangOlehId String?   @map("diundang_oleh_id") @db.Uuid
+  respondedAt    DateTime? @map("responded_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  dompet         KeuDompet @relation(fields: [dompetId], references: [id], onDelete: Cascade)
+  jemaat         Jemaat    @relation(fields: [jemaatId], references: [id], onDelete: Cascade)
+
+  @@unique([dompetId, jemaatId])
+  @@index([jemaatId, status])
+  @@map("keu_anggota")
+}
+
+model KeuKategori {
+  id          String         @id @default(uuid()) @db.Uuid
+  dompetId    String         @map("dompet_id") @db.Uuid
+  nama        String         @db.VarChar(40)
+  // MASUK | KELUAR
+  jenis       String         @db.VarChar(6)
+  ikon        String         @db.VarChar(30)
+  bawaan      Boolean        @default(false)
+  isHidden    Boolean        @default(false) @map("is_hidden")
+  urutan      Int            @default(0)
+  createdById String?        @map("created_by_id") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at")
+  dompet      KeuDompet      @relation(fields: [dompetId], references: [id], onDelete: Cascade)
+  transaksi   KeuTransaksi[]
+
+  @@unique([dompetId, jenis, nama])
+  @@map("keu_kategori")
+}
+
+model KeuTransaksi {
+  id            String      @id @default(uuid()) @db.Uuid
+  dompetId      String      @map("dompet_id") @db.Uuid
+  kategoriId    String      @map("kategori_id") @db.Uuid
+  // MASUK | KELUAR
+  jenis         String      @db.VarChar(6)
+  nominal       Decimal     @db.Decimal(18, 2)
+  tanggal       DateTime    @db.Date
+  // Terenkripsi (enc:v1:…); kosong = null.
+  catatan       String?     @db.Text
+  dicatatOlehId String?     @map("dicatat_oleh_id") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  dompet        KeuDompet   @relation(fields: [dompetId], references: [id], onDelete: Cascade)
+  kategori      KeuKategori @relation(fields: [kategoriId], references: [id], onDelete: Restrict)
+
+  @@index([dompetId, tanggal])
+  @@index([kategoriId])
+  @@map("keu_transaksi")
 }

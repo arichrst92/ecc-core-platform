@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { deleteUfFile } from './universal-form.js';
 import { deletePrayerVoiceFile } from './prayer-voice.js';
+import { purgeKeuanganOf } from './keuangan.js';
 import path from 'node:path';
 /**
  * Penghapusan / penyamaran data pribadi (kepatuhan no. 5 & 14).
@@ -122,6 +123,8 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
       },
     });
     await tx.feedback.updateMany({ where: { jemaatId: j.id }, data: { isi: '[dihapus]' } });
+    // Catatan Keuangan (2.5.2): keanggotaan dilepas, dompet tanpa anggota aktif dihapus.
+    await purgeKeuanganOf(tx, j.id);
     await tx.serviceReview.updateMany({ where: { jemaatId: j.id }, data: { komentar: null, isAnonim: true } });
     await tx.jemaatSertifikat.deleteMany({ where: { jemaatId: j.id } });
     await tx.magicLinkToken.deleteMany({ where: { jemaatId: j.id } });

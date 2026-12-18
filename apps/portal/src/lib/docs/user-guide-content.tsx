@@ -1015,6 +1015,15 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'bullet',
+        title: 'Els App — Catatan Keuangan (tidak ada di Portal)',
+        items: [
+          'Jemaat bisa mencatat pemasukan & pengeluaran di Els App versi terbaru (Profil → Catatan Keuangan, juga akses cepat di halaman Keluarga): dompet Pribadi atau Keluarga, kategori (bisa ditambah), cari & filter, laporan bulanan/tahunan, pilihan mata uang per dompet.',
+          'Data ini PRIBADI: tidak ada menu Portal, dan admin, Fulltimer, maupun Elsa tidak bisa membukanya — termasuk lewat mode Simulasi Els App. Bila jemaat bertanya, jelaskan cara pakainya saja.',
+          'Dompet Keluarga hanya terlihat oleh anggota keluarga yang diundang (punya akun Els App) dan menerima undangan. Anggota yang keluar tidak menghapus transaksi yang sudah dicatat.',
+        ],
+      },
+      {
+        kind: 'bullet',
         title: 'Konseling — profil konselor',
         items: [
           'People → Konseling → Pengaturan konselor kini punya bagian Profil konselor dan Bidang keahlian.',

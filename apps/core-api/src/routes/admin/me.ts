@@ -110,6 +110,7 @@ import { familyMembersNonGuest, familyOf } from '../../lib/family.js';
 import { sertifikatSelect } from './jemaat-sertifikat.js';
 import { meBusinessRouter, meLocalMarketRouter } from './me-business.js';
 import { mePrayerRouter } from './me-prayer.js';
+import { meKeuanganRouter } from './me-keuangan.js';
 import { meResolusiRouter } from './me-resolusi.js';
 import { meBible365Router } from './me-bible365.js';
 import { meCatatanRouter } from './me-catatan.js';
@@ -145,6 +146,8 @@ meRouter.use('/announcements', meAnnouncementRouter);
 meRouter.use('/feedback', meFeedbackRouter);
 // Doa (prayer request) saya + tugas petugas doa → me-prayer.ts
 meRouter.use('/prayer', mePrayerRouter);
+// Catatan Keuangan (2.5.2) — data pribadi, hanya anggota dompet.
+meRouter.use('/keuangan', meKeuanganRouter);
 // Resolusi tahunan saya → me-resolusi.ts
 meRouter.use('/resolusi', meResolusiRouter);
 // Bible 365 (program baca Alkitab 365 hari) → me-bible365.ts

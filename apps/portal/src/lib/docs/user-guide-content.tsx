@@ -1024,9 +1024,18 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'bullet',
+        title: 'Push notifikasi (Broadcast → Push Notifikasi)',
+        items: [
+          'Mulai Els App 2.5.2, notifikasi lonceng juga dikirim sebagai push ke HP jemaat (walau app tertutup). Atur per jenis di WhatsApp Config → Saluran notifikasi, kolom Push (bawaan mengikuti In-app; jenis bergembok isinya dibuat umum di layar kunci).',
+          'Kirim push langsung: Broadcast → Push Notifikasi → isi judul & isi, pilih tujuan saat diketuk, gambar, penerima (cabang + kelompok), lalu Kirim atau Jadwalkan. Coba dulu dengan "Kirim tes ke HP saya". Riwayat menampilkan jumlah HP terkirim & dibuka.',
+          'Announcement: centang kanal "Kirim juga sebagai push". Menu Push Notifikasi perlu diberi Role Access (menu baru).',
+        ],
+      },
+      {
+        kind: 'bullet',
         title: 'Penanda ungu "Els App 2.5.2"',
         items: [
-          'Menu atau bagian Portal bertanda ungu "Els App 2.5.2" (ikon HP) = fitur yang bagian jemaatnya baru ada di Els App 2.5.2: Kabar Jemaat, profil konselor di app, dan voice note prayer request. Portal sudah bisa dipakai, tetapi jemaat dengan app lama belum bisa memakai / melihatnya sampai memperbarui.',
+          'Menu atau bagian Portal bertanda ungu "Els App 2.5.2" (ikon HP) = fitur yang bagian jemaatnya baru ada di Els App 2.5.2: Kabar Jemaat, profil konselor di app, voice note prayer request, dan push notifikasi. Portal sudah bisa dipakai, tetapi jemaat dengan app lama belum bisa memakai / melihatnya sampai memperbarui.',
           'Penanda hilang sendiri setelah versi 2.5.2 dipublikasikan untuk Android dan iOS di menu App Versions.',
         ],
       },

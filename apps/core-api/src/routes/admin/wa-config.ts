@@ -264,7 +264,7 @@ waConfigRouter.post('/email/test', async (req, res) => {
  * WhatsApp = wa_notification_config.is_enabled (butuh template terisi).
  */
 waConfigRouter.get('/channels', async (_req, res) => {
-  res.json({ success: true, data: await listNotifChannels(), meta: { emailQueue: notifEmailQueueSize() } });
+  res.json({ success: true, data: await listNotifChannels(), meta: { emailQueue: notifEmailQueueSize(), pushDevices: await prisma.pushToken.count() } });
 });
 
 waConfigRouter.patch('/channels/:key', async (req, res) => {
@@ -273,13 +273,14 @@ waConfigRouter.patch('/channels/:key', async (req, res) => {
   const item = catalogByKey(key);
   if (!item) throw NotFound('Jenis notifikasi tidak dikenal');
   const patch = z
-    .object({ inApp: z.boolean(), email: z.boolean(), waFallbackEmail: z.boolean(), whatsapp: z.boolean() })
+    .object({ inApp: z.boolean(), email: z.boolean(), waFallbackEmail: z.boolean(), push: z.boolean(), whatsapp: z.boolean() })
     .partial()
     .parse(req.body ?? {});
   const before = (await listNotifChannels()).find((r) => r.key === key);
   if (patch.inApp !== undefined && !item.inAppType) throw BadRequest('Jenis ini tidak punya notifikasi in-app.');
   if ((patch.email || patch.waFallbackEmail) && !item.inAppType) throw BadRequest('Jenis ini belum mendukung email.');
-  if (patch.inApp !== undefined || patch.email !== undefined || patch.waFallbackEmail !== undefined) {
+  if (patch.push !== undefined && !item.inAppType) throw BadRequest('Jenis ini tidak punya notifikasi in-app / push.');
+  if (patch.inApp !== undefined || patch.email !== undefined || patch.waFallbackEmail !== undefined || patch.push !== undefined) {
     const { whatsapp: _w, ...ch } = patch;
     await saveNotifChannel(key, ch, req.user.sub ?? null);
   }

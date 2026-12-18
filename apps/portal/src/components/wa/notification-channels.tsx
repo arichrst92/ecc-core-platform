@@ -2,28 +2,32 @@
 
 /**
  * Portal → WhatsApp Config → "Saluran notifikasi": per jenis notifikasi pilih
- * In-app / WhatsApp / Email / Email bila tanpa WhatsApp. Semua dimatikan = Off.
+ * In-app / Push (Els App 2.5.2+) / WhatsApp / Email / Email bila tanpa WhatsApp. Semua dimatikan = Off.
  * API: GET/PATCH /admin/wa-config/channels
  */
 import { Fragment, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
-import { Bell, ChevronDown, ChevronUp, Loader2, Mail, MessageCircle, Smartphone } from 'lucide-react';
+import { Bell, BellRing, ChevronDown, ChevronUp, Loader2, Lock, Mail, MessageCircle, Smartphone } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 
 type Group = 'reminder' | 'ibadah_event' | 'family' | 'group' | 'homecell' | 'ministry' | 'rohani' | 'kids' | 'other';
 interface Row {
   key: string;
   label: string;
   group: Group;
-  supports: { inApp: boolean; whatsapp: boolean; email: boolean };
+  supports: { inApp: boolean; whatsapp: boolean; email: boolean; push?: boolean };
   inApp: boolean;
+  push?: boolean;
+  pushPrivat?: boolean;
   whatsapp: boolean;
   waType: string | null;
   email: boolean;
   waFallbackEmail: boolean;
 }
-type Field = 'inApp' | 'whatsapp' | 'email' | 'waFallbackEmail';
+type Field = 'inApp' | 'push' | 'whatsapp' | 'email' | 'waFallbackEmail';
+type Meta = { emailQueue: number; pushDevices?: number };
 
 const GROUP_LABEL: Record<Group, string> = {
   reminder: 'Pengingat & ucapan',
@@ -60,13 +64,13 @@ export function NotificationChannels() {
   const [open, setOpen] = useState(false);
   const q = useQuery({
     queryKey: KEY,
-    queryFn: async () => (await apiClient.get<{ data: Row[]; meta: { emailQueue: number } }>('/admin/wa-config/channels')).data,
+    queryFn: async () => (await apiClient.get<{ data: Row[]; meta: Meta }>('/admin/wa-config/channels')).data,
   });
   const save = useMutation({
     mutationFn: async ({ key, field, value }: { key: string; field: Field; value: boolean }) =>
       (await apiClient.patch<{ data: Row }>(`/admin/wa-config/channels/${key}`, { [field]: value })).data.data,
     onSuccess: (row) => {
-      qc.setQueryData<{ data: Row[]; meta: { emailQueue: number } }>(KEY, (old) =>
+      qc.setQueryData<{ data: Row[]; meta: Meta }>(KEY, (old) =>
         old ? { ...old, data: old.data.map((r) => (r.key === row.key ? row : r)) } : old,
       );
       qc.invalidateQueries({ queryKey: ['wa-config'] });
@@ -92,8 +96,8 @@ export function NotificationChannels() {
         <div className="flex-1">
           <h2 className="font-semibold text-neutral-900">Saluran notifikasi</h2>
           <p className="text-xs text-neutral-500">
-            Pilih lewat mana tiap jenis notifikasi dikirim: di aplikasi (in-app), WhatsApp, dan/atau email. Tidak dicentang semua = notifikasi
-            itu tidak dikirim.
+            Pilih lewat mana tiap jenis notifikasi dikirim: di aplikasi (in-app), push ke HP, WhatsApp, dan/atau email. Tidak dicentang semua =
+            notifikasi itu tidak dikirim.
           </p>
         </div>
         {save.isPending ? <Loader2 className="w-4 h-4 animate-spin text-neutral-400" /> : null}
@@ -107,6 +111,14 @@ export function NotificationChannels() {
               <b>Email</b> = selalu kirim email (bila jemaat punya email). <b>Email bila tanpa WA</b> = email hanya untuk jemaat yang tidak punya nomor
               WhatsApp (mis. yang daftar dengan email). Email dikirim bertahap dan mengikuti pilihan pesan jemaat di Profil → Privasi.
             </p>
+            <p className="flex flex-wrap items-center gap-1.5">
+              <b>Push</b> = notifikasi di HP walau app tertutup — hanya Els App 2.5.2+ yang mengizinkan notifikasi
+              {q.data?.meta.pushDevices != null ? <> (<b>{q.data.meta.pushDevices.toLocaleString('id-ID')} HP aktif</b>)</> : null}. Bawaan mengikuti In-app.
+              <AppVersionBadge compact />
+            </p>
+            <p className="flex items-center gap-1">
+              <Lock className="w-3 h-3 text-violet-600" /> Jenis bergembok: isi push dibuat umum di layar kunci HP (rincian hanya di dalam app).
+            </p>
             <p>WhatsApp memakai template di bawah — template kosong tidak bisa dinyalakan.</p>
             {q.data?.meta.emailQueue ? <p>Antrean email saat ini: {q.data.meta.emailQueue.toLocaleString('id-ID')}</p> : null}
           </div>
@@ -116,13 +128,18 @@ export function NotificationChannels() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead className="text-[11px] text-neutral-500 bg-white">
                   <tr className="border-b border-neutral-100">
                     <th className="text-left font-medium px-3 sm:px-5 py-2">Jenis</th>
                     <th className="font-medium px-2 py-2 w-20">
                       <span className="inline-flex items-center gap-1">
                         <Smartphone className="w-3.5 h-3.5" /> In-app
+                      </span>
+                    </th>
+                    <th className="font-medium px-2 py-2 w-20 bg-brand-50 text-brand-700">
+                      <span className="inline-flex items-center gap-1">
+                        <BellRing className="w-3.5 h-3.5" /> Push
                       </span>
                     </th>
                     <th className="font-medium px-2 py-2 w-24">
@@ -142,20 +159,28 @@ export function NotificationChannels() {
                   {grouped.map(([g, rows]) => (
                     <Fragment key={g}>
                       <tr className="bg-neutral-50/70">
-                        <td colSpan={5} className="px-3 sm:px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                        <td colSpan={6} className="px-3 sm:px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
                           {GROUP_LABEL[g]}
                         </td>
                       </tr>
                       {rows.map((r) => {
-                        const off = !r.inApp && !r.whatsapp && !r.email && !r.waFallbackEmail;
+                        const off = !r.inApp && !r.push && !r.whatsapp && !r.email && !r.waFallbackEmail;
                         return (
                           <tr key={r.key} className="border-b border-neutral-100 last:border-0">
                             <td className="px-3 sm:px-5 py-2">
                               <span className={off ? 'text-neutral-400' : 'text-neutral-900'}>{r.label}</span>
+                              {r.pushPrivat ? (
+                                <span title="Isi push dibuat umum di layar kunci" className="ml-1.5 inline-flex align-middle">
+                                  <Lock className="w-3 h-3 text-violet-600" />
+                                </span>
+                              ) : null}
                               {off ? <span className="ml-2 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-neutral-100 text-neutral-500">Off</span> : null}
                             </td>
                             <td className="text-center px-2">
                               <Check on={r.inApp} disabled={!r.supports.inApp} onChange={(v) => set(r, 'inApp', v)} title={`In-app: ${r.label}`} />
+                            </td>
+                            <td className="text-center px-2 bg-brand-50/40">
+                              <Check on={!!r.push} disabled={!r.supports.push} onChange={(v) => set(r, 'push', v)} title={`Push: ${r.label}`} />
                             </td>
                             <td className="text-center px-2">
                               <Check on={r.whatsapp} disabled={!r.supports.whatsapp} onChange={(v) => set(r, 'whatsapp', v)} title={`WhatsApp: ${r.label}`} />

@@ -1,0 +1,24 @@
+---
+id: push-notifikasi
+title: Push notifikasi — notifikasi di HP walau Els App tertutup (Els App 2.5.2 & Portal)
+tags: push notifikasi, notifikasi hp, notifikasi tidak muncul, izin notifikasi, nyalakan notifikasi, matikan notifikasi, kategori notifikasi, pengaturan notifikasi, lonceng, banner, broadcast push, push notifikasi portal, kirim push, announcement push, layar kunci, gambar notifikasi
+summary: Mulai Els App 2.5.2 notifikasi lonceng juga dikirim sebagai push ke HP. Jemaat mengatur di Profil → Pengaturan → Notifikasi; admin mengatur per jenis di Saluran notifikasi dan mengirim push dari Portal → Broadcast → Push Notifikasi.
+---
+
+# Push notifikasi
+
+- Hanya **Els App 2.5.2 ke atas** (Android & iPhone). App lama tetap memakai lonceng di app + WhatsApp seperti sebelumnya — minta jemaat memperbarui Els App.
+- **Menyalakan:** setelah login muncul ajakan "Jangan lewatkan kabar penting" → *Nyalakan notifikasi* → izinkan di dialog HP. *Nanti saja* → ditawarkan lagi 14 hari kemudian. Bisa juga dari **Profil → Pengaturan → Notifikasi**.
+- **Kategori** (Profil → Pengaturan → Notifikasi, berlaku di semua HP jemaat): Pengingat, Ibadah & event, Keluarga, Group & homecell, Pelayanan, Rohani, CKids, Pengumuman & lainnya. Di Android kategori juga muncul di pengaturan notifikasi HP.
+- **Notifikasi tidak muncul?** Cek: (1) Els App versi 2.5.2+, (2) izin notifikasi HP untuk Els App menyala (Pengaturan → Notifikasi menampilkan kartu kuning bila mati, dengan tombol *Buka pengaturan HP*), (3) kategori terkait tidak dimatikan, (4) sudah login di HP itu (logout melepas HP dari akun), (5) mode hemat baterai / Jangan Ganggu di HP. Notifikasi tetap tercatat di lonceng app.
+- **Ketuk push** → app membuka layar terkait (tiket, event, kabar, konseling, dll.) dan menandainya sudah dibaca. Belum login → setelah login. Data sudah tidak ada → daftar lonceng.
+- **Saat app sedang dibuka**, push tampil sebagai banner kecil di atas layar (bukan notifikasi sistem).
+- **Layar kunci:** kabar jemaat, konseling, catatan keuangan, prayer request, dan tamu follow-up dibuat umum ("Ada kabar jemaat untuk Anda…"); rinciannya hanya di dalam app. Tidak ada gambar untuk jenis itu maupun CKids.
+- **Gambar:** event, announcement, news, group, dan foto profil peminta hubungan keluarga. Android langsung; iPhone mulai build 2.5.2 dengan ekstensi notifikasi.
+- **Satu HP satu akun:** bila HP dipakai login akun lain, push pindah ke akun yang login sekarang.
+
+## Portal
+- **WhatsApp Config → Saluran notifikasi:** kolom **Push** per jenis (bawaan mengikuti In-app). Jenis bergembok = isi umum di layar kunci. Terlihat jumlah HP aktif.
+- **Broadcast → Push Notifikasi** (Role Access menu *Push Notifikasi*): judul (≤60), isi (≤180), tujuan saat diketuk (Beranda / Announcement / Ibadah / Event / News / Tautan), gambar (otomatis / unggah / tanpa), penerima (cabang + kelompok: semua, jemaat tetap, New Comer, pelayan, orang tua CKids), kirim sekarang atau jadwalkan, *Kirim tes ke HP saya*. Riwayat: HP terkirim & dibuka. Penerima juga mendapat notifikasi di lonceng (app lama ikut melihatnya). Push yang sudah terkirim tidak bisa ditarik.
+- **Announcement:** centang kanal **Kirim juga sebagai push**; riwayatnya ikut tampil di Push Notifikasi.
+- Push dikirim kapan pun (tanpa jam tenang). WhatsApp tetap dikirim seperti biasa.

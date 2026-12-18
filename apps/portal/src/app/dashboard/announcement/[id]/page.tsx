@@ -28,6 +28,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { useDebounce } from '@/lib/use-debounce';
 import { CoverCropper } from '@/components/worship/cover-cropper';
@@ -577,10 +578,11 @@ export default function AnnouncementEditPage() {
 
       {/* Kanal */}
       <Card title="Kanal">
-        <div className="grid sm:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3 gap-2">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2 gap-2">
           {(
             [
               ['IN_APP', 'In App', Smartphone, 'Popup + daftar notifikasi'],
+              ['PUSH', 'Kirim juga sebagai push', BellRing, 'Notifikasi di HP walau app tertutup (Els App 2.5.2+) · tercatat di Push Notifikasi'],
               ['WHATSAPP', 'WhatsApp', MessageCircle, 'Dikirim bertahap'],
               ['EMAIL', 'Email', Mail, 'Lewat SendGrid'],
             ] as const
@@ -592,6 +594,7 @@ export default function AnnouncementEditPage() {
                 <span>
                   <span className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
                     <Icon className="w-4 h-4" /> {label}
+                    {k === 'PUSH' ? <AppVersionBadge compact /> : null}
                   </span>
                   <span className="block text-[11px] text-neutral-500">{sub}</span>
                 </span>
@@ -692,6 +695,7 @@ export default function AnnouncementEditPage() {
                   </li>
                 ) : null}
                 {f.channels.includes('EMAIL') ? <li>• Email: {p.withEmail.toLocaleString('id-ID')} alamat</li> : null}
+                {f.channels.includes('PUSH') ? <li>• Push: ke HP penerima yang memakai Els App 2.5.2+ & mengizinkan notifikasi</li> : null}
                 {sendMode === 'schedule' ? <li>• Dikirim: {fmtDateTime(new Date(when).toISOString())}</li> : null}
               </ul>
               <div className="flex justify-end gap-2">
@@ -717,7 +721,8 @@ export default function AnnouncementEditPage() {
 
 /** Laporan kirim + daftar penerima (setelah dikirim). */
 function Report({ a }: { a: AnnouncementItem }) {
-  const [channel, setChannel] = useState<'IN_APP' | 'WHATSAPP' | 'EMAIL'>(a.channels.includes('WHATSAPP') ? 'WHATSAPP' : a.channels[0] ?? 'IN_APP');
+  const listChannels = a.channels.filter((c): c is 'IN_APP' | 'WHATSAPP' | 'EMAIL' => c !== 'PUSH');
+  const [channel, setChannel] = useState<'IN_APP' | 'WHATSAPP' | 'EMAIL'>(listChannels.includes('WHATSAPP') ? 'WHATSAPP' : listChannels[0] ?? 'IN_APP');
   const [status, setStatus] = useState('');
   const list = useQuery({
     queryKey: ['announcement-recipients', a.id, channel, status],
@@ -753,7 +758,7 @@ function Report({ a }: { a: AnnouncementItem }) {
         {ch.has('EMAIL') && a.stats.email.failed ? stat('Email gagal', a.stats.email.failed, 'text-red-600') : null}
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-2">
-        {a.channels.map((c) => (
+        {listChannels.map((c) => (
           <button
             key={c}
             onClick={() => {

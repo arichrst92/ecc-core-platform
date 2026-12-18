@@ -346,6 +346,7 @@ model Jemaat {
   notificationLogs             NotificationLog[]             @relation("NotificationLogTarget")
   // In-app notification feed (Modul 30) — recipient.
   notifications                Notification[]                @relation("NotificationRecipient")
+  pushTokens                   PushToken[]
   // Ministry schedule assignments (per backend-request-ministry-schedule-roster.md).
   pelayananScheduleAssignments PelayananScheduleAssignment[]
   // IT Minister team assignments (Protokol IT Departemen 2026-09-02).
@@ -4713,6 +4714,8 @@ model NotificationChannelConfig {
   email            Boolean  @default(false)
   /// Kirim email bila jemaat tidak punya nomor WhatsApp.
   waFallbackEmail  Boolean  @default(false) @map("wa_fallback_email")
+  /// Push ke HP (Els App 2.5.2+). NULL = ikut In-app.
+  push             Boolean?
   updatedByUserId  String?  @map("updated_by_user_id") @db.Uuid
   updatedAt        DateTime @updatedAt @map("updated_at")
 
@@ -5382,4 +5385,89 @@ model KabarDoa {
 
   @@id([kabarId, jemaatId])
   @@map("kabar_doa")
+}
+
+// ------------------------------------------------------------------
+// Push notifikasi (Els App 2.5.2) — Expo Push Service (FCM / APNs).
+// ------------------------------------------------------------------
+
+/// Alamat push (Expo push token) per HP. Dihapus saat logout / DeviceNotRegistered.
+model PushToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  jemaatId   String   @map("jemaat_id") @db.Uuid
+  token      String   @unique @db.VarChar(200)
+  platform   String   @db.VarChar(10)
+  appVersion String?  @map("app_version") @db.VarChar(20)
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+  jemaat Jemaat @relation(fields: [jemaatId], references: [id], onDelete: Cascade)
+
+  @@index([jemaatId])
+  @@map("push_token")
+}
+
+/// Kategori push yang dimatikan jemaat (Profil → Pengaturan → Notifikasi). Tanpa baris = semua aktif.
+model PushPreference {
+  jemaatId    String   @id @map("jemaat_id") @db.Uuid
+  mutedGroups String[] @default([]) @map("muted_groups") @db.VarChar(20)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("push_preference")
+}
+
+/// Tiket kirim Expo — dicek ±15 menit kemudian (receipt) untuk membuang token mati.
+model PushTicket {
+  id        String   @id @db.VarChar(64)
+  token     String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("push_ticket")
+}
+
+/// Push dari Portal (Broadcast → Push Notifikasi).
+model PushBroadcast {
+  id             String    @id @default(uuid()) @db.Uuid
+  judul          String    @db.VarChar(60)
+  isi            String    @db.VarChar(180)
+  /// BERANDA | ANNOUNCEMENT | IBADAH | EVENT | NEWS | TAUTAN
+  tujuanJenis    String    @map("tujuan_jenis") @db.VarChar(20)
+  tujuanId       String?   @map("tujuan_id") @db.VarChar(100)
+  tujuanLabel    String?   @map("tujuan_label") @db.VarChar(200)
+  tujuanUrl      String?   @map("tujuan_url") @db.Text
+  /// AUTO (gambar tujuan) | UPLOAD | NONE
+  gambarMode     String    @default("AUTO") @map("gambar_mode") @db.VarChar(10)
+  gambarUrl      String?   @map("gambar_url") @db.Text
+  cabangIds      String[]  @default([]) @map("cabang_ids") @db.Uuid
+  /// SEMUA | JEMAAT_TETAP | NEW_COMER | PELAYAN | ORTU_CKIDS
+  kelompok       String    @default("SEMUA") @db.VarChar(20)
+  jadwalAt       DateTime? @map("jadwal_at")
+  /// TERJADWAL | MENGIRIM | TERKIRIM | DIBATALKAN | GAGAL
+  status         String    @default("TERJADWAL") @db.VarChar(12)
+  jumlahJemaat   Int       @default(0) @map("jumlah_jemaat")
+  jumlahHp       Int       @default(0) @map("jumlah_hp")
+  terkirim       Int       @default(0)
+  gagal          Int       @default(0)
+  dibuka         Int       @default(0)
+  /// Asal: PORTAL | ANNOUNCEMENT (announcementId di tujuanId)
+  sumber         String    @default("PORTAL") @db.VarChar(15)
+  dibuatOlehId   String?   @map("dibuat_oleh_id") @db.Uuid
+  dibuatOlehNama String?   @map("dibuat_oleh_nama") @db.VarChar(150)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  sentAt         DateTime? @map("sent_at")
+
+  @@index([status, jadwalAt])
+  @@index([createdAt])
+  @@map("push_broadcast")
+}
+
+/// Jemaat yang membuka push broadcast (hitungan "Dibuka", sekali per jemaat).
+model PushBroadcastOpen {
+  broadcastId String   @map("broadcast_id") @db.Uuid
+  jemaatId    String   @map("jemaat_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@id([broadcastId, jemaatId])
+  @@map("push_broadcast_open")
 }

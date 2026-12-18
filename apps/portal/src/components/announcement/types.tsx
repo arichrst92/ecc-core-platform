@@ -1,7 +1,8 @@
 /** Tipe & komponen kecil bersama untuk halaman Announcement (Portal). */
 
 export type AnnouncementStatus = 'DRAFT' | 'SCHEDULED' | 'SENDING' | 'SENT' | 'CANCELLED';
-export type AnnouncementChannel = 'IN_APP' | 'WHATSAPP' | 'EMAIL';
+/** PUSH = kirim juga sebagai push ke HP (Els App 2.5.2+). */
+export type AnnouncementChannel = 'IN_APP' | 'WHATSAPP' | 'EMAIL' | 'PUSH';
 export interface AnnouncementLink {
   label: string;
   url: string;

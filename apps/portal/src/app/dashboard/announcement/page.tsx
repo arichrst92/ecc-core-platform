@@ -161,6 +161,11 @@ export default function AnnouncementListPage() {
                               {a.stats.wa.failed ? <span className="text-red-600"> · {a.stats.wa.failed} gagal</span> : null}
                             </div>
                           ) : null}
+                          {ch.has('PUSH') ? (
+                            <div className="flex items-center gap-1.5">
+                              <BellRing className="w-3.5 h-3.5" /> Push ke HP
+                            </div>
+                          ) : null}
                           {ch.has('EMAIL') ? (
                             <div className="flex items-center gap-1.5">
                               <Mail className="w-3.5 h-3.5" /> {a.stats.email.sent} terkirim

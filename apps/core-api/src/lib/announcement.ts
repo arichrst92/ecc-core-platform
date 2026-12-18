@@ -12,11 +12,13 @@
 import { prisma, Prisma } from '@ecc/database';
 import { sendWhatsAppTextVia } from '@ecc/auth';
 import { logger } from './logger.js';
+import { pushAnnouncement } from './push-broadcast.js';
 import { sendEmail } from './sendgrid.js';
 import { mdToHtml, mdToPlain, mdToWhatsApp } from '@ecc/shared-types';
 
-export type AnnouncementChannel = 'IN_APP' | 'WHATSAPP' | 'EMAIL';
-export const ANNOUNCEMENT_CHANNELS: AnnouncementChannel[] = ['IN_APP', 'WHATSAPP', 'EMAIL'];
+/** PUSH (2026-12) = kirim juga sebagai push ke HP (Els App 2.5.2+). */
+export type AnnouncementChannel = 'IN_APP' | 'WHATSAPP' | 'EMAIL' | 'PUSH';
+export const ANNOUNCEMENT_CHANNELS: AnnouncementChannel[] = ['IN_APP', 'WHATSAPP', 'EMAIL', 'PUSH'];
 export interface AnnouncementLink {
   label: string;
   url: string;
@@ -228,6 +230,7 @@ async function materialize(id: string): Promise<number> {
   const waSeen = new Set(people.map((p) => p.noHp).filter((x): x is string => !!x));
 
   const CHUNK = 1000;
+  const pushRecipients: { jemaatId: string; notificationId: string | null }[] = [];
   for (let i = 0; i < people.length; i += CHUNK) {
     const part = people.slice(i, i + CHUNK);
     await prisma.announcementRecipient.createMany({
@@ -242,7 +245,7 @@ async function materialize(id: string): Promise<number> {
     });
     if (channels.has('IN_APP')) {
       const body = mdToPlain(a.isi).slice(0, 500);
-      await prisma.notification.createMany({
+      const rows = await prisma.notification.createManyAndReturn({
         data: part.map((p) => ({
           jemaatId: p.id,
           type: 'ANNOUNCEMENT' as const,
@@ -251,8 +254,18 @@ async function materialize(id: string): Promise<number> {
           actionUrl: `/announcement/${a.id}`,
           metadata: { announcementId: a.id, bannerUrl: a.bannerUrl, slug: a.slug },
         })),
+        select: { id: true, jemaatId: true },
       });
+      if (channels.has('PUSH')) for (const r of rows) pushRecipients.push({ jemaatId: r.jemaatId, notificationId: r.id });
+    } else if (channels.has('PUSH')) {
+      for (const p of part) pushRecipients.push({ jemaatId: p.id, notificationId: null });
     }
+  }
+  // Push ke HP (2.5.2+) — tamu tidak (tanpa akun app). Fire-and-forget; dicatat di riwayat Push Notifikasi.
+  if (channels.has('PUSH') && pushRecipients.length) {
+    void pushAnnouncement(a, pushRecipients, mdToPlain(a.isi).slice(0, 180)).catch((e) =>
+      logger.warn({ err: (e as Error).message, announcementId: a.id }, '[announcement] push gagal'),
+    );
   }
   // Tamu: hanya WhatsApp (tanpa In App / email).
   if (tamu.length && channels.has('WHATSAPP')) {

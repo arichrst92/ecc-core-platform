@@ -112,6 +112,7 @@ import { meBusinessRouter, meLocalMarketRouter } from './me-business.js';
 import { mePrayerRouter } from './me-prayer.js';
 import { meKeuanganRouter } from './me-keuangan.js';
 import { meKabarRouter } from './me-kabar.js';
+import { mePushRouter } from './me-push.js';
 import { meResolusiRouter } from './me-resolusi.js';
 import { meBible365Router } from './me-bible365.js';
 import { meCatatanRouter } from './me-catatan.js';
@@ -151,6 +152,7 @@ meRouter.use('/prayer', mePrayerRouter);
 meRouter.use('/keuangan', meKeuanganRouter);
 // Kabar jemaat (2.5.2) — sakit / duka / melahirkan ke pastor & homecell.
 meRouter.use('/kabar', meKabarRouter);
+meRouter.use('/push', mePushRouter);
 // Resolusi tahunan saya → me-resolusi.ts
 meRouter.use('/resolusi', meResolusiRouter);
 // Bible 365 (program baca Alkitab 365 hari) → me-bible365.ts

@@ -129,6 +129,10 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
     await tx.kabarJemaat.deleteMany({ where: { pelaporId: j.id } });
     await tx.kabarPenerima.deleteMany({ where: { jemaatId: j.id } });
     await tx.kabarDoa.deleteMany({ where: { jemaatId: j.id } });
+    // Push (2.5.2): alamat HP & preferensi kategori.
+    await tx.pushToken.deleteMany({ where: { jemaatId: j.id } });
+    await tx.pushPreference.deleteMany({ where: { jemaatId: j.id } });
+    await tx.pushBroadcastOpen.deleteMany({ where: { jemaatId: j.id } });
     await tx.serviceReview.updateMany({ where: { jemaatId: j.id }, data: { komentar: null, isAnonim: true } });
     await tx.jemaatSertifikat.deleteMany({ where: { jemaatId: j.id } });
     await tx.magicLinkToken.deleteMany({ where: { jemaatId: j.id } });

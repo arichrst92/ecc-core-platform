@@ -16,6 +16,7 @@ import { prisma } from '@ecc/database';
 import { logger } from './logger.js';
 import { channelsForInAppType, claimDedup } from './notif-channels.js';
 import { notifyByEmail } from './notif-email.js';
+import { imageForNotification, sendPush } from './push.js';
 
 export type InAppNotifType =
   | 'CKIDS_CHECKIN'
@@ -106,26 +107,41 @@ export async function createNotification(args: CreateNotifArgs): Promise<void> {
       actionUrl: args.actionUrl,
     }).catch((e) => logger.warn({ err: (e as Error).message }, '[notification] email gagal diantrekan'));
   }
-  if (!ch.inApp) return;
+  let notificationId: string | null = null;
+  if (ch.inApp) {
+    try {
+      const row = await prisma.notification.create({
+        data: {
+          jemaatId: args.jemaatId,
+          // Cast: schema.prisma extended dgn 7 value baru per migration
+          // 20260803110000_extend_notif_types. Prisma client type union
+          // sinkron setelah `db:generate` di Mac. Cast supaya cross-machine safe.
+          type: args.type as never,
+          title: args.title,
+          body: args.body,
+          actionUrl: args.actionUrl ?? null,
+          metadata: (args.metadata ?? null) as never,
+        },
+        select: { id: true },
+      });
+      notificationId = row.id;
+    } catch (e) {
+      logger.error(
+        { err: e instanceof Error ? e.message : String(e), args },
+        '[notification] createNotification failed',
+      );
+    }
+  }
+  if (ch.push) void pushFor([{ jemaatId: args.jemaatId, notificationId }], args);
+}
+
+/** Push ke HP (Els App 2.5.2+) — fire-and-forget, gambar otomatis dari metadata. */
+async function pushFor(recipients: { jemaatId: string; notificationId: string | null }[], args: Omit<CreateNotifArgs, 'jemaatId'>) {
   try {
-    await prisma.notification.create({
-      data: {
-        jemaatId: args.jemaatId,
-        // Cast: schema.prisma extended dgn 7 value baru per migration
-        // 20260803110000_extend_notif_types. Prisma client type union
-        // sinkron setelah `db:generate` di Mac. Cast supaya cross-machine safe.
-        type: args.type as never,
-        title: args.title,
-        body: args.body,
-        actionUrl: args.actionUrl ?? null,
-        metadata: (args.metadata ?? null) as never,
-      },
-    });
+    const image = await imageForNotification(args.type, args.metadata);
+    await sendPush(recipients, { type: args.type, title: args.title, body: args.body, actionUrl: args.actionUrl, metadata: args.metadata, image });
   } catch (e) {
-    logger.error(
-      { err: e instanceof Error ? e.message : String(e), args },
-      '[notification] createNotification failed',
-    );
+    logger.warn({ err: (e as Error).message, type: args.type }, '[notification] push gagal');
   }
 }
 
@@ -149,23 +165,30 @@ export async function createNotificationBatch(
       actionUrl: args.actionUrl,
     }).catch((e) => logger.warn({ err: (e as Error).message }, '[notification] email gagal diantrekan'));
   }
-  if (!ch.inApp) return;
-  try {
-    await prisma.notification.createMany({
-      data: recipients.map((jemaatId) => ({
-        jemaatId,
-        type: args.type as never,
-        title: args.title,
-        body: args.body,
-        actionUrl: args.actionUrl ?? null,
-        metadata: (args.metadata ?? null) as never,
-      })),
-    });
-  } catch (e) {
-    logger.error(
-      { err: e instanceof Error ? e.message : String(e), recipients, args },
-      '[notification] createNotificationBatch failed',
-    );
+  let rows: { id: string; jemaatId: string }[] = [];
+  if (ch.inApp) {
+    try {
+      rows = await prisma.notification.createManyAndReturn({
+        data: recipients.map((jemaatId) => ({
+          jemaatId,
+          type: args.type as never,
+          title: args.title,
+          body: args.body,
+          actionUrl: args.actionUrl ?? null,
+          metadata: (args.metadata ?? null) as never,
+        })),
+        select: { id: true, jemaatId: true },
+      });
+    } catch (e) {
+      logger.error(
+        { err: e instanceof Error ? e.message : String(e), recipients, args },
+        '[notification] createNotificationBatch failed',
+      );
+    }
+  }
+  if (ch.push) {
+    const idOf = new Map(rows.map((r) => [r.jemaatId, r.id]));
+    void pushFor(recipients.map((jemaatId) => ({ jemaatId, notificationId: idOf.get(jemaatId) ?? null })), args);
   }
 }
 
@@ -227,23 +250,31 @@ export async function notifyScheduled(args: {
   title: string;
   body: string;
   actionUrl?: string;
-  channels: { inApp: boolean; email: boolean; waFallbackEmail: boolean };
+  metadata?: Record<string, unknown>;
+  channels: { inApp: boolean; email: boolean; waFallbackEmail: boolean; push?: boolean };
 }): Promise<void> {
   const { channels: ch } = args;
+  let notificationId: string | null = null;
   if (ch.inApp && (await claimDedup(`inapp:${args.dedupKey}`))) {
     try {
-      await prisma.notification.create({
+      const row = await prisma.notification.create({
         data: {
           jemaatId: args.jemaatId,
           type: args.inAppType as never,
           title: args.title,
           body: args.body,
           actionUrl: args.actionUrl ?? null,
+          metadata: (args.metadata ?? null) as never,
         },
+        select: { id: true },
       });
+      notificationId = row.id;
     } catch (e) {
       logger.error({ err: e instanceof Error ? e.message : String(e) }, '[notification] notifyScheduled in-app gagal');
     }
+  }
+  if (ch.push && (await claimDedup(`push:${args.dedupKey}`))) {
+    await pushFor([{ jemaatId: args.jemaatId, notificationId }], { type: args.inAppType, title: args.title, body: args.body, actionUrl: args.actionUrl, metadata: args.metadata });
   }
   if ((ch.email || ch.waFallbackEmail) && (await claimDedup(`email:${args.dedupKey}`))) {
     await notifyByEmail({

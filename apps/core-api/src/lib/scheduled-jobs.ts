@@ -22,6 +22,8 @@ import { encryptLegacyCredentials } from './credential-crypto.js';
 import { encryptLegacyBackups } from './db-backup.js';
 import { backupEmailTick } from './backup-email.js';
 import { prisma } from '@ecc/database';
+import { checkPushReceipts } from './push.js';
+import { runPushBroadcastJob } from './push-broadcast.js';
 import { sendWaOnce, withJobLock } from './wa-dispatch.js';
 import { geocodeJemaatBatch } from './jemaat-geocode.js';
 import { applyNewComerPromotion } from './onboarding-roles.js';
@@ -133,7 +135,7 @@ async function dispatchIbadahRemindersInner(): Promise<{ sent: number; failed: n
   // Saluran per jenis (Portal): WhatsApp (wa_notification_config) + in-app/email.
   const ch = await channelsFor('IBADAH_REMINDER_H1');
   const waOn = !!cfg?.isEnabled && !!cfg.template.trim();
-  if (!waOn && !ch.inApp && !ch.email && !ch.waFallbackEmail) return { sent: 0, failed: 0, skipped: 0 };
+  if (!waOn && !ch.inApp && !ch.push && !ch.email && !ch.waFallbackEmail) return { sent: 0, failed: 0, skipped: 0 };
 
   const reservasis = await prisma.reservasi.findMany({
     where: {
@@ -228,7 +230,7 @@ async function dispatchEventRemindersInner(): Promise<{ sent: number; failed: nu
   const cfg = await getConfig('EVENT_REMINDER_H1');
   const ch = await channelsFor('EVENT_REMINDER_H1');
   const waOn = !!cfg?.isEnabled && !!cfg.template.trim();
-  if (!waOn && !ch.inApp && !ch.email && !ch.waFallbackEmail) return { sent: 0, failed: 0, skipped: 0 };
+  if (!waOn && !ch.inApp && !ch.push && !ch.email && !ch.waFallbackEmail) return { sent: 0, failed: 0, skipped: 0 };
 
   // Event punya tanggalMulai DateTime. Ambil jendela ±1 hari lalu saring
   // berdasarkan TANGGAL KALENDER di zona cabang event (event lama bisa
@@ -288,6 +290,7 @@ async function dispatchEventRemindersInner(): Promise<{ sent: number; failed: nu
       title: 'Pengingat event besok',
       body: `${p.event.judul} — ${eventTime}. Lokasi: ${p.event.lokasi ?? '-'}.`,
       actionUrl: `/event/${p.eventId}`,
+      metadata: { eventId: p.eventId },
       channels: ch,
     });
     if (!waOn || !cfg || !p.jemaat.noHp || !(await waAllowedForJemaat(p.jemaatId, 'EVENT_REMINDER_H1'))) {
@@ -349,7 +352,7 @@ async function dispatchBirthdayGreetingsInner(): Promise<{
   const cfg = await getConfig('BIRTHDAY_GREETING');
   const ch = await channelsFor('BIRTHDAY_GREETING');
   const waOn = !!cfg?.isEnabled && !!cfg.template.trim();
-  const otherOn = ch.inApp || ch.email || ch.waFallbackEmail;
+  const otherOn = ch.inApp || ch.push || ch.email || ch.waFallbackEmail;
   if (!waOn && !otherOn) return { sent: 0, failed: 0, skipped: 0 };
 
   const today = new Date();
@@ -581,7 +584,12 @@ export function startScheduledJobs() {
   const kb0 = setTimeout(() => void keuJob(), STARTUP_DELAY_MS + 45_000);
   kb0.unref?.();
   const h19 = setInterval(() => void keuJob(), 60 * 60_000);
-  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19]) {
+  // Push notifikasi (2.5.2): broadcast Portal terjadwal (tiap menit) & receipt Expo (tiap 15 menit, buang HP mati).
+  const pushBcJob = wrap('push-broadcast', () => withJobLock('push-broadcast', runPushBroadcastJob));
+  const h20 = setInterval(() => void pushBcJob(), 60_000);
+  const pushRcJob = wrap('push-receipts', () => withJobLock('push-receipts', checkPushReceipts));
+  const h21 = setInterval(() => void pushRcJob(), 15 * 60_000);
+  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21]) {
     h.unref?.();
     intervalHandles.push(h);
   }

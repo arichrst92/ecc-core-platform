@@ -112,6 +112,9 @@ export const NOTIF_CATALOG: NotifCatalogItem[] = [
   I('KABAR_JEMAAT', 'Kabar jemaat (sakit / duka / melahirkan)', 'rohani'),
 ];
 
+/** Jenis sensitif — isi push dibuat umum di layar kunci (lihat lib/push.ts GENERIC). */
+const PUSH_PRIVATE = new Set(['KABAR_JEMAAT', 'KONSELING_ASSIGNED', 'KONSELING_SCHEDULED', 'KONSELING_UPDATED', 'KEUANGAN_INVITED', 'KEUANGAN_INFO', 'PRAYER_ASSIGNED', 'PRAYER_PRAYED', 'TAMU_FOLLOWUP_ASSIGNED']);
+
 const byKey = new Map(NOTIF_CATALOG.map((c) => [c.key, c]));
 const byInApp = new Map(NOTIF_CATALOG.filter((c) => c.inAppType).map((c) => [c.inAppType!, c]));
 
@@ -127,17 +130,20 @@ export interface Channels {
   inApp: boolean;
   email: boolean;
   waFallbackEmail: boolean;
+  /** Push ke HP (Els App 2.5.2+). Bawaan = ikut In-app. */
+  push: boolean;
 }
+type Row = Omit<Channels, 'push'> & { push: boolean | null };
 
 // --- cache 60 detik (hot path: setiap notifikasi) ---
 const TTL = 60_000;
-let cache: { at: number; rows: Map<string, Channels> } | null = null;
+let cache: { at: number; rows: Map<string, Row> } | null = null;
 
-async function loadAll(): Promise<Map<string, Channels>> {
+async function loadAll(): Promise<Map<string, Row>> {
   if (cache && Date.now() - cache.at < TTL) return cache.rows;
   try {
     const rows = await prisma.notificationChannelConfig.findMany();
-    cache = { at: Date.now(), rows: new Map(rows.map((r) => [r.type, { inApp: r.inApp, email: r.email, waFallbackEmail: r.waFallbackEmail }])) };
+    cache = { at: Date.now(), rows: new Map(rows.map((r) => [r.type, { inApp: r.inApp, email: r.email, waFallbackEmail: r.waFallbackEmail, push: r.push }])) };
   } catch (err) {
     logger.warn({ err }, '[notif-channels] gagal memuat — pakai default');
     cache = { at: Date.now(), rows: cache?.rows ?? new Map() };
@@ -153,17 +159,19 @@ export function invalidateNotifChannels() {
 export async function channelsFor(key: string): Promise<Channels> {
   const item = byKey.get(key);
   const row = (await loadAll()).get(key);
+  const inApp = row ? row.inApp : (item?.inAppDefault ?? true);
   return {
-    inApp: row ? row.inApp : (item?.inAppDefault ?? true),
+    inApp,
     email: row?.email ?? false,
     waFallbackEmail: row?.waFallbackEmail ?? false,
+    push: row?.push ?? inApp,
   };
 }
 
 /** Saluran efektif untuk tipe in-app (dipakai createNotification). Tipe tak dikenal → in-app saja. */
 export async function channelsForInAppType(type: string): Promise<Channels & { key: string | null }> {
   const item = byInApp.get(type);
-  if (!item) return { key: null, inApp: true, email: false, waFallbackEmail: false };
+  if (!item) return { key: null, inApp: true, email: false, waFallbackEmail: false, push: true };
   return { key: item.key, ...(await channelsFor(item.key)) };
 }
 
@@ -175,12 +183,16 @@ export async function listNotifChannels() {
   return NOTIF_CATALOG.map((c) => {
     const row = rows.get(c.key);
     const w = c.waType ? waMap.get(c.waType) : undefined;
+    const inApp = c.inAppType ? (row ? row.inApp : c.inAppDefault) : false;
     return {
       key: c.key,
       label: c.label,
       group: c.group,
-      supports: { inApp: !!c.inAppType, whatsapp: !!w, email: !!c.inAppType },
-      inApp: c.inAppType ? (row ? row.inApp : c.inAppDefault) : false,
+      supports: { inApp: !!c.inAppType, whatsapp: !!w, email: !!c.inAppType, push: !!c.inAppType },
+      inApp,
+      push: c.inAppType ? (row?.push ?? inApp) : false,
+      /** Isi push dibuat umum di layar kunci (jenis sensitif). */
+      pushPrivat: c.inAppType ? PUSH_PRIVATE.has(c.inAppType) : false,
       whatsapp: !!w?.isEnabled,
       waType: w ? c.waType : null,
       email: row?.email ?? false,
@@ -197,11 +209,13 @@ export async function saveNotifChannel(
   const item = byKey.get(key);
   if (!item) throw new Error(`Jenis notifikasi tidak dikenal: ${key}`);
   const cur = await channelsFor(key);
-  const next = { ...cur, ...patch };
+  const raw = (await loadAll()).get(key);
+  // Push yang belum pernah diatur tetap NULL (= ikut In-app) kecuali diubah langsung.
+  const next = { ...cur, ...patch, push: patch.push !== undefined ? patch.push : (raw?.push ?? null) };
   await prisma.notificationChannelConfig.upsert({
     where: { type: key },
-    create: { type: key, inApp: next.inApp, email: next.email, waFallbackEmail: next.waFallbackEmail, updatedByUserId: userId },
-    update: { inApp: next.inApp, email: next.email, waFallbackEmail: next.waFallbackEmail, updatedByUserId: userId },
+    create: { type: key, inApp: next.inApp, email: next.email, waFallbackEmail: next.waFallbackEmail, push: next.push, updatedByUserId: userId },
+    update: { inApp: next.inApp, email: next.email, waFallbackEmail: next.waFallbackEmail, push: next.push, updatedByUserId: userId },
   });
   invalidateNotifChannels();
 }

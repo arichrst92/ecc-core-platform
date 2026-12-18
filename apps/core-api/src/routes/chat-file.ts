@@ -18,7 +18,8 @@ chatFileRouter.get('/:id', async (req, res) => {
   if (!verifyFileSig(id, v, String(req.query.exp ?? ''), String(req.query.sig ?? ''))) throw Forbidden('Link file kedaluwarsa. Buka ulang percakapannya.');
   const m = await prisma.chatMessage.findUnique({ where: { id }, select: { roomId: true, fileName: true, fileMime: true, deletedAt: true } });
   if (!m?.fileName || m.deletedAt) throw NotFound('File tidak ditemukan');
-  res.setHeader('Cache-Control', 'private, max-age=21600');
+  // File pesan tidak pernah berubah (hapus = 404) → cache selama tanda tangan berlaku.
+  res.setHeader('Cache-Control', 'private, max-age=21600, immutable');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.type(v === 'thumb' ? 'image/webp' : (m.fileMime ?? 'application/octet-stream'));

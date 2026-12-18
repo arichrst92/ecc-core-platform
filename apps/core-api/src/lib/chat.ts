@@ -347,8 +347,12 @@ const FILE_TTL = 6 * 3600;
 function fileSig(id: string, v: string, exp: number) {
   return crypto.createHmac('sha256', FILE_SECRET).update(`chat-file:${id}:${v}:${exp}`).digest('base64url');
 }
+const FILE_BUCKET = 3 * 3600;
 export function signedFilePath(messageId: string, v: 'full' | 'thumb') {
-  const exp = Math.floor(Date.now() / 1000) + FILE_TTL;
+  // Kedaluwarsa dibulatkan ke blok 3 jam → URL sama selama blok itu, jadi gambar & voice note
+  // ter-cache di HP / browser (tidak diunduh ulang setiap daftar pesan dimuat). Umur 6–9 jam.
+  const now = Math.floor(Date.now() / 1000);
+  const exp = Math.ceil(now / FILE_BUCKET) * FILE_BUCKET + FILE_TTL;
   return `/chat-file/${messageId}?v=${v}&exp=${exp}&sig=${fileSig(messageId, v, exp)}`;
 }
 export function verifyFileSig(id: string, v: string, exp: string, sig: string) {

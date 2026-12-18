@@ -263,7 +263,11 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
   });
   const [text, setText] = useState('');
   const [reply, setReply] = useState<Msg | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  /** Pesan lebih lama (di luar 60 terbaru) yang dimuat lewat "Muat pesan sebelumnya". */
+  const [older, setOlder] = useState<Msg[]>([]);
+  const [olderMore, setOlderMore] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [recSec, setRecSec] = useState(0);
@@ -271,9 +275,30 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
 
   const markRead = useCallback(() => void apiClient.post(`/admin/me/chat/rooms/${roomId}/read`).then(() => qc.invalidateQueries({ queryKey: ['chat', 'rooms'] })).catch(() => {}), [roomId, qc]);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
+    // Gulir kotak pesan saja (scrollIntoView ikut menggeser seluruh halaman dashboard).
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
     if (msgs.data?.length) markRead();
   }, [msgs.data?.length, markRead]);
+  const loadOlder = async () => {
+    const first = older[0] ?? msgs.data?.[0];
+    if (!first || loadingOlder) return;
+    setLoadingOlder(true);
+    const el = scrollRef.current;
+    const prevH = el?.scrollHeight ?? 0;
+    try {
+      const r = (await apiClient.get<{ data: Msg[]; meta?: { hasMore?: boolean } }>(`/admin/me/chat/rooms/${roomId}/messages`, { params: { limit: 60, before: first.createdAt } })).data;
+      setOlder((o) => [...r.data, ...o]);
+      setOlderMore(!!r.meta?.hasMore);
+      requestAnimationFrame(() => {
+        if (el) el.scrollTop = el.scrollHeight - prevH;
+      });
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const send = useMutation({
     mutationFn: async () => (await apiClient.post<{ data: Msg }>(`/admin/me/chat/rooms/${roomId}/messages`, { isi: text, replyToId: reply?.id ?? null })).data.data,
@@ -341,7 +366,11 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
   }, [rec]);
 
   const d = room.data;
-  const list = msgs.data ?? [];
+  const list = useMemo(() => {
+    const latest = msgs.data ?? [];
+    const ids = new Set(latest.map((m) => m.id));
+    return [...older.filter((m) => !ids.has(m.id)), ...latest];
+  }, [older, msgs.data]);
   const groups = useMemo(() => {
     const out: { day: string; items: Msg[] }[] = [];
     for (const m of list) {
@@ -390,8 +419,15 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
           ))}
         </div>
       ) : null}
-      <div className="flex-1 overflow-y-auto px-4 py-3 bg-[#FBF7F3] space-y-2">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3 bg-[#FBF7F3] space-y-2">
         {msgs.isLoading ? <Loader2 className="w-5 h-5 animate-spin mx-auto text-neutral-400" /> : null}
+        {(msgs.data?.length ?? 0) >= 60 && olderMore ? (
+          <div className="text-center">
+            <button onClick={() => void loadOlder()} disabled={loadingOlder} className="text-xs text-brand-700 bg-white border border-brand-200 rounded-full px-3 py-1 hover:bg-brand-50 inline-flex items-center gap-1">
+              {loadingOlder ? <Loader2 className="w-3 h-3 animate-spin" /> : null} Muat pesan sebelumnya
+            </button>
+          </div>
+        ) : null}
         {groups.map((g) => (
           <div key={g.day} className="space-y-2">
             <div className="text-center">
@@ -410,7 +446,6 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
             ))}
           </div>
         ))}
-        <div ref={endRef} />
       </div>
       {d && !d.bisaKirim ? (
         <div className="px-4 py-3 text-xs text-neutral-500 border-t border-neutral-100 flex items-center gap-1.5">
@@ -442,7 +477,7 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && text.trim()) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !send.isPending) {
                     e.preventDefault();
                     send.mutate();
                   }
@@ -510,7 +545,8 @@ function Bubble({ m, showName, readTick, canMod, onReply, onAct }: { m: Msg; sho
           </>
         )}
         <div className={`text-[10px] mt-0.5 flex items-center justify-end gap-2 ${m.self ? 'text-white/75' : 'text-neutral-400'}`}>
-          <span className="hidden group-hover:inline-flex gap-2">
+          {/* Layar sentuh (tanpa hover): tombol aksi selalu tampil */}
+          <span className="inline-flex gap-2 [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:inline-flex">
             {!m.deleted ? (
               <button onClick={onReply} className="hover:underline">
                 Balas

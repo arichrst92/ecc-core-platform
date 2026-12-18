@@ -27,6 +27,7 @@ import { adminRouter } from './routes/admin/index.js';
 import { publicRouter } from './routes/public/index.js';
 import { publicUnauthRouter } from './routes/public-unauth.js';
 import { worshipMediaRouter } from './routes/worship-media.js';
+import { prayerVoiceRouter } from './routes/prayer-voice.js';
 import { uploadRouter } from './routes/upload.js';
 import { diagnosticsRouter } from './routes/diagnostics.js';
 import { webActionMintRouter, webActionRouter } from './routes/web-action.js';
@@ -158,6 +159,7 @@ export function createApp(): Express {
   app.use('/public', publicUnauthRouter);
   // ECC Worship — streaming audio via URL bertanda tangan (tanpa JWT).
   app.use('/worship-media', worshipMediaRouter);
+  app.use('/prayer-voice', prayerVoiceRouter);
 
   // Diagnostics — mobile fire-and-forget error reporting. No auth.
   // Lihat docs/backend-request-diagnostics-error-endpoint.md.

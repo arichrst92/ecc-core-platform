@@ -12,6 +12,8 @@
  *   PATCH  /:id/assign        → { petugasId | null } → notif in-app + WA ke petugas
  *   POST   /:id/prayed        → { catatan? } tandai sudah didoakan (atas nama admin)
  *   DELETE /:id               → hapus (soft)
+ *   GET    /voice-config      → { maxDetik } durasi maksimal voice note
+ *   PUT    /voice-config      → { maxDetik } (0 = voice note dimatikan)
  */
 import { Router, type Request } from 'express';
 import { prisma, type Prisma } from '@ecc/database';
@@ -19,6 +21,9 @@ import { PRAYER_KATEGORI, assignPrayerSchema, markPrayedSchema, prayerPetugasRol
 import { BadRequest, NotFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { requireMenu } from '../../middleware/require-menu.js';
+import { z } from 'zod';
+import { apiBase } from '../../lib/worship.js';
+import { PRAYER_VOICE_LIMIT, deletePrayerVoiceFile, prayerVoiceMaxDetik, voiceNoteOf } from '../../lib/prayer-voice.js';
 import {
   UUID_RE,
   displayStatus,
@@ -27,6 +32,7 @@ import {
   petugasJemaatWhere,
   prayerPersonSelect,
   statusWhere,
+  waDigits,
 } from '../../lib/prayer.js';
 
 export const prayerRequestRouter = Router();
@@ -47,9 +53,12 @@ const adminSelect = {
   catatanPetugas: true,
   terjawabAt: true,
   kesaksian: true,
+  voiceFile: true,
+  voiceMime: true,
+  voiceDurasi: true,
   createdAt: true,
   updatedAt: true,
-  jemaat: { select: { ...prayerPersonSelect, kode: true, noHp: true } },
+  jemaat: { select: { ...prayerPersonSelect, kode: true, noHp: true, noHpKontak: true } },
   cabang: { select: { id: true, nama: true } },
   petugas: { select: prayerPersonSelect },
   assignedBy: { select: prayerPersonSelect },
@@ -58,11 +67,15 @@ const adminSelect = {
 
 type AdminRow = Prisma.PrayerRequestGetPayload<{ select: typeof adminSelect }>;
 
-function serialize(r: AdminRow) {
+function serialize(r: AdminRow, base: string) {
+  const { voiceFile, voiceMime, voiceDurasi, ...rest } = r;
   return {
-    ...r,
+    ...rest,
     untukNama: r.untukNama ?? r.untukJemaat?.namaLengkap ?? null,
     displayStatus: displayStatus(r),
+    voiceNote: voiceNoteOf({ id: r.id, voiceFile, voiceMime, voiceDurasi }, base),
+    // Tombol WhatsApp di Portal — disembunyikan untuk doa anonim.
+    waNumber: r.isAnonim ? null : waDigits(r.jemaat.noHp ?? r.jemaat.noHpKontak),
   };
 }
 
@@ -107,7 +120,7 @@ prayerRequestRouter.get('/', requireMenu(MENU), async (req, res) => {
   ]);
   res.json({
     success: true,
-    data: rows.map(serialize),
+    data: rows.map((r) => serialize(r, apiBase(req))),
     meta: {
       page,
       limit,
@@ -274,6 +287,31 @@ prayerRequestRouter.get('/petugas-options', requireMenu(MENU), async (req, res) 
   });
 });
 
+// ── Voice note: durasi maksimal ───────────────────────────
+prayerRequestRouter.get('/voice-config', requireMenu(MENU), async (_req, res) => {
+  res.json({ success: true, data: { maxDetik: await prayerVoiceMaxDetik(), limit: PRAYER_VOICE_LIMIT } });
+});
+
+prayerRequestRouter.put('/voice-config', requireMenu(MENU, 'write'), async (req, res) => {
+  const { maxDetik } = z
+    .object({ maxDetik: z.coerce.number().int().min(PRAYER_VOICE_LIMIT.min).max(PRAYER_VOICE_LIMIT.max) })
+    .parse(req.body ?? {});
+  const before = await prayerVoiceMaxDetik();
+  await prisma.appConfig.upsert({
+    where: { id: 'global' },
+    update: { prayerVoiceMaxDetik: maxDetik, updatedByUserId: req.user?.sub ?? null },
+    create: { id: 'global', prayerVoiceMaxDetik: maxDetik },
+  });
+  audit(req, {
+    action: 'UPDATE',
+    resource: 'prayer-request-config',
+    resourceLabel: 'Durasi maksimal voice note',
+    before: { maxDetik: before },
+    after: { maxDetik },
+  });
+  res.json({ success: true, data: { maxDetik, limit: PRAYER_VOICE_LIMIT } });
+});
+
 // ── Per item ───────────────────────────────────────────────
 async function loadOne(id: string | undefined = "") {
   if (!UUID_RE.test(id)) throw NotFound('Prayer request tidak ditemukan');
@@ -287,7 +325,7 @@ async function loadOne(id: string | undefined = "") {
 
 prayerRequestRouter.get('/:id', requireMenu(MENU), async (req, res) => {
   const row = await loadOne(req.params.id);
-  res.json({ success: true, data: serialize(row) });
+  res.json({ success: true, data: serialize(row, apiBase(req)) });
 });
 
 prayerRequestRouter.patch('/:id/assign', requireMenu(MENU, 'write'), async (req, res) => {
@@ -319,7 +357,7 @@ prayerRequestRouter.patch('/:id/assign', requireMenu(MENU, 'write'), async (req,
     before: { petugasId: row.petugasId },
     after: { petugasId },
   });
-  res.json({ success: true, data: serialize(updated) });
+  res.json({ success: true, data: serialize(updated, apiBase(req)) });
 });
 
 prayerRequestRouter.post('/:id/prayed', requireMenu(MENU, 'write'), async (req, res) => {
@@ -343,12 +381,16 @@ prayerRequestRouter.post('/:id/prayed', requireMenu(MENU, 'write'), async (req, 
     resourceId: row.id,
     resourceLabel: `Tandai sudah didoakan: doa dari ${row.jemaat.namaLengkap}`,
   });
-  res.json({ success: true, data: serialize(updated) });
+  res.json({ success: true, data: serialize(updated, apiBase(req)) });
 });
 
 prayerRequestRouter.delete('/:id', requireMenu(MENU, 'delete'), async (req, res) => {
   const row = await loadOne(req.params.id);
-  await prisma.prayerRequest.update({ where: { id: row.id }, data: { deletedAt: new Date() } });
+  await prisma.prayerRequest.update({
+    where: { id: row.id },
+    data: { deletedAt: new Date(), voiceFile: null, voiceMime: null, voiceDurasi: null, voiceSize: null },
+  });
+  await deletePrayerVoiceFile(row.voiceFile);
   audit(req, {
     action: 'DELETE',
     resource: 'prayer-request',

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { deleteUfFile } from './universal-form.js';
+import { deletePrayerVoiceFile } from './prayer-voice.js';
 import path from 'node:path';
 /**
  * Penghapusan / penyamaran data pribadi (kepatuhan no. 5 & 14).
@@ -51,6 +52,10 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
 
   const now = new Date();
   let ufFiles: { storageName: string }[] = [];
+  const voiceFiles = await prisma.prayerRequest.findMany({
+    where: { jemaatId: j.id, voiceFile: { not: null } },
+    select: { voiceFile: true },
+  });
   await prisma.$transaction(async (tx) => {
     await tx.jemaat.update({
       where: { id: j.id },
@@ -105,7 +110,16 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
     await tx.jemaatGeocode.deleteMany({ where: { jemaatId: j.id } });
     await tx.prayerRequest.updateMany({
       where: { jemaatId: j.id },
-      data: { isi: '[dihapus]', untukNama: null, kesaksian: null, catatanPetugas: null },
+      data: {
+        isi: '[dihapus]',
+        untukNama: null,
+        kesaksian: null,
+        catatanPetugas: null,
+        voiceFile: null,
+        voiceMime: null,
+        voiceDurasi: null,
+        voiceSize: null,
+      },
     });
     await tx.feedback.updateMany({ where: { jemaatId: j.id }, data: { isi: '[dihapus]' } });
     await tx.serviceReview.updateMany({ where: { jemaatId: j.id }, data: { komentar: null, isAnonim: true } });
@@ -151,6 +165,7 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
     for (const d of p.donations) if (d.buktiTransferUrl) files.push(deleteEventDonationBukti(d.id));
   }
   for (const f of ufFiles) files.push(deleteUfFile(f.storageName));
+  for (const v of voiceFiles) files.push(deletePrayerVoiceFile(v.voiceFile));
   const results = await Promise.allSettled(files);
   const fileErrors = results.filter((r) => r.status === 'rejected').length;
   if (fileErrors) logger.warn({ jemaatId: j.id, fileErrors }, 'purge: sebagian file gagal dihapus');

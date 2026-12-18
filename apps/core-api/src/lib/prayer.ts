@@ -13,6 +13,7 @@ import {
 } from '@ecc/shared-types';
 import { createNotification } from './notification.js';
 import { sendWaIfEnabled } from './wa-notif.js';
+import { voiceNoteOf } from './prayer-voice.js';
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -95,16 +96,29 @@ export const mineSelect = {
   catatanPetugas: true,
   terjawabAt: true,
   kesaksian: true,
+  voiceFile: true,
+  voiceMime: true,
+  voiceDurasi: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.PrayerRequestSelect;
 
 type MineRow = Prisma.PrayerRequestGetPayload<{ select: typeof mineSelect }>;
 
-export function serializeMine(r: MineRow) {
+/**
+ * `base` = host API untuk URL putar voice note. `legacyVoiceNote` = klien
+ * yang belum bisa memutar voice note (app ≤ 2.5.1) → keterangan di `isi`.
+ */
+export function serializeMine(r: MineRow, base: string, legacyVoiceNote = false) {
   const status = displayStatus(r);
+  const { voiceFile, voiceMime, voiceDurasi, ...rest } = r;
   return {
-    ...r,
+    ...rest,
+    isi:
+      legacyVoiceNote && voiceFile
+        ? `${r.isi}\n\n[Ada voice note — perbarui Els App untuk mendengarkan]`
+        : r.isi,
+    voiceNote: voiceNoteOf({ id: r.id, voiceFile, voiceMime, voiceDurasi }, base),
     untukNama: r.untukNama ?? r.untukJemaat?.namaLengkap ?? null,
     displayStatus: status,
     canEdit: !r.terjawabAt && (r.status === 'BARU' || r.status === 'DITUGASKAN'),
@@ -115,20 +129,31 @@ export function serializeMine(r: MineRow) {
 export const assignedSelect = {
   ...mineSelect,
   petugasId: true,
-  jemaat: { select: prayerPersonSelect },
+  jemaat: { select: { ...prayerPersonSelect, noHp: true, noHpKontak: true } },
   cabang: { select: { id: true, nama: true } },
 } satisfies Prisma.PrayerRequestSelect;
 
 type AssignedRow = Prisma.PrayerRequestGetPayload<{ select: typeof assignedSelect }>;
 
-export function serializeAssigned(r: AssignedRow) {
+export function serializeAssigned(r: AssignedRow, base: string, legacyVoiceNote = false) {
   const { jemaat, ...rest } = r;
+  const { noHp, noHpKontak, ...person } = jemaat;
   return {
-    ...serializeMine(rest),
+    ...serializeMine(rest, base, legacyVoiceNote),
     canEdit: false,
-    pengirim: r.isAnonim ? null : jemaat,
+    // Anonim → identitas & nomor WA tidak dikirim ke petugas.
+    pengirim: r.isAnonim ? null : person,
+    waNumber: r.isAnonim ? null : waDigits(noHp ?? noHpKontak),
     cabang: r.cabang,
   };
+}
+
+/** Nomor untuk wa.me (digit saja, awalan negara). null bila kosong / tidak valid. */
+export function waDigits(no: string | null | undefined): string | null {
+  if (!no) return null;
+  let d = no.replace(/\D/g, '');
+  if (d.startsWith('0')) d = `62${d.slice(1)}`;
+  return d.length >= 9 ? d : null;
 }
 
 /** Notif in-app + WA ke petugas saat ditugaskan. */
@@ -140,6 +165,7 @@ export async function notifyAssigned(prayerId: string) {
       kategori: true,
       isi: true,
       isAnonim: true,
+      voiceFile: true,
       jemaat: { select: { namaLengkap: true } },
       petugas: { select: { id: true, namaLengkap: true, noHp: true } },
     },
@@ -151,7 +177,7 @@ export async function notifyAssigned(prayerId: string) {
     jemaatId: p.petugas.id,
     type: 'PRAYER_ASSIGNED',
     title: 'Prayer request baru untuk Anda',
-    body: `${pengirim} · ${kategori}: ${p.isi.slice(0, 160)}`,
+    body: `${pengirim} · ${kategori}${p.voiceFile ? ' · ada voice note' : ''}: ${p.isi.slice(0, 160)}`,
     actionUrl: `/doa/assigned/${p.id}`,
     metadata: { prayerId: p.id },
   });
@@ -159,7 +185,7 @@ export async function notifyAssigned(prayerId: string) {
     nama: p.petugas.namaLengkap,
     pengirim,
     kategori,
-    isi: p.isi.length > 300 ? `${p.isi.slice(0, 300)}…` : p.isi,
+    isi: (p.isi.length > 300 ? `${p.isi.slice(0, 300)}…` : p.isi) + (p.voiceFile ? ' (ada voice note, dengarkan di Els App)' : ''),
   });
 }
 

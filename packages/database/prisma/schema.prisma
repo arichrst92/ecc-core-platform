@@ -2544,6 +2544,8 @@ model AppConfig {
 
   // Forecast (2026-11): batas data minimal & perilaku bila data belum cukup. NULL = bawaan.
   forecastSettings           Json?    @map("forecast_settings")
+  // Prayer request: durasi maksimal voice note (detik). 0 = voice note dimatikan.
+  prayerVoiceMaxDetik        Int      @default(120) @map("prayer_voice_max_detik")
   @@map("app_config")
 }
 
@@ -3850,6 +3852,11 @@ model PrayerRequest {
   catatanPetugas String?      @map("catatan_petugas") @db.Text
   terjawabAt     DateTime?    @map("terjawab_at")
   kesaksian      String?      @db.Text
+  // Voice note pengirim (2026-12): file PRIVAT di {PRAYER_VOICE_DIR}, diputar lewat URL bertanda tangan.
+  voiceFile      String?      @map("voice_file") @db.VarChar(200)
+  voiceMime      String?      @map("voice_mime") @db.VarChar(50)
+  voiceDurasi    Int?         @map("voice_durasi")
+  voiceSize      Int?         @map("voice_size")
   deletedAt      DateTime?    @map("deleted_at")
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")

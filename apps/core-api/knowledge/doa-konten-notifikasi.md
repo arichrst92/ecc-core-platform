@@ -1,7 +1,7 @@
 ---
 id: doa-konten-notifikasi
 title: Prayer Request, Kritik & Saran, Konten (Berita/Renungan/Worship), Pengumuman & Notifikasi
-tags: doa, prayer request, petugas doa, tugas doa, anonim, kritik, saran, feedback, berita, news, renungan, worship, lagu, album, alkitab, bible 365, catatan saya, catatan khotbah, announcement, pengumuman, notifikasi, notif, whatsapp, wa, template, saluran notifikasi, email notifikasi, pengingat, reminder, ulang tahun
+tags: doa, prayer request, voice note, rekaman suara, petugas doa, tugas doa, anonim, kritik, saran, feedback, berita, news, renungan, worship, lagu, album, alkitab, bible 365, catatan saya, catatan khotbah, announcement, pengumuman, notifikasi, notif, whatsapp, wa, template, saluran notifikasi, email notifikasi, pengingat, reminder, ulang tahun
 summary: Alur prayer request & petugas doa, kritik & saran, konten broadcast (berita, renungan, worship), pengumuman, serta notifikasi in-app/WhatsApp/email dan cara mengaturnya.
 ---
 
@@ -14,6 +14,8 @@ summary: Alur prayer request & petugas doa, kritik & saran, konten broadcast (be
   1. **Konfigurasi Petugas**: tentukan siapa petugas doa — berdasarkan **Role** (+ sub role) dan/atau **Ministry** (+ peran tertentu / semua anggota aktif).
   2. **Tugaskan** doa ke petugas → petugas mendapat notifikasi in-app + WhatsApp; tab **Ditugaskan ke Saya** muncul di app mereka.
 - Petugas doa (app): Doa → Ditugaskan ke Saya → baca → catatan untuk jemaat (opsional) → **Tandai sudah didoakan** → jemaat mendapat kabar.
+- **Voice note (Els App versi terbaru)**: saat mengirim / mengubah doa, jemaat bisa menambah rekaman suara (opsional; tulisan tetap wajib). Durasi maksimal diatur admin di Portal → Prayer Request → Konfigurasi (bawaan 2 menit; bisa dimatikan). Rekaman bisa diputar oleh pengirim, petugas yang ditugaskan, dan admin Portal; ikut terhapus bila doa dihapus. App versi lama: petugas melihat keterangan "Ada voice note — perbarui Els App untuk mendengarkan". Butuh izin mikrofon di HP.
+- **Tombol WhatsApp untuk petugas doa**: di detail doa yang ditugaskan (dan di Portal) ada tombol chat WhatsApp ke pengirim bila pengirim punya nomor HP — **tidak tampil untuk doa anonim**.
 - Siapa yang membaca isi doa: petugas yang ditugaskan & pengirim. **Elsa tidak bisa membaca isi doa/kesaksian.**
 - Badge Portal = prayer request baru.
 

@@ -20,6 +20,45 @@ interface Props<T extends { id: string }> {
   rowHeight?: number;
   /** Container height (px atau CSS string). Default '70vh'. */
   height?: string | number;
+  /** Centang baris (aksi massal). Kotak centang tampil di kolom pertama. */
+  selection?: RowSelection<T>;
+}
+
+export interface RowSelection<T> {
+  isSelected: (row: T) => boolean;
+  toggle: (row: T) => void;
+  /** Status kotak centang di header. */
+  headerState: 'all' | 'some' | 'none';
+  toggleAll: () => void;
+}
+
+function SelectBox({
+  checked,
+  indeterminate,
+  onChange,
+  title,
+}: {
+  checked: boolean;
+  indeterminate?: boolean;
+  onChange: () => void;
+  title: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = !!indeterminate;
+  }, [indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      onClick={(e) => e.stopPropagation()}
+      title={title}
+      aria-label={title}
+      className="w-4 h-4 mr-3 shrink-0 accent-brand-600 cursor-pointer"
+    />
+  );
 }
 
 /**
@@ -44,6 +83,7 @@ export function VirtualDataTable<T extends { id: string } & Record<string, unkno
   onDelete,
   rowHeight = 52,
   height = '70vh',
+  selection,
 }: Props<T>) {
   const parentRef = useRef<HTMLDivElement>(null);
   const hasActions = !!(onEdit || onDelete);
@@ -106,7 +146,19 @@ export function VirtualDataTable<T extends { id: string } & Record<string, unkno
                   col.className,
                 )}
               >
-                {col.label}
+                {idx === 0 && selection ? (
+                  <span className="flex items-center">
+                    <SelectBox
+                      checked={selection.headerState === 'all'}
+                      indeterminate={selection.headerState === 'some'}
+                      onChange={selection.toggleAll}
+                      title="Pilih semua sesuai filter"
+                    />
+                    <span className="truncate">{col.label}</span>
+                  </span>
+                ) : (
+                  col.label
+                )}
               </div>
             ))}
             {hasActions && <div className="px-4 py-3 text-right">Aksi</div>}
@@ -139,6 +191,7 @@ export function VirtualDataTable<T extends { id: string } & Record<string, unkno
                   className={clsx(
                     'absolute top-0 left-0 w-full grid border-b border-neutral-100 text-sm',
                     !isLoaderRow && 'hover:bg-neutral-50',
+                    !isLoaderRow && selection?.isSelected(row as T) && 'bg-brand-50/40',
                   )}
                   style={{
                     transform: `translateY(${vRow.start}px)`,
@@ -173,6 +226,13 @@ export function VirtualDataTable<T extends { id: string } & Record<string, unkno
                               col.className,
                             )}
                           >
+                            {idx === 0 && selection ? (
+                              <SelectBox
+                                checked={selection.isSelected(row as T)}
+                                onChange={() => selection.toggle(row as T)}
+                                title="Pilih baris ini"
+                              />
+                            ) : null}
                             {col.render ? col.render(value, row as T) : (value as string) ?? '-'}
                           </div>
                         );

@@ -8,6 +8,7 @@ import { Upload, Filter, X, FileSpreadsheet, FileText, Copy, GitMerge } from 'lu
 import { CrudPage } from '@/components/crud/crud-page';
 import { buildJemaatResource } from '@/lib/resources/jemaat-config';
 import { RelasiModal } from '@/components/jemaat/relasi-modal';
+import { JemaatBulkBar } from '@/components/jemaat/jemaat-bulk-actions';
 import {
   JemaatFilterBar,
   defaultJemaatFilter,
@@ -183,7 +184,12 @@ function JemaatPageInner() {
 
       <JemaatFilterBar value={filter} onChange={setFilter} />
 
-      <CrudPage config={config} extraParams={extraParams} filterBanner={banner} />
+      <CrudPage
+        config={config}
+        extraParams={extraParams}
+        filterBanner={banner}
+        bulkBar={(ctx) => <JemaatBulkBar ctx={ctx} />}
+      />
 
       {relasiTarget && (
         <RelasiModal

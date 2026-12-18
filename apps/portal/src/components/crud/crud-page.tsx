@@ -21,6 +21,24 @@ interface Props<T extends { id: string }> {
   extraParams?: Record<string, string | undefined>;
   /** Banner kecil di atas tabel untuk indicate filter aktif. */
   filterBanner?: React.ReactNode;
+  /**
+   * Aksi massal (hanya mode virtual scroll). Bila diisi, tabel menampilkan
+   * kotak centang; bar dari fungsi ini tampil saat ada baris terpilih.
+   */
+  bulkBar?: (ctx: BulkContext) => React.ReactNode;
+}
+
+/** Pilihan baris: daftar id, atau "semua sesuai filter" dikurangi pengecualian. */
+export type BulkSelection =
+  | { mode: 'ids'; ids: string[] }
+  | { mode: 'all'; exclude: string[] };
+
+export interface BulkContext {
+  count: number;
+  selection: BulkSelection;
+  /** Param daftar yang sedang aktif (search + filter) — untuk mode 'all'. */
+  query: Record<string, string>;
+  clear: () => void;
 }
 
 /**
@@ -31,6 +49,7 @@ export function CrudPage<T extends { id: string } & Record<string, unknown>>({
   config,
   extraParams,
   filterBanner,
+  bulkBar,
 }: Props<T>) {
   const isVirtual = !!config.virtualScroll;
 
@@ -94,6 +113,52 @@ export function CrudPage<T extends { id: string } & Record<string, unknown>>({
   const virtualRows = infinite.data?.pages.flatMap((p) => p.data) ?? [];
   const virtualTotal = infinite.data?.pages[0]?.meta?.total ?? 0;
 
+  // ---- Aksi massal: pilihan baris (reset saat filter / pencarian berubah)
+  const [selAll, setSelAll] = useState(false);
+  const [selIds, setSelIds] = useState<Set<string>>(() => new Set());
+  const clearSel = () => {
+    setSelAll(false);
+    setSelIds(new Set());
+  };
+  const selKey = `${extraKey}|${debouncedSearch}`;
+  useEffect(() => {
+    clearSel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selKey]);
+  // selAll → selIds = pengecualian; selain itu selIds = yang dipilih.
+  const isSelected = (row: T) => (selAll ? !selIds.has(row.id) : selIds.has(row.id));
+  const selCount = selAll ? Math.max(0, virtualTotal - selIds.size) : selIds.size;
+  const selection =
+    bulkBar && isVirtual
+      ? {
+          isSelected,
+          toggle: (row: T) =>
+            setSelIds((prev) => {
+              const next = new Set(prev);
+              if (next.has(row.id)) next.delete(row.id);
+              else next.add(row.id);
+              return next;
+            }),
+          headerState: (selAll && selIds.size === 0
+            ? 'all'
+            : selCount > 0
+              ? 'some'
+              : 'none') as 'all' | 'some' | 'none',
+          toggleAll: () => {
+            if (selAll && selIds.size === 0) clearSel();
+            else {
+              setSelAll(true);
+              setSelIds(new Set());
+            }
+          },
+        }
+      : undefined;
+  const bulkQuery: Record<string, string> = {
+    ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    ...(config.defaultSort?.field ? { sortBy: config.defaultSort.field } : {}),
+    ...cleanExtra,
+  };
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between mb-6 gap-2">
@@ -132,8 +197,18 @@ export function CrudPage<T extends { id: string } & Record<string, unknown>>({
         </div>
       )}
 
+      {selection && selCount > 0 && bulkBar
+        ? bulkBar({
+            count: selCount,
+            selection: selAll ? { mode: 'all', exclude: [...selIds] } : { mode: 'ids', ids: [...selIds] },
+            query: bulkQuery,
+            clear: clearSel,
+          })
+        : null}
+
       {isVirtual ? (
         <VirtualDataTable<T>
+          selection={selection}
           rows={virtualRows}
           columns={config.columns}
           loading={infinite.isLoading}

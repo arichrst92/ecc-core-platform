@@ -1015,6 +1015,16 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'bullet',
+        title: 'Jemaat — aksi massal (aktifkan / nonaktifkan / hapus permanen)',
+        items: [
+          'Di daftar Jemaat, centang baris satu per satu, atau centang kotak di judul kolom untuk memilih SEMUA jemaat sesuai filter & pencarian yang aktif (bisa dikurangi dengan menghapus centang baris tertentu). Pilihan hilang saat filter diubah.',
+          'Bar aksi muncul di atas tabel: Aktifkan, Nonaktifkan, Hapus permanen. Popup menampilkan daftar jemaat terpilih + peringatan; centang "Saya sudah memeriksa", ketik HAPUS (khusus hapus), lalu masukkan master password (sama dengan menu Credential).',
+          'Nonaktifkan: jemaat yang sedang login dikeluarkan dari Els App / Portal; data tetap ada dan bisa diaktifkan lagi. Hapus permanen tidak bisa dibatalkan — jemaat yang masih dipakai di data lain gagal dihapus dan dilaporkan (nonaktifkan saja).',
+          'Maksimal 2.000 jemaat sekali proses. Akun Anda sendiri & admin pengaman Role Access selalu dilewati. Aktifkan/Nonaktifkan butuh akses ubah menu Jemaat, Hapus butuh akses hapus. Semua tercatat di Audit Log.',
+        ],
+      },
+      {
+        kind: 'bullet',
         title: 'Rekap pendaftar & jenis batal',
         items: [
           'Total pendaftar = yang masih terdaftar + yang batal otomatis karena tidak hadir (Auto Ketidakhadiran). Batal Mandiri (dibatalkan sendiri sebelum acara) & Dibatalkan Admin tidak dihitung.',

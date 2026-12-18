@@ -12,7 +12,8 @@ import {
 } from '@ecc/shared-types';
 import { BadRequest, Conflict, Forbidden, NotFound } from '../../lib/errors.js';
 import { createOtp, maskEmail, otpTtlSeconds } from '../../lib/otp-store.js';
-import { requireMenu } from '../../middleware/require-menu.js';
+import { hasMenuAccessFor, requireMenu } from '../../middleware/require-menu.js';
+import { requireMasterAccess } from '../../middleware/require-master-access.js';
 import { z } from 'zod';
 import { phoneSearchTerms } from '../../lib/phone-search.js';
 import { JUNK_LABEL, invalidateJunkCache, junkMap, junkSummary } from '../../lib/junk-data.js';
@@ -69,7 +70,11 @@ function getQueryString(req: { query: Record<string, unknown> }, key: string): s
   return typeof v === 'string' && v.length > 0 ? v : undefined;
 }
 
-jemaatRouter.get('/', async (req, res) => {
+/**
+ * Where Prisma daftar jemaat (GET /admin/jemaat) dari query — dipakai juga oleh aksi
+ * massal (pilih semua sesuai saringan) supaya hasilnya persis sama dengan daftar.
+ */
+async function buildListWhere(req: any) {
   const q = paginationQuerySchema.parse(req.query);
   const cabangId = getQueryString(req, 'cabangId');
   const sinodeId = getQueryString(req, 'sinodeId');
@@ -159,6 +164,11 @@ jemaatRouter.get('/', async (req, res) => {
     where.tanggalLahir = tanggalLahirFilter;
   }
 
+  return { q, where, journeySteps, junk, followup };
+}
+
+jemaatRouter.get('/', async (req, res) => {
+  const { q, where, journeySteps, junk, followup } = await buildListWhere(req);
   // Resolve sort: whitelist field, default namaLengkap, default order asc.
   const sortBy =
     q.sortBy && JEMAAT_SORT_FIELDS.has(q.sortBy) ? q.sortBy : 'namaLengkap';
@@ -1209,6 +1219,194 @@ jemaatRouter.get('/followup-summary', async (_req, res) => {
 // GET /admin/jemaat/junk-summary → { total, perAlasan: { KODE: n }, label }
 jemaatRouter.get('/junk-summary', async (_req, res) => {
   res.json({ success: true, data: { ...(await junkSummary()), label: JUNK_LABEL } });
+});
+
+// ===================================================================
+//  Aksi massal (Portal → Jemaat): Aktifkan / Nonaktifkan / Hapus permanen
+// ===================================================================
+//
+// Alur: Portal memilih jemaat (centang satu per satu atau "semua sesuai
+// filter") → POST /bulk/preview menampilkan daftar → admin konfirmasi +
+// master password → POST /bulk/apply (header X-Credential-Master).
+// Jemaat yang sedang login (diri sendiri) & pengaman darurat Role Access
+// (ROLE_ACCESS_ADMIN_JEMAAT_IDS) selalu dilewati.
+
+const BULK_MAX = 2000;
+
+const bulkSelectSchema = z.object({
+  ids: z.array(z.string().uuid()).max(BULK_MAX).optional(),
+  all: z.boolean().optional(),
+  query: z.record(z.string()).optional(),
+  exclude: z.array(z.string().uuid()).max(20000).optional(),
+});
+
+function breakGlassIds(): Set<string> {
+  return new Set(
+    (process.env.ROLE_ACCESS_ADMIN_JEMAAT_IDS ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean),
+  );
+}
+
+function protectedReason(id: string, selfId: string | undefined): string | null {
+  if (selfId && id === selfId) return 'Akun Anda sendiri';
+  if (breakGlassIds().has(id)) return 'Admin pengaman Role Access';
+  return null;
+}
+
+// POST /admin/jemaat/bulk/preview → daftar jemaat yang akan diproses
+jemaatRouter.post('/bulk/preview', requireMenu('jemaat', 'write'), async (req, res) => {
+  const body = bulkSelectSchema.parse(req.body ?? {});
+  let where: Prisma.JemaatWhereInput;
+  if (body.all) {
+    // Pakai saringan yang sama persis dengan daftar jemaat.
+    const query: Record<string, string> = { ...(body.query ?? {}) };
+    delete query.page;
+    delete query.limit;
+    delete query.cursor;
+    const built = await buildListWhere({ query });
+    where = built.where;
+    if (body.exclude?.length) where = { AND: [where, { id: { notIn: body.exclude } }] };
+  } else {
+    if (!body.ids?.length) throw BadRequest('Belum ada jemaat yang dipilih.');
+    where = { id: { in: body.ids } };
+  }
+  const total = await prisma.jemaat.count({ where });
+  if (total > BULK_MAX) {
+    throw BadRequest(`Terpilih ${total} jemaat. Maksimal ${BULK_MAX} sekali proses — persempit saringan.`);
+  }
+  const rows = await prisma.jemaat.findMany({
+    where,
+    orderBy: { namaLengkap: 'asc' },
+    select: {
+      id: true,
+      kode: true,
+      namaLengkap: true,
+      isActive: true,
+      isTamu: true,
+      cabang: { select: { nama: true } },
+      user: { select: { id: true } },
+    },
+  });
+  const selfId = req.user?.jemaatId;
+  res.json({
+    success: true,
+    data: {
+      total,
+      max: BULK_MAX,
+      rows: rows.map((r) => ({
+        id: r.id,
+        kode: r.kode,
+        namaLengkap: r.namaLengkap,
+        isActive: r.isActive,
+        isTamu: r.isTamu,
+        cabang: r.cabang?.nama ?? null,
+        punyaAkun: !!r.user,
+        dilewati: protectedReason(r.id, selfId),
+      })),
+    },
+  });
+});
+
+const bulkApplySchema = z.object({
+  action: z.enum(['AKTIF', 'NONAKTIF', 'HAPUS']),
+  ids: z.array(z.string().uuid()).min(1).max(BULK_MAX),
+});
+
+// POST /admin/jemaat/bulk/apply (header X-Credential-Master)
+jemaatRouter.post('/bulk/apply', requireMenu('jemaat', 'write'), requireMasterAccess, async (req, res) => {
+  const { action, ids: rawIds } = bulkApplySchema.parse(req.body ?? {});
+  if (action === 'HAPUS' && !(await hasMenuAccessFor(req.user, 'jemaat', 'delete'))) {
+    throw Forbidden('Anda tidak punya akses hapus di menu Jemaat.');
+  }
+  const selfId = req.user?.jemaatId;
+  const uniq = [...new Set(rawIds)];
+  const dilewati: { id: string; alasan: string }[] = [];
+  const ids: string[] = [];
+  for (const id of uniq) {
+    const why = protectedReason(id, selfId);
+    if (why) dilewati.push({ id, alasan: why });
+    else ids.push(id);
+  }
+  const targets = await prisma.jemaat.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, namaLengkap: true, isActive: true, user: { select: { id: true } } },
+  });
+  const now = new Date();
+  let berhasil = 0;
+  const gagal: { id: string; nama: string; alasan: string }[] = [];
+
+  if (action === 'AKTIF' || action === 'NONAKTIF') {
+    const aktif = action === 'AKTIF';
+    const ubah = targets.filter((t) => t.isActive !== aktif);
+    const ubahIds = ubah.map((t) => t.id);
+    await prisma.$transaction(async (tx) => {
+      await tx.jemaat.updateMany({
+        where: { id: { in: ubahIds } },
+        data: aktif
+          ? { isActive: true, deactivatedAt: null, deactivationReason: null }
+          : { isActive: false, deactivatedAt: now, deactivationReason: 'Dinonaktifkan admin (Portal, aksi massal)' },
+      });
+      if (!aktif) {
+        // Paksa keluar dari Els App / Portal: refresh token dicabut.
+        const userIds = ubah.map((t) => t.user?.id).filter((x): x is string => !!x);
+        if (userIds.length) {
+          await tx.refreshToken.updateMany({ where: { userId: { in: userIds }, revokedAt: null }, data: { revokedAt: now } });
+        }
+      }
+    });
+    berhasil = ubah.length;
+    for (const t of targets) {
+      if (t.isActive === aktif) dilewati.push({ id: t.id, alasan: aktif ? 'Sudah aktif' : 'Sudah nonaktif' });
+    }
+  } else {
+    for (const t of targets) {
+      try {
+        const before = await prisma.jemaat.findUnique({ where: { id: t.id } });
+        if (!before) continue;
+        await prisma.jemaat.delete({ where: { id: t.id } });
+        berhasil++;
+        audit(req, {
+          action: 'DELETE',
+          resource: 'jemaat',
+          resourceId: before.id,
+          resourceLabel: before.namaLengkap,
+          before,
+          metadata: { kind: 'bulk-delete' },
+        });
+      } catch (err: any) {
+        const fk = err?.code === 'P2003' || err?.code === 'P2014';
+        gagal.push({
+          id: t.id,
+          nama: t.namaLengkap,
+          alasan: fk
+            ? 'Masih dipakai di data lain (mis. transaksi / jadwal). Nonaktifkan saja.'
+            : 'Gagal dihapus',
+        });
+        if (!fk) logger.warn({ err, jemaatId: t.id }, 'bulk delete jemaat gagal');
+      }
+    }
+  }
+  const tidakAda = ids.filter((id) => !targets.some((t) => t.id === id));
+  for (const id of tidakAda) dilewati.push({ id, alasan: 'Tidak ditemukan' });
+
+  invalidateJunkCache();
+  const label = action === 'AKTIF' ? 'Aktifkan' : action === 'NONAKTIF' ? 'Nonaktifkan' : 'Hapus permanen';
+  audit(req, {
+    action: action === 'HAPUS' ? 'DELETE' : 'UPDATE',
+    resource: 'jemaat',
+    resourceLabel: `Aksi massal: ${label} ${berhasil} jemaat`,
+    metadata: {
+      kind: 'bulk-jemaat',
+      action,
+      berhasil,
+      ids: action === 'HAPUS' ? undefined : targets.map((t) => t.id),
+      gagal: gagal.length,
+      dilewati: dilewati.length,
+    },
+  });
+  res.json({ success: true, data: { action, berhasil, gagal, dilewati } });
 });
 
 // POST /admin/jemaat/:id/bukan-junk → tidak ditandai lagi (dan dilewati sync Shiftsoft)

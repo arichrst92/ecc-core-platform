@@ -126,6 +126,12 @@ module.exports = {
       // Reload kalau memory > 1GB. VPS 8 GB; 500 MB terlalu mepet saat ribuan
       // jemaat aktif bersamaan (restart = semua request gagal beberapa detik).
       max_memory_restart: '1G',
+      // Berhenti dengan rapi (src/index.ts): permintaan yang berjalan diselesaikan maks. 10 dtk
+      // sebelum keluar → PM2 menunggu 12 dtk sebelum SIGKILL. Proses baru dianggap online setelah
+      // mengirim 'ready' (sudah listen), bukan sekadar setelah file dijalankan.
+      kill_timeout: 12000,
+      wait_ready: true,
+      listen_timeout: 20000,
       // Env inline — di-load dari root .env via dotenv di top file ini.
       env: sharedEnv,
       // Logging — PM2 simpan di ~/.pm2/logs/<name>-{out,error}.log

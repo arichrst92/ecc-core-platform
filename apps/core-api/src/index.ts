@@ -37,7 +37,8 @@ function listLanIps(): string[] {
   return ips;
 }
 
-import { attachChatWs, setChatEnabledCheck } from './lib/chat-ws.js';
+import { attachChatWs, closeAllChatSockets, setChatEnabledCheck } from './lib/chat-ws.js';
+import { prisma } from '@ecc/database';
 import { chatConfig } from './lib/chat.js';
 async function main() {
   const app = createApp();
@@ -69,6 +70,40 @@ async function main() {
   // Chat realtime (2.5.2): WebSocket di /chat/ws (saklar darurat = tolak sambungan baru).
   setChatEnabledCheck(async () => (await chatConfig()).enabled);
   attachChatWs(server);
+  // PM2 (wait_ready): beri tahu proses sudah benar-benar menerima koneksi.
+  server.once('listening', () => process.send?.('ready'));
+
+  // Berhenti dengan rapi saat deploy / restart (PM2 mengirim SIGINT):
+  // 1. tidak menerima koneksi baru, 2. permintaan yang sedang berjalan diselesaikan
+  // (maks. SHUTDOWN_GRACE_MS), 3. chat realtime ditutup (app tersambung ulang sendiri),
+  // 4. koneksi database dilepas. Dulu proses langsung mati → reservasi / check-in /
+  // unggah yang sedang diproses terputus di tengah.
+  const SHUTDOWN_GRACE_MS = 10_000;
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info(`⏹  ${signal} diterima — menyelesaikan permintaan yang berjalan (maks. ${SHUTDOWN_GRACE_MS / 1000} dtk)…`);
+    const force = setTimeout(() => {
+      logger.warn('Waktu tunggu habis — keluar paksa.');
+      process.exit(0);
+    }, SHUTDOWN_GRACE_MS);
+    force.unref();
+    closeAllChatSockets();
+    server.close(() => {
+      void prisma
+        .$disconnect()
+        .catch(() => {})
+        .finally(() => {
+          logger.info('✅ API berhenti dengan rapi.');
+          process.exit(0);
+        });
+    });
+    // Koneksi keep-alive (nginx) yang sedang menganggur langsung ditutup; yang aktif menunggu selesai.
+    server.closeIdleConnections?.();
+  };
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 main().catch((err) => {

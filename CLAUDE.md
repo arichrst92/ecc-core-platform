@@ -85,5 +85,8 @@ App (`src/config/appRules.ts`): `appRule('…')` untuk hitungan, teks ditimpa ke
 - App ≤ 2.5.0 tidak membaca `rules`/`texts` → tabel di atas tetap berlaku untuk mereka.
 - Editor Portal: Diagnostics → tab **Tulisan di App** (`components/diagnostics/app-texts-editor.tsx`). Daftar tulisan bawaan = `apps/portal/src/lib/app-text-catalog.json`; perbarui setelah teks app berubah: `python3 scripts/sync-app-text-catalog.py ../ecc-mobile-app/app/src/i18n/locales`.
 
+## Deploy API tanpa memutus permintaan
+`apps/core-api/src/index.ts` menangani SIGINT/SIGTERM: berhenti menerima koneksi baru, menyelesaikan permintaan yang sedang berjalan (maks. 10 dtk), menutup chat WebSocket (app tersambung ulang sendiri), lalu keluar; PM2 `kill_timeout: 12000`, `wait_ready` + `listen_timeout`. Jeda beberapa detik saat restart tetap ada (1 proses, fork) — app semua versi mencoba ulang permintaan baca otomatis. Deploy Portal saja tidak perlu reload API. Jangan menghapus penangan sinyal ini.
+
 ## Pengaman darurat Role Access
 `ROLE_ACCESS_ADMIN_JEMAAT_IDS` (root `.env`, dipisah koma) **wajib diisi di production** — jemaat ini selalu bisa membuka Portal & menu Role Access (`lib/menu-access.ts` `withBreakGlass`). Tanpa ini, salah atur Role Access hanya bisa diperbaiki lewat database.

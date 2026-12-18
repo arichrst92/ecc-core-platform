@@ -1024,6 +1024,14 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'bullet',
+        title: 'Penanda ungu "Els App 2.5.2"',
+        items: [
+          'Menu atau bagian Portal bertanda ungu "Els App 2.5.2" (ikon HP) = fitur yang bagian jemaatnya baru ada di Els App 2.5.2: Kabar Jemaat, profil konselor di app, dan voice note prayer request. Portal sudah bisa dipakai, tetapi jemaat dengan app lama belum bisa memakai / melihatnya sampai memperbarui.',
+          'Penanda hilang sendiri setelah versi 2.5.2 dipublikasikan untuk Android dan iOS di menu App Versions.',
+        ],
+      },
+      {
+        kind: 'bullet',
         title: 'Kabar Jemaat (People → Kabar Jemaat)',
         items: [
           'Jemaat mengabarkan sakit, duka, atau melahirkan dari Els App versi terbaru (Profil → Keluarga → Kabarkan ke gereja). Kabar otomatis sampai ke pastor zona, PIC zona, pemimpin & anggota homecell (anggota bisa dimatikan oleh jemaat untuk kabar sensitif).',

@@ -36,6 +36,7 @@ import {
   type PrayerTarget,
 } from '@ecc/shared-types';
 import { apiClient } from '@/lib/api-client';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 import { ConfirmDelete } from '@/components/crud/confirm-delete';
 
 interface Person {
@@ -888,8 +889,8 @@ function VoiceConfig() {
   const opts = VOICE_OPTS.some((o) => o.v === val) || val === null ? VOICE_OPTS : [...VOICE_OPTS, { v: val, label: `${val} detik` }];
   return (
     <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 mb-2">
-      <div className="text-xs font-semibold text-neutral-500 uppercase tracking-wider flex items-center gap-1">
-        <Mic className="w-3.5 h-3.5" /> Voice note
+      <div className="text-xs font-semibold text-neutral-500 uppercase tracking-wider flex flex-wrap items-center gap-1">
+        <Mic className="w-3.5 h-3.5" /> Voice note <AppVersionBadge className="normal-case tracking-normal ml-1" />
       </div>
       <p className="text-xs text-neutral-500 mt-1">
         Jemaat bisa menyertakan rekaman suara di prayer request (tulisan tetap wajib). Durasi maksimal:

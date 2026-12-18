@@ -84,6 +84,7 @@ import {
   Inbox,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { APP_NEXT, AppVersionBadge } from '@/components/ui/app-version-badge';
 import { hasMenuAccess } from '@ecc/shared-types';
 import { useAuthStore } from '@/lib/auth-store';
 import { PENDING_META, badgeText, usePendingCounts, type PendingCounts, type PendingKey } from '@/lib/pending-counts';
@@ -100,6 +101,8 @@ interface NavItem {
   badge?: PendingKey;
   /** Badge biru "Perlu diisi" (GET /admin/needs-fill-counts). */
   fill?: FillKey;
+  /** Fitur baru di Els App versi ini → penanda (hilang sendiri setelah versi published). */
+  appVersion?: string;
 }
 
 interface NavGroup {
@@ -151,7 +154,7 @@ const GROUPS: NavGroup[] = [
       { href: '/dashboard/feedback', label: 'Kritik & Saran', icon: MessageSquareText, menuKey: 'feedback', badge: 'feedback' },
       { href: '/dashboard/prayer-request', label: 'Prayer Request', icon: HandHeart, menuKey: 'prayer-request', badge: 'prayer' },
       { href: '/dashboard/konseling', label: 'Konseling', icon: HeartHandshake, menuKey: 'konseling', badge: 'konseling' },
-      { href: '/dashboard/kabar-jemaat', label: 'Kabar Jemaat', icon: HeartPulse, menuKey: 'kabar-jemaat', badge: 'kabarJemaat' },
+      { href: '/dashboard/kabar-jemaat', label: 'Kabar Jemaat', icon: HeartPulse, menuKey: 'kabar-jemaat', badge: 'kabarJemaat', appVersion: APP_NEXT },
       { href: '/dashboard/bible365', label: 'Bible 365', icon: BookOpen, menuKey: 'bible365' },
       { href: '/dashboard/tamu', label: 'Tamu', icon: Contact, menuKey: 'tamu', badge: 'tamu' },
     ],
@@ -613,6 +616,7 @@ function DockGroup({
               >
                 <ItemIcon className="w-4 h-4 shrink-0" />
                 <span className="flex-1 truncate">{item.label}</span>
+                {item.appVersion ? <AppVersionBadge version={item.appVersion} compact /> : null}
                 {isActive && !n && !nf ? <span className="w-1.5 h-1.5 rounded-full bg-brand-500" /> : null}
               </button>
               {nf > 0 && fmeta ? (

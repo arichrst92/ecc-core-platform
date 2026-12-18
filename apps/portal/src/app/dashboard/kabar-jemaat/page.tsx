@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Baby, BedDouble, Flower2, Hand, HeartPulse, Home, Loader2, Lock, MapPin, Megaphone, MessageCircle, Search, Send, X } from 'lucide-react';
 import { PersonaTabs } from '@/components/ui/persona-tabs';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 import { apiClient } from '@/lib/api-client';
 import { useDebounce } from '@/lib/use-debounce';
 import { useMenuAccess } from '@/lib/use-menu-access';
@@ -83,7 +84,9 @@ export default function KabarJemaatPage() {
       <div className="flex items-start gap-2">
         <HeartPulse className="w-6 h-6 text-brand-500 mt-0.5" />
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900">Kabar Jemaat</h1>
+          <h1 className="text-2xl font-bold text-neutral-900 flex flex-wrap items-center gap-2">
+            Kabar Jemaat <AppVersionBadge />
+          </h1>
           <p className="text-sm text-neutral-500">
             Kabar sakit, duka, dan melahirkan dari Els App. Kabar dengan homecell otomatis sampai ke pastor zona, PIC zona, pemimpin &amp; anggota homecell; kabar tanpa homecell masuk ke sini untuk diteruskan.
           </p>

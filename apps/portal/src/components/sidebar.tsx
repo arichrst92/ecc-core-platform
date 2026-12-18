@@ -60,6 +60,7 @@ import {
   Download, Library
 } from 'lucide-react';
 import clsx from 'clsx';
+import { APP_NEXT, AppVersionBadge } from '@/components/ui/app-version-badge';
 import { hasMenuAccess } from '@ecc/shared-types';
 import { useAuthStore } from '@/lib/auth-store';
 
@@ -74,6 +75,8 @@ interface NavItem {
   menuKey?: string;
   /** External URL (open in new tab). Kalau true, href boleh https://. */
   external?: boolean;
+  /** Fitur baru di Els App versi ini → penanda (hilang sendiri setelah versi published). */
+  appVersion?: string;
 }
 
 interface NavGroup {
@@ -118,7 +121,7 @@ const groups: NavGroup[] = [
       { href: '/dashboard/feedback', label: 'Kritik & Saran', icon: MessageSquareText, menuKey: 'feedback' },
       { href: '/dashboard/prayer-request', label: 'Prayer Request', icon: HandHeart, menuKey: 'prayer-request' },
       { href: '/dashboard/konseling', label: 'Konseling', icon: HeartHandshake, menuKey: 'konseling' },
-      { href: '/dashboard/kabar-jemaat', label: 'Kabar Jemaat', icon: HeartPulse, menuKey: 'kabar-jemaat' },
+      { href: '/dashboard/kabar-jemaat', label: 'Kabar Jemaat', icon: HeartPulse, menuKey: 'kabar-jemaat', appVersion: APP_NEXT },
       { href: '/dashboard/bible365', label: 'Bible 365', icon: BookOpen, menuKey: 'bible365' },
       { href: '/dashboard/tamu', label: 'Tamu', icon: Contact, menuKey: 'tamu' },
     ],
@@ -385,7 +388,8 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   return (
     <Link href={href} className={className}>
       <Icon className="w-4 h-4" />
-      {label}
+      <span className="flex-1 truncate">{label}</span>
+      {item.appVersion ? <AppVersionBadge version={item.appVersion} compact /> : null}
     </Link>
   );
 }

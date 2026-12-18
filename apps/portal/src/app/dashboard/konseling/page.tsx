@@ -13,6 +13,7 @@ import { AlertTriangle, CalendarClock, HeartHandshake, Loader2, Lock, Mail, Phon
 import { PersonaTabs } from '@/components/ui/persona-tabs';
 import { KONSELING_STATUS_LABEL } from '@ecc/shared-types';
 import { apiClient } from '@/lib/api-client';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 import { useDebounce } from '@/lib/use-debounce';
 
 type Profil = { namaGelar: string | null; profesi: string | null; bidang: { id: string; nama: string }[] } | null;
@@ -516,9 +517,11 @@ function ProfilKonselor() {
       <div className="flex flex-wrap items-start gap-2">
         <UserCheck className="w-5 h-5 text-brand-500 mt-0.5" />
         <div className="flex-1 min-w-[200px]">
-          <h2 className="font-semibold text-neutral-900">Profil konselor</h2>
+          <h2 className="font-semibold text-neutral-900 flex flex-wrap items-center gap-2">
+            Profil konselor <AppVersionBadge />
+          </h2>
           <p className="text-sm text-neutral-500">
-            Nama bergelar, profesi, dan bidang keahlian tampil saat menugaskan konselor dan di Els App (detail pengajuan jemaat, versi 2.5.2). Foto memakai foto profil jemaat.
+            Nama bergelar, profesi, dan bidang keahlian tampil saat menugaskan konselor dan di Els App (detail pengajuan jemaat). Foto memakai foto profil jemaat.
           </p>
         </div>
         <div className="flex items-center gap-1.5 border border-neutral-300 rounded-lg px-2 w-full sm:w-56">

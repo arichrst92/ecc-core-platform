@@ -377,8 +377,8 @@ export async function peopleOf(ids: Iterable<string | null | undefined>): Promis
 const plain = (s: string | null | undefined) => (decryptText(s) ?? '') as string;
 export function preview(m: { jenis: string; isi: string | null; deletedAt: Date | null }): string {
   if (m.deletedAt) return 'Pesan dihapus';
-  if (m.jenis === 'GAMBAR') return `📷 Gambar${m.isi ? ` · ${plain(m.isi).slice(0, 60)}` : ''}`;
-  if (m.jenis === 'VOICE') return '🎤 Voice note';
+  if (m.jenis === 'GAMBAR') return `Gambar${m.isi ? ` · ${plain(m.isi).slice(0, 60)}` : ''}`;
+  if (m.jenis === 'VOICE') return 'Voice note';
   return plain(m.isi).slice(0, 140);
 }
 

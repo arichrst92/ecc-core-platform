@@ -455,7 +455,7 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
             <div key={p.id} className="text-xs flex items-center gap-1.5">
               <Pin className="w-3 h-3 text-brand-700 shrink-0" />
               <span className="truncate flex-1">
-                <b>{p.sender?.nama}:</b> {p.isi ?? (p.jenis === 'GAMBAR' ? '📷 Gambar' : '🎤 Voice note')}
+                <b>{p.sender?.nama}:</b> {p.isi ?? (p.jenis === 'GAMBAR' ? 'Gambar' : 'Voice note')}
               </span>
               {d.saya.moderator ? (
                 <button onClick={() => act.mutate({ id: p.id, what: 'unpin' })} className="text-brand-700 hover:underline">
@@ -836,7 +836,7 @@ function ReportsPane() {
             {rep.konteks.map((m) => (
               <div key={m.id} className={`text-xs px-2 py-1 rounded ${m.id === rep.messageId ? 'bg-red-50 border border-red-200' : ''}`}>
                 <span className="text-neutral-400">{new Date(m.createdAt).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>{' '}
-                <b>{m.sender?.nama ?? 'Sistem'}:</b> {m.deleted ? <i>Pesan dihapus</i> : (m.isi ?? (m.jenis === 'GAMBAR' ? '📷 Gambar' : m.jenis === 'VOICE' ? '🎤 Voice note' : ''))}
+                <b>{m.sender?.nama ?? 'Sistem'}:</b> {m.deleted ? <i>Pesan dihapus</i> : (m.isi ?? (m.jenis === 'GAMBAR' ? 'Gambar' : m.jenis === 'VOICE' ? 'Voice note' : ''))}
                 {m.file?.thumbUrl && m.id === rep.messageId ? <img src={absFile(m.file.thumbUrl)} alt="" className="mt-1 max-h-32 rounded" /> : null}
               </div>
             ))}

@@ -16,6 +16,7 @@
  *   PATCH  /messages/:id                 { isi } ubah pesan teks sendiri (tanpa batas waktu → editedAt)
  *   DELETE /messages/:id                 (pengirim / moderator)
  *   POST   /messages/:id/report          { alasan, catatan? }
+ *   /keluarga/*                         chat keluarga (me-chat-keluarga.ts)
  *
  * Waktu dalam ISO UTC; app & Portal memformat di zona waktu perangkat pembaca.
  */
@@ -58,6 +59,7 @@ import {
 import { chatUpload, deleteChatFile, saveChatFile } from '../../lib/chat-files.js';
 import { hasMenuAccessFor } from '../../middleware/require-menu.js';
 import { encryptText } from '../../lib/crypto-at-rest.js';
+import { chatKeluargaRouter } from './me-chat-keluarga.js';
 import { scheduleBadgeSync } from '../../lib/push.js';
 
 export const meChatRouter = Router();
@@ -74,6 +76,9 @@ function me(req: Request) {
   if (!req.user) throw Unauthorized();
   return req.user.jemaatId;
 }
+
+// Chat keluarga (2.5.2): buat ruang dari halaman Keluarga, kelola anggota.
+meChatRouter.use('/keluarga', chatKeluargaRouter);
 
 meChatRouter.get('/config', async (req, res) => {
   const jid = me(req);

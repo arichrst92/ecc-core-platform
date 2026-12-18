@@ -4,7 +4,8 @@
  * Ruang (dibuat & diisi otomatis dari keanggotaan; anak < 13 th & tamu tidak ikut):
  *   HOMECELL (pemimpin + asisten = moderator) · PELAYANAN per cabang (≥ 2 anggota; koordinator cabang = moderator)
  *   · PELAYANAN_GLOBAL "Semua cabang" (semua koordinator = moderator) · GROUP (PIC = moderator)
- *   · ADMIN (dibuat di Portal) · DM antar-admin.
+ *   · ADMIN (dibuat di Portal) · DM antar-admin · KELUARGA (dibuat jemaat dari halaman Keluarga, 2.5.2 —
+ *   routes/admin/me-chat-keluarga.ts; anak < 13 hanya bila ditambahkan orang tua / wali).
  * 1-lawan-1 berbasis peran (satu sisi selalu petugas): KONSELING · DOA (pengirim anonim disembunyikan)
  *   · KABAR · TANYA_PIC · FEEDBACK (admin lewat Portal, menu 'feedback').
  * KONSELING & TANYA_PIC ditutup otomatis 30 hari setelah selesai / tanpa pesan (riwayat tetap).
@@ -24,7 +25,7 @@ import { emitTo, isViewing } from './chat-ws.js';
 import { sendPush } from './push.js';
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const GROUP_JENIS = ['HOMECELL', 'PELAYANAN', 'PELAYANAN_GLOBAL', 'GROUP', 'ADMIN'] as const;
+export const GROUP_JENIS = ['HOMECELL', 'PELAYANAN', 'PELAYANAN_GLOBAL', 'GROUP', 'ADMIN', 'KELUARGA'] as const;
 export const ROLE_JENIS = ['KONSELING', 'DOA', 'KABAR', 'TANYA_PIC', 'FEEDBACK', 'DM'] as const;
 /** Isi push dibuat umum (layar kunci). */
 const SENSITIVE = new Set(['KONSELING', 'DOA', 'KABAR']);

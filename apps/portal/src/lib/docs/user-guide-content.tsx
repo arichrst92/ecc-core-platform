@@ -1040,6 +1040,7 @@ export const SECTIONS: Section[] = [
           'Tab Laporan (Role Access "Chat — Laporan & Pengaturan"): pesan yang dilaporkan + 10 pesan sekitarnya → Hapus pesan / Peringatkan / Keluarkan dari ruang / Abaikan. Tab Pengaturan: saklar darurat (matikan chat tanpa update app) & batas ukuran gambar / voice note.',
           'Ubah pesan: pesan teks sendiri bisa diubah kapan saja (app: tekan lama → Ubah pesan; Portal: tombol Ubah, Enter simpan, Esc batal). Penerima melihat tanda "diedit" beserta jamnya; isi lama tidak disimpan. Gambar & voice note tidak bisa diubah — hapus lalu kirim ulang. Hapus: pesan sendiri, moderator semua pesan.',
           'Kritik & saran / Kabar Jemaat tanpa homecell: jemaat bisa memulai chat dengan admin; pesannya masuk ke menu Chat (tab Pribadi) bagi pemegang menu Kritik & Saran / Kabar Jemaat yang juga punya akses menu Chat.',
+          'Chat keluarga: jemaat membuatnya sendiri dari Els App (Profil → Keluarga → Chat keluarga) dengan anggota keluarga yang sudah memakai Els App; anak < 13 tahun hanya bila ditambahkan orang tua / wali. Tidak ada pengaturan di Portal; admin hanya melihat pesan yang dilaporkan.',
           'Berikan Role Access menu Chat & Chat — Laporan & Pengaturan (menu baru).',
         ],
       },

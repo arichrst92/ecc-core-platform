@@ -15,7 +15,8 @@ import { KONSELING_STATUS_LABEL } from '@ecc/shared-types';
 import { apiClient } from '@/lib/api-client';
 import { useDebounce } from '@/lib/use-debounce';
 
-type Person = { id: string; namaLengkap: string; fotoUrl: string | null; jenisKelamin: 'L' | 'P' | null } | null;
+type Profil = { namaGelar: string | null; profesi: string | null; bidang: { id: string; nama: string }[] } | null;
+type Person = { id: string; namaLengkap: string; fotoUrl: string | null; jenisKelamin: 'L' | 'P' | null; profil?: Profil } | null;
 type Item = {
   id: string;
   jemaatId: string;
@@ -178,7 +179,7 @@ function Antrian({ onSetup }: { onSetup: () => void }) {
   );
 }
 
-type Opt = { id: string; namaLengkap: string; jenisKelamin: 'L' | 'P' | null; cabang: string | null; sameCabang: boolean; sameGender: boolean; pelayanan: string[]; aktif: number };
+type Opt = { id: string; namaLengkap: string; jenisKelamin: 'L' | 'P' | null; cabang: string | null; sameCabang: boolean; sameGender: boolean; pelayanan: string[]; aktif: number; profil: Profil };
 
 function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient();
@@ -189,6 +190,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
     queryFn: async () => (await apiClient.get<{ data: Opt[]; meta: { configured: boolean } }>('/admin/konseling/konselor-options', { params: { requestId: id, all: all ? '1' : undefined } })).data,
   });
   const [pick, setPick] = useState('');
+  const [bidangF, setBidangF] = useState('');
   const [alasan, setAlasan] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const done = () => {
@@ -270,7 +272,8 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             {d.konselor ? (
               <Section title="Konselor">
                 <div className="flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-emerald-600" /> {d.konselor.namaLengkap}
+                  <UserCheck className="w-4 h-4 text-emerald-600" /> {d.konselor.profil?.namaGelar || d.konselor.namaLengkap}
+                  {d.konselor.profil?.profesi ? <span className="text-xs text-neutral-500">· {d.konselor.profil.profesi}</span> : null}
                   <span className="text-xs text-neutral-500">· ditugaskan {fmt(d.assignedAt)}</span>
                 </div>
                 {d.jadwalFinal ? (
@@ -301,18 +304,43 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                 {opts.data && !opts.data.meta.configured ? (
                   <p className="text-xs text-amber-700">Belum ada pelayanan konselor — atur di tab Pengaturan konselor.</p>
                 ) : (
-                  <div className="max-h-64 overflow-y-auto border border-neutral-200 rounded-lg divide-y divide-neutral-100">
-                    {(opts.data?.data ?? []).map((o) => (
+                  <>
+                  {(() => {
+                    const bs = new Map<string, string>();
+                    for (const o of opts.data?.data ?? []) for (const b of o.profil?.bidang ?? []) bs.set(b.id, b.nama);
+                    return bs.size ? (
+                      <select value={bidangF} onChange={(e) => setBidangF(e.target.value)} className="w-full px-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white">
+                        <option value="">Semua bidang keahlian</option>
+                        {[...bs.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, nama]) => (
+                          <option key={id} value={id}>
+                            {nama}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null;
+                  })()}
+                  <div className="max-h-72 overflow-y-auto border border-neutral-200 rounded-lg divide-y divide-neutral-100">
+                    {(opts.data?.data ?? []).filter((o) => !bidangF || o.profil?.bidang.some((b) => b.id === bidangF)).map((o) => (
                       <label key={o.id} className={`flex items-start gap-2 px-3 py-2 cursor-pointer ${pick === o.id ? 'bg-brand-50' : 'hover:bg-neutral-50'}`}>
                         <input type="radio" name="konselor" checked={pick === o.id} onChange={() => setPick(o.id)} className="mt-1 accent-brand-500" />
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-neutral-900">
-                            {o.namaLengkap}
+                            {o.profil?.namaGelar || o.namaLengkap}
+                            {o.profil?.profesi ? <span className="text-xs font-normal text-neutral-500"> · {o.profil.profesi}</span> : null}
                             {o.id === d.konselorId ? <span className="text-[10px] text-emerald-700"> · saat ini</span> : null}
                           </div>
                           <div className="text-[11px] text-neutral-500">
                             {[o.cabang, o.jenisKelamin === 'L' ? 'L' : o.jenisKelamin === 'P' ? 'P' : null, o.pelayanan.join(', ')].filter(Boolean).join(' · ')}
                           </div>
+                          {o.profil?.bidang.length ? (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {o.profil.bidang.map((b) => (
+                                <span key={b.id} className={`text-[10px] px-1.5 py-0.5 rounded-full ${b.id === bidangF ? 'bg-brand-500 text-white' : 'bg-violet-50 text-violet-700'}`}>
+                                  {b.nama}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
                         </div>
                         <div className="text-right shrink-0">
                           {o.sameCabang ? <div className="text-[10px] text-emerald-700 font-semibold">Satu cabang</div> : null}
@@ -322,6 +350,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                     ))}
                     {opts.data && !opts.data.data.length ? <div className="px-3 py-4 text-xs text-neutral-500">Tidak ada konselor yang sesuai.</div> : null}
                   </div>
+                  </>
                 )}
                 <div className="flex flex-wrap gap-2 justify-between">
                   <button onClick={() => setCancelOpen(true)} className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 text-sm font-semibold hover:bg-red-50">
@@ -370,6 +399,16 @@ type MinOpt = { id: string; nama: string; roles: { id: string; nama: string }[] 
 type Cfg = { pelayananId: string; pelayananRoleId: string | null; pelayanan?: string; peran?: string | null };
 
 function Pengaturan() {
+  return (
+    <div className="space-y-4">
+      <SumberKonselor />
+      <ProfilKonselor />
+      <BidangKeahlian />
+    </div>
+  );
+}
+
+function SumberKonselor() {
   const qc = useQueryClient();
   const cfg = useQuery({ queryKey: ['konseling', 'config'], queryFn: async () => (await apiClient.get<{ data: { ministries: Cfg[]; konselorCount: number } }>('/admin/konseling/config')).data.data });
   const opts = useQuery({ queryKey: ['konseling', 'ministry-options'], queryFn: async () => (await apiClient.get<{ data: MinOpt[] }>('/admin/konseling/ministry-options')).data.data });
@@ -452,6 +491,293 @@ function Pengaturan() {
           {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Simpan
         </button>
       </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ profil konselor (2026-12)
+
+type Bidang = { id: string; nama: string; urutan: number; isActive: boolean; jumlahKonselor: number };
+type Konselor = { id: string; namaLengkap: string; fotoUrl: string | null; jenisKelamin: 'L' | 'P' | null; cabang: string | null; profil: Profil };
+
+const useBidang = () =>
+  useQuery({ queryKey: ['konseling', 'bidang'], queryFn: async () => (await apiClient.get<{ data: Bidang[] }>('/admin/konseling/bidang')).data.data });
+
+function ProfilKonselor() {
+  const list = useQuery({
+    queryKey: ['konseling', 'konselor'],
+    queryFn: async () => (await apiClient.get<{ data: Konselor[]; meta: { configured: boolean } }>('/admin/konseling/konselor')).data,
+  });
+  const [edit, setEdit] = useState<Konselor | null>(null);
+  const [q, setQ] = useState('');
+  const rows = (list.data?.data ?? []).filter((k) => !q || `${k.namaLengkap} ${k.profil?.namaGelar ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl p-4 space-y-3">
+      <div className="flex flex-wrap items-start gap-2">
+        <UserCheck className="w-5 h-5 text-brand-500 mt-0.5" />
+        <div className="flex-1 min-w-[200px]">
+          <h2 className="font-semibold text-neutral-900">Profil konselor</h2>
+          <p className="text-sm text-neutral-500">
+            Nama bergelar, profesi, dan bidang keahlian tampil saat menugaskan konselor dan di Els App (detail pengajuan jemaat, versi 2.5.2). Foto memakai foto profil jemaat.
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 border border-neutral-300 rounded-lg px-2 w-full sm:w-56">
+          <Search className="w-4 h-4 text-neutral-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari konselor" className="flex-1 py-1.5 text-sm outline-none" />
+        </div>
+      </div>
+      {list.isLoading ? (
+        <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
+      ) : list.data && !list.data.meta.configured ? (
+        <p className="text-sm text-amber-700">Atur dulu pelayanan konselor di atas.</p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-neutral-500">Belum ada konselor.</p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {rows.map((k) => {
+            const lengkap = !!(k.profil?.namaGelar && k.profil?.profesi && k.profil.bidang.length);
+            return (
+              <button key={k.id} onClick={() => setEdit(k)} className="text-left border border-neutral-200 rounded-lg p-3 hover:border-brand-300 hover:bg-brand-50/30">
+                <div className="flex items-start gap-3">
+                  {k.fotoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={k.fotoUrl} alt="" className="w-11 h-11 rounded-full object-cover shrink-0" />
+                  ) : (
+                    <div className="w-11 h-11 rounded-full bg-brand-50 text-brand-700 flex items-center justify-center font-semibold shrink-0">{k.namaLengkap.slice(0, 1)}</div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-neutral-900 text-sm">{k.profil?.namaGelar || k.namaLengkap}</div>
+                    <div className="text-xs text-neutral-500">{[k.profil?.profesi, k.cabang].filter(Boolean).join(' · ') || '—'}</div>
+                    {k.profil?.bidang.length ? (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {k.profil.bidang.map((b) => (
+                          <span key={b.id} className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700">
+                            {b.nama}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    {!lengkap ? <div className="text-[11px] text-amber-700 mt-1">Profil belum lengkap — klik untuk mengisi</div> : null}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {edit ? <ProfilModal k={edit} onClose={() => setEdit(null)} /> : null}
+    </div>
+  );
+}
+
+function ProfilModal({ k, onClose }: { k: Konselor; onClose: () => void }) {
+  const qc = useQueryClient();
+  const bidang = useBidang();
+  const [namaGelar, setNamaGelar] = useState(k.profil?.namaGelar ?? '');
+  const [profesi, setProfesi] = useState(k.profil?.profesi ?? '');
+  const [ids, setIds] = useState<Set<string>>(() => new Set((k.profil?.bidang ?? []).map((b) => b.id)));
+  const save = useMutation({
+    mutationFn: async () =>
+      apiClient.put(`/admin/konseling/konselor/${k.id}/profil`, { namaGelar: namaGelar.trim() || null, profesi: profesi.trim() || null, bidangIds: [...ids] }),
+    onSuccess: () => {
+      toast.success('Profil konselor disimpan');
+      qc.invalidateQueries({ queryKey: ['konseling'] });
+      onClose();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const aktif = (bidang.data ?? []).filter((b) => b.isActive || ids.has(b.id));
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-neutral-100">
+          <div className="flex-1">
+            <div className="font-semibold text-neutral-900">Profil konselor</div>
+            <div className="text-xs text-neutral-500">{k.namaLengkap}</div>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded hover:bg-neutral-100">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="p-4 space-y-3 overflow-y-auto">
+          <label className="block">
+            <span className="text-xs font-semibold text-neutral-600">Nama dengan gelar</span>
+            <input
+              value={namaGelar}
+              onChange={(e) => setNamaGelar(e.target.value)}
+              maxLength={200}
+              placeholder="Ps. Mario Yanuardo, S.Kom., M.A."
+              className="mt-1 w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm"
+            />
+            <span className="text-[11px] text-neutral-400">Kosong = memakai nama jemaat.</span>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-neutral-600">Profesi</span>
+            <input
+              value={profesi}
+              onChange={(e) => setProfesi(e.target.value)}
+              maxLength={100}
+              list="profesi-konselor"
+              placeholder="Konselor"
+              className="mt-1 w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm"
+            />
+            <datalist id="profesi-konselor">
+              <option value="Konselor" />
+              <option value="Psikolog" />
+              <option value="Family Psychology" />
+            </datalist>
+          </label>
+          <div>
+            <div className="text-xs font-semibold text-neutral-600 mb-1.5">Bidang keahlian ({ids.size} dipilih)</div>
+            {bidang.isLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin text-neutral-400" />
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {aktif.map((b) => {
+                  const on = ids.has(b.id);
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() =>
+                        setIds((cur) => {
+                          const n = new Set(cur);
+                          if (n.has(b.id)) n.delete(b.id);
+                          else n.add(b.id);
+                          return n;
+                        })
+                      }
+                      className={`text-xs px-2.5 py-1 rounded-full border ${on ? 'bg-brand-500 border-brand-500 text-white' : 'bg-white border-neutral-300 text-neutral-700 hover:border-brand-300'}`}
+                    >
+                      {b.nama}
+                      {!b.isActive ? ' (nonaktif)' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <p className="text-[11px] text-neutral-400 mt-1.5">Bidang baru ditambahkan di bagian Bidang keahlian di bawah.</p>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 px-4 py-3 border-t border-neutral-100">
+          <button onClick={onClose} className="px-3 py-1.5 text-sm rounded-lg hover:bg-neutral-100">
+            Batal
+          </button>
+          <button onClick={() => save.mutate()} disabled={save.isPending} className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-brand-500 text-white text-sm font-semibold disabled:opacity-50">
+            {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Simpan
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BidangKeahlian() {
+  const qc = useQueryClient();
+  const list = useBidang();
+  const [nama, setNama] = useState('');
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editNama, setEditNama] = useState('');
+  const done = () => qc.invalidateQueries({ queryKey: ['konseling'] });
+  const add = useMutation({
+    mutationFn: async () => apiClient.post('/admin/konseling/bidang', { nama: nama.trim() }),
+    onSuccess: () => {
+      setNama('');
+      done();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const patch = useMutation({
+    mutationFn: async (v: { id: string; nama?: string; isActive?: boolean }) => apiClient.patch(`/admin/konseling/bidang/${v.id}`, { nama: v.nama, isActive: v.isActive }),
+    onSuccess: () => {
+      setEditId(null);
+      done();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const del = useMutation({
+    mutationFn: async (id: string) => apiClient.delete(`/admin/konseling/bidang/${id}`),
+    onSuccess: () => {
+      toast.success('Bidang dihapus');
+      done();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl p-4 space-y-3">
+      <div className="flex items-start gap-2">
+        <HeartHandshake className="w-5 h-5 text-brand-500 mt-0.5" />
+        <div>
+          <h2 className="font-semibold text-neutral-900">Bidang keahlian</h2>
+          <p className="text-sm text-neutral-500">Daftar baku yang dicentang di profil konselor. Bidang nonaktif tidak tampil di app & pilihan baru.</p>
+        </div>
+      </div>
+      <div className="flex gap-2 lg:max-w-xl">
+        <input
+          value={nama}
+          onChange={(e) => setNama(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && nama.trim().length >= 2) add.mutate();
+          }}
+          maxLength={100}
+          placeholder="Bidang baru, mis. Konseling Pranikah"
+          className="flex-1 px-3 py-1.5 border border-neutral-300 rounded-lg text-sm"
+        />
+        <button
+          disabled={nama.trim().length < 2 || add.isPending}
+          onClick={() => add.mutate()}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-brand-300 text-brand-700 text-sm font-semibold disabled:opacity-40"
+        >
+          <Plus className="w-4 h-4" /> Tambah
+        </button>
+      </div>
+      {list.isLoading ? (
+        <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+          {(list.data ?? []).map((b) => (
+            <div key={b.id} className={`flex items-center gap-2 border rounded-lg px-3 py-2 ${b.isActive ? 'border-neutral-200' : 'border-dashed border-neutral-300 bg-neutral-50'}`}>
+              {editId === b.id ? (
+                <input
+                  autoFocus
+                  value={editNama}
+                  onChange={(e) => setEditNama(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && editNama.trim().length >= 2) patch.mutate({ id: b.id, nama: editNama.trim() });
+                    if (e.key === 'Escape') setEditId(null);
+                  }}
+                  onBlur={() => setEditId(null)}
+                  className="flex-1 px-2 py-0.5 border border-brand-300 rounded text-sm"
+                />
+              ) : (
+                <button
+                  onClick={() => {
+                    setEditId(b.id);
+                    setEditNama(b.nama);
+                  }}
+                  className={`flex-1 text-left text-sm ${b.isActive ? 'text-neutral-900' : 'text-neutral-400 line-through'}`}
+                  title="Klik untuk mengganti nama"
+                >
+                  {b.nama}
+                </button>
+              )}
+              <span className="text-[10px] text-neutral-500 shrink-0">{b.jumlahKonselor} konselor</span>
+              <label className="text-[10px] text-neutral-500 flex items-center gap-1 shrink-0" title="Aktif">
+                <input type="checkbox" checked={b.isActive} onChange={(e) => patch.mutate({ id: b.id, isActive: e.target.checked })} className="accent-brand-500" />
+                Aktif
+              </label>
+              <button
+                onClick={() => {
+                  if (window.confirm(`Hapus bidang "${b.nama}"?${b.jumlahKonselor ? ` Akan dilepas dari ${b.jumlahKonselor} konselor.` : ''}`)) del.mutate(b.id);
+                }}
+                className="p-1 text-neutral-400 hover:text-red-600 shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -118,7 +118,7 @@ meKonselingRouter.post('/assigned/:id/schedule', async (req, res) => {
     r.jemaatId,
     'KONSELING_SCHEDULED',
     'Jadwal konseling ditetapkan',
-    `${k?.namaLengkap ?? 'Konselor'} menjadwalkan konseling ${fmtWaktu(input.jadwalFinal)}.${input.catatanKonselor ? ` ${input.catatanKonselor}` : ''}`,
+    `${k?.profil?.namaGelar || k?.namaLengkap || 'Konselor'} menjadwalkan konseling ${fmtWaktu(input.jadwalFinal)}.${input.catatanKonselor ? ` ${input.catatanKonselor}` : ''}`,
     r.id,
   );
   audit(req, { action: 'UPDATE', resource: 'konseling_request', resourceId: r.id, resourceLabel: 'Konseling dijadwalkan' });

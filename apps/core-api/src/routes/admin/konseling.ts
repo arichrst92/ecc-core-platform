@@ -7,6 +7,12 @@
  *   GET   /ministry-options      pilihan pelayanan + peran
  *   PUT   /config                { ministries: [{ pelayananId, pelayananRoleId? }] }
  *   GET   /konselor-options      ?requestId= → konselor (cabang & jenis kelamin sesuai, beban aktif)
+ *   GET   /bidang                  daftar bidang keahlian (+ jumlah konselor)
+ *   POST  /bidang                  { nama }
+ *   PATCH /bidang/:bid             { nama?, isActive?, urutan? }
+ *   DELETE /bidang/:bid            hapus (lepas dari konselor)
+ *   GET   /konselor                konselor saat ini + profil (gelar, profesi, bidang)
+ *   PUT   /konselor/:jemaatId/profil { namaGelar?, profesi?, bidangIds[] }
  *   GET   /:id                   detail
  *   PATCH /:id/assign            { konselorId }
  *   POST  /:id/cancel            { alasan }
@@ -17,7 +23,8 @@ import { assignKonselingSchema, cancelKonselingSchema, konselingConfigSchema } f
 import { requireMenu } from '../../middleware/require-menu.js';
 import { BadRequest, NotFound, Unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
-import { OPEN_STATUSES, UUID_RE, konselorPelayananWhere, notifyJemaat, notifyKonselor, peopleMap } from '../../lib/konseling.js';
+import { z } from 'zod';
+import { OPEN_STATUSES, UUID_RE, konselorPelayananWhere, notifyJemaat, notifyKonselor, peopleMap, profilOut, profilSelect } from '../../lib/konseling.js';
 
 export const konselingRouter = Router();
 const MENU = 'konseling';
@@ -148,6 +155,7 @@ konselingRouter.get('/konselor-options', R, async (req, res) => {
       cabangId: true,
       cabang: { select: { nama: true } },
       jemaatPelayanan: { where: w, select: { pelayanan: { select: { nama: true } }, pelayananRole: { select: { nama: true } } } },
+      konselorProfil: { select: profilSelect },
     },
   });
   const load = await prisma.konselingRequest.groupBy({
@@ -157,8 +165,9 @@ konselingRouter.get('/konselor-options', R, async (req, res) => {
   });
   const lm = new Map(load.map((l) => [l.konselorId, l._count._all]));
   const data = rows
-    .map(({ jemaatPelayanan, cabang, ...x }) => ({
+    .map(({ jemaatPelayanan, cabang, konselorProfil, ...x }) => ({
       ...x,
+      profil: profilOut(konselorProfil),
       cabang: cabang?.nama ?? null,
       sameCabang: !!r?.cabangId && x.cabangId === r.cabangId,
       sameGender: !!jg && x.jenisKelamin === jg,
@@ -167,6 +176,128 @@ konselingRouter.get('/konselor-options', R, async (req, res) => {
     }))
     .sort((a, b) => Number(b.sameCabang) - Number(a.sameCabang) || a.aktif - b.aktif || a.namaLengkap.localeCompare(b.namaLengkap));
   res.json({ success: true, data, meta: { configured: true, preferensiGender: r?.preferensiGender ?? 'ANY', jemaatGender: jg } });
+});
+
+// ------------------------------------------------------------------ profil konselor (2026-12)
+
+const bidangInput = z.object({ nama: z.string().trim().min(2).max(100) });
+const bidangPatch = z.object({
+  nama: z.string().trim().min(2).max(100).optional(),
+  isActive: z.boolean().optional(),
+  urutan: z.number().int().min(0).max(9999).optional(),
+});
+const bid = (v: string | undefined) => {
+  if (!v || !UUID_RE.test(v)) throw NotFound('Bidang tidak ditemukan');
+  return v;
+};
+const dupNama = (e: unknown) => (e as { code?: string })?.code === 'P2002';
+
+konselingRouter.get('/bidang', R, async (_req, res) => {
+  const rows = await prisma.konselingBidang.findMany({
+    orderBy: [{ urutan: 'asc' }, { nama: 'asc' }],
+    select: { id: true, nama: true, urutan: true, isActive: true, _count: { select: { konselor: true } } },
+  });
+  res.json({ success: true, data: rows.map(({ _count, ...b }) => ({ ...b, jumlahKonselor: _count.konselor })) });
+});
+
+konselingRouter.post('/bidang', W, async (req, res) => {
+  const { nama } = bidangInput.parse(req.body ?? {});
+  const max = await prisma.konselingBidang.aggregate({ _max: { urutan: true } });
+  try {
+    const row = await prisma.konselingBidang.create({ data: { nama, urutan: (max._max.urutan ?? 0) + 1 } });
+    audit(req, { action: 'CREATE', resource: 'konseling-bidang', resourceId: row.id, resourceLabel: nama });
+    res.status(201).json({ success: true, data: row });
+  } catch (e) {
+    if (dupNama(e)) throw BadRequest('Bidang dengan nama ini sudah ada.');
+    throw e;
+  }
+});
+
+konselingRouter.patch('/bidang/:bid', W, async (req, res) => {
+  const id = bid(req.params.bid);
+  const input = bidangPatch.parse(req.body ?? {});
+  const before = await prisma.konselingBidang.findUnique({ where: { id } });
+  if (!before) throw NotFound('Bidang tidak ditemukan');
+  try {
+    const row = await prisma.konselingBidang.update({ where: { id }, data: input });
+    audit(req, { action: 'UPDATE', resource: 'konseling-bidang', resourceId: id, resourceLabel: row.nama, before, after: row });
+    res.json({ success: true, data: row });
+  } catch (e) {
+    if (dupNama(e)) throw BadRequest('Bidang dengan nama ini sudah ada.');
+    throw e;
+  }
+});
+
+konselingRouter.delete('/bidang/:bid', W, async (req, res) => {
+  const id = bid(req.params.bid);
+  const before = await prisma.konselingBidang.findUnique({ where: { id } });
+  if (!before) throw NotFound('Bidang tidak ditemukan');
+  await prisma.konselingBidang.delete({ where: { id } });
+  audit(req, { action: 'DELETE', resource: 'konseling-bidang', resourceId: id, resourceLabel: before.nama, before });
+  res.json({ success: true });
+});
+
+/** Konselor saat ini (anggota pelayanan terkonfigurasi) + profilnya. */
+konselingRouter.get('/konselor', R, async (_req, res) => {
+  const w = await konselorPelayananWhere();
+  if (!w) {
+    res.json({ success: true, data: [], meta: { configured: false } });
+    return;
+  }
+  const rows = await prisma.jemaat.findMany({
+    where: { isActive: true, jemaatPelayanan: { some: w } },
+    orderBy: { namaLengkap: 'asc' },
+    take: 300,
+    select: {
+      id: true,
+      namaLengkap: true,
+      fotoUrl: true,
+      jenisKelamin: true,
+      cabang: { select: { nama: true } },
+      konselorProfil: { select: profilSelect },
+    },
+  });
+  res.json({
+    success: true,
+    data: rows.map(({ konselorProfil, cabang, ...x }) => ({ ...x, cabang: cabang?.nama ?? null, profil: profilOut(konselorProfil) })),
+    meta: { configured: true },
+  });
+});
+
+const profilInput = z.object({
+  namaGelar: z.string().trim().max(200).nullish(),
+  profesi: z.string().trim().max(100).nullish(),
+  bidangIds: z.array(z.string().uuid()).max(40).default([]),
+});
+
+konselingRouter.put('/konselor/:jemaatId/profil', W, async (req, res) => {
+  const jemaatId = String(req.params.jemaatId ?? '');
+  if (!UUID_RE.test(jemaatId)) throw NotFound('Konselor tidak ditemukan');
+  const input = profilInput.parse(req.body ?? {});
+  const w = await konselorPelayananWhere();
+  const ok = w && (await prisma.jemaat.count({ where: { id: jemaatId, jemaatPelayanan: { some: w } } })) > 0;
+  if (!ok) throw BadRequest('Jemaat ini bukan konselor. Tambahkan ke pelayanan konselor dulu.');
+  const ids = [...new Set(input.bidangIds)];
+  if (ids.length && (await prisma.konselingBidang.count({ where: { id: { in: ids } } })) !== ids.length) {
+    throw BadRequest('Ada bidang yang tidak ditemukan. Muat ulang halaman.');
+  }
+  const before = await prisma.konselorProfil.findUnique({ where: { jemaatId }, select: profilSelect });
+  const data = { namaGelar: input.namaGelar || null, profesi: input.profesi || null };
+  await prisma.$transaction([
+    prisma.konselorProfil.upsert({ where: { jemaatId }, create: { jemaatId, ...data }, update: data }),
+    prisma.konselorBidang.deleteMany({ where: { konselorId: jemaatId } }),
+    prisma.konselorBidang.createMany({ data: ids.map((bidangId) => ({ konselorId: jemaatId, bidangId })) }),
+  ]);
+  const after = await prisma.konselorProfil.findUnique({ where: { jemaatId }, select: profilSelect });
+  audit(req, {
+    action: 'UPDATE',
+    resource: 'konselor-profil',
+    resourceId: jemaatId,
+    resourceLabel: `Profil konselor ${data.namaGelar ?? ''}`.trim(),
+    before: profilOut(before),
+    after: profilOut(after),
+  });
+  res.json({ success: true, data: profilOut(after) });
 });
 
 // ------------------------------------------------------------------ per permintaan
@@ -202,7 +333,7 @@ konselingRouter.patch('/:id/assign', W, async (req, res) => {
   const people = await peopleMap([konselorId, r.jemaatId]);
   notifyKonselor(konselorId, 'Permintaan konseling baru', `Anda ditugaskan mendampingi ${people.get(r.jemaatId)?.namaLengkap ?? 'jemaat'}. Buka untuk melihat pokok masalah & kontaknya.`, r.id);
   if (prev && prev !== konselorId) notifyKonselor(prev, 'Tugas konseling dialihkan', 'Permintaan konseling yang ditugaskan kepada Anda dialihkan ke konselor lain.', r.id);
-  notifyJemaat(r.jemaatId, 'KONSELING_UPDATED', 'Konselor sudah ditugaskan', `${people.get(konselorId)?.namaLengkap ?? 'Konselor'} akan menghubungi Anda untuk menentukan jadwal.`, r.id);
+  notifyJemaat(r.jemaatId, 'KONSELING_UPDATED', 'Konselor sudah ditugaskan', `${people.get(konselorId)?.profil?.namaGelar || people.get(konselorId)?.namaLengkap || 'Konselor'} akan menghubungi Anda untuk menentukan jadwal.`, r.id);
   audit(req, { action: 'UPDATE', resource: 'konseling_request', resourceId: r.id, resourceLabel: `Tugaskan konselor ${people.get(konselorId)?.namaLengkap ?? ''}` });
   const [row] = await serialize([u]);
   res.json({ success: true, data: row });

@@ -1,7 +1,7 @@
 ---
 id: konseling
 title: Konseling — Permintaan konseling jemaat & konselor
-tags: konseling, konselor, curhat, pendampingan, masalah, pergumulan, jadwal konseling, ajukan konseling, kontak konselor, preferensi gender, sesama jenis, tugaskan konselor, pengaturan konselor
+tags: konseling, konselor, profil konselor, bidang keahlian, gelar konselor, psikolog, curhat, pendampingan, masalah, pergumulan, jadwal konseling, ajukan konseling, kontak konselor, preferensi gender, sesama jenis, tugaskan konselor, pengaturan konselor
 summary: Mengajukan konseling dari app (Profil → Konseling), persetujuan berbagi kontak, alur status, tugas konselor di app, serta antrian & pengaturan konselor di Portal (People → Konseling).
 ---
 
@@ -25,6 +25,7 @@ Menunggu konselor → Konselor ditugaskan → Terjadwal → Selesai (atau Dibata
 
 ## Konselor
 - Konselor = jemaat aktif yang menjadi **anggota aktif pelayanan** (dan **peran**, bila dipilih) yang diatur di Portal → Konseling → **Pengaturan konselor**. Tidak ada jalan pintas Fulltimer.
+- **Profil konselor** (Pengaturan konselor → Profil konselor): nama dengan gelar, profesi (mis. Konselor / Psikolog / Family Psychology), dan **bidang keahlian** dari daftar baku (Pengaturan konselor → Bidang keahlian; bisa ditambah, diganti nama, dinonaktifkan, dihapus). Foto = foto profil jemaat. Profil tampil saat admin menugaskan (bisa disaring per bidang) dan di app versi terbaru pada detail pengajuan jemaat (nama bergelar, profesi, bidang). Jemaat tidak memilih konselor sendiri — admin yang menugaskan.
 - Di app konselor muncul tab **Ditugaskan ke Saya** (Aktif / Riwayat). Detail berisi nama, jenis kelamin, usia, cabang jemaat, tombol **WhatsApp / Telepon / Email**, dan:
   - **Tetapkan jadwal** (tanggal + jam + catatan, mis. tempat/link) → jemaat mendapat notifikasi. Bisa **Ubah jadwal**.
   - **Tandai selesai** → jemaat diberi tahu.

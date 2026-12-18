@@ -29,11 +29,43 @@ export async function isKonselor(jemaatId: string): Promise<boolean> {
 
 export const personSelect = { id: true, namaLengkap: true, fotoUrl: true, jenisKelamin: true } as const;
 
+/** Profil konselor (nama bergelar, profesi, bidang keahlian aktif urut). */
+export const profilSelect = {
+  namaGelar: true,
+  profesi: true,
+  bidang: { select: { bidang: { select: { id: true, nama: true, urutan: true, isActive: true } } } },
+} as const;
+type ProfilRow = Prisma.KonselorProfilGetPayload<{ select: typeof profilSelect }>;
+export type KonselorProfilOut = { namaGelar: string | null; profesi: string | null; bidang: { id: string; nama: string }[] };
+export function profilOut(p: ProfilRow | null | undefined): KonselorProfilOut | null {
+  if (!p) return null;
+  return {
+    namaGelar: p.namaGelar,
+    profesi: p.profesi,
+    bidang: p.bidang
+      .map((b) => b.bidang)
+      .filter((b) => b.isActive)
+      .sort((a, b) => a.urutan - b.urutan || a.nama.localeCompare(b.nama))
+      .map((b) => ({ id: b.id, nama: b.nama })),
+  };
+}
+
+type Person = {
+  id: string;
+  namaLengkap: string;
+  fotoUrl: string | null;
+  jenisKelamin: 'L' | 'P' | null;
+  profil: KonselorProfilOut | null;
+};
+
 export async function peopleMap(ids: (string | null | undefined)[]) {
   const uniq = [...new Set(ids.filter((x): x is string => !!x))];
-  if (!uniq.length) return new Map<string, { id: string; namaLengkap: string; fotoUrl: string | null; jenisKelamin: 'L' | 'P' | null }>();
-  const rows = await prisma.jemaat.findMany({ where: { id: { in: uniq } }, select: personSelect });
-  return new Map(rows.map((r) => [r.id, r]));
+  if (!uniq.length) return new Map<string, Person>();
+  const rows = await prisma.jemaat.findMany({
+    where: { id: { in: uniq } },
+    select: { ...personSelect, konselorProfil: { select: profilSelect } },
+  });
+  return new Map<string, Person>(rows.map(({ konselorProfil, ...r }) => [r.id, { ...r, profil: profilOut(konselorProfil) }]));
 }
 
 type Row = Prisma.KonselingRequestGetPayload<object>;
@@ -51,7 +83,17 @@ export function ownerView(r: Row, people: Awaited<ReturnType<typeof peopleMap>>)
     kontakNoHp: r.kontakNoHp,
     kontakEmail: r.kontakEmail,
     status: r.status,
-    konselor: k ? { id: k.id, namaLengkap: k.namaLengkap, fotoUrl: k.fotoUrl } : null,
+    // namaGelar / profesi / bidang (2026-12): app ≤ 2.5.1 mengabaikan; 2.5.2 menampilkan.
+    konselor: k
+      ? {
+          id: k.id,
+          namaLengkap: k.namaLengkap,
+          fotoUrl: k.fotoUrl,
+          namaGelar: k.profil?.namaGelar ?? null,
+          profesi: k.profil?.profesi ?? null,
+          bidang: k.profil?.bidang.map((b) => b.nama) ?? [],
+        }
+      : null,
     assignedAt: r.assignedAt,
     jadwalFinal: r.jadwalFinal,
     catatanKonselor: r.catatanKonselor,

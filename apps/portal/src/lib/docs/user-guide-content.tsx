@@ -1015,6 +1015,16 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'bullet',
+        title: 'Konseling — profil konselor',
+        items: [
+          'People → Konseling → Pengaturan konselor kini punya bagian Profil konselor dan Bidang keahlian.',
+          'Profil konselor: klik kartu konselor → isi nama dengan gelar (mis. "Ps. Mario Yanuardo, S.Kom., M.A."), profesi (Konselor / Psikolog / …), dan centang bidang keahlian. Foto memakai foto profil jemaat. Kartu bertanda "Profil belum lengkap" bila ada yang kosong.',
+          'Bidang keahlian: daftar baku (sudah terisi dari daftar konselor ECC) — tambah, klik nama untuk mengganti, nonaktifkan, atau hapus.',
+          'Saat menugaskan konselor, pilihan menampilkan nama bergelar, profesi & bidang, dan bisa disaring per bidang keahlian. Jemaat di Els App versi terbaru melihat profil konselornya di detail pengajuan.',
+        ],
+      },
+      {
+        kind: 'bullet',
         title: 'Prayer Request — voice note & WhatsApp',
         items: [
           'Jemaat bisa menyertakan voice note (rekaman suara) saat mengirim / mengubah prayer request di Els App versi terbaru. Tulisan tetap wajib; voice note pelengkap.',

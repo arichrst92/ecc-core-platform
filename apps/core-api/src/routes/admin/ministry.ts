@@ -27,7 +27,7 @@ import { audit } from '../../lib/audit.js';
 import { createNotification } from '../../lib/notification.js';
 import { sendWaIfEnabled } from '../../lib/wa-notif.js';
 import { generateOccurrences } from '../../lib/ibadah-occurrences.js';
-import { todayInTz, tzOr } from '../../lib/tz.js';
+import { todayInTz, tzOr, wallToInstant } from '../../lib/tz.js';
 import { eventEndsAt } from '../../lib/event-time.js';
 import { isMobileClient } from '../../lib/client-kind.js';
 import { privacyGate } from '../../lib/privacy.js';
@@ -352,6 +352,7 @@ ministryRouter.get('/koordinator', async (req, res) => {
         isActive: true,
         cabangId: true,
         jamMulai: true,
+        jamSelesai: true,
         tipeJadwal: true,
         tanggalMulai: true,
         hari: true,
@@ -362,22 +363,38 @@ ministryRouter.get('/koordinator', async (req, res) => {
     if (!ib || !ib.isActive) return empty();
     const pids = allowedFor(ib.cabangId);
     if (pids && !pids.length) return empty();
-    const today = todayInTz(tzOr(ib.cabang?.timezone));
+    const tz = tzOr(ib.cabang?.timezone);
+    const today = todayInTz(tz);
+    const now = new Date();
+    // Pertemuan dianggap selesai setelah jam selesai (lewat tengah malam → hari berikutnya).
+    const hm = (v: string | null) => {
+      const m = /^(\d{1,2}):(\d{2})/.exec(v ?? '');
+      return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+    };
+    const mulai = hm(ib.jamMulai) ?? 0;
+    let selesai = hm(ib.jamSelesai) ?? 24 * 60 - 1;
+    if (selesai <= mulai) selesai += 24 * 60;
+    const ended = (ymd: string) => wallToInstant(ymd, selesai, tz) <= now;
+    const to = new Date(today.getTime() + 35 * 86_400_000);
+    // Pertemuan yang dibatalkan admin → kartu tidak tampil.
+    const cancelled = new Set(
+      (
+        await prisma.ibadahOccurrenceStatus.findMany({
+          where: {
+            ibadahId: ib.id,
+            status: 'CANCELLED',
+            tanggalIbadah: q.tanggal ? new Date(`${q.tanggal}T00:00:00.000Z`) : { gte: today, lte: to },
+          },
+          select: { tanggalIbadah: true },
+        })
+      ).map((c) => ymdUtc(c.tanggalIbadah)),
+    );
     let tanggal = q.tanggal ?? null;
     if (!tanggal) {
-      // Pertemuan terdekat (hari ini / mendatang) yang tidak dibatalkan.
-      const to = new Date(today.getTime() + 35 * 86_400_000);
-      const cancelled = new Set(
-        (
-          await prisma.ibadahOccurrenceStatus.findMany({
-            where: { ibadahId: ib.id, status: 'CANCELLED', tanggalIbadah: { gte: today, lte: to } },
-            select: { tanggalIbadah: true },
-          })
-        ).map((c) => ymdUtc(c.tanggalIbadah)),
-      );
-      tanggal = generateOccurrences(ib, today, to).map(ymdUtc).find((d) => !cancelled.has(d)) ?? null;
+      // Pertemuan terdekat yang belum selesai & tidak dibatalkan.
+      tanggal = generateOccurrences(ib, today, to).map(ymdUtc).find((d) => !cancelled.has(d) && !ended(d)) ?? null;
     }
-    if (!tanggal || tanggal < ymdUtc(today)) return empty();
+    if (!tanggal || tanggal < ymdUtc(today) || cancelled.has(tanggal) || ended(tanggal)) return empty();
     const links = await prisma.ibadahPelayanan.findMany({
       where: { ibadahId: ib.id, ...(pids ? { pelayananId: { in: pids } } : {}), pelayanan: { isActive: true } },
       select: {

@@ -2400,6 +2400,7 @@ enum InAppNotifType {
   KEUANGAN_INFO
   // Kabar jemaat (sakit / duka / melahirkan) ke pastor, zona & homecell (2.5.2)
   KABAR_JEMAAT
+  CHAT_PERINGATAN
 
   @@map("in_app_notif_type")
 }
@@ -2556,6 +2557,10 @@ model AppConfig {
   forecastSettings           Json?    @map("forecast_settings")
   // Prayer request: durasi maksimal voice note (detik). 0 = voice note dimatikan.
   prayerVoiceMaxDetik        Int      @default(120) @map("prayer_voice_max_detik")
+  // Chat (2.5.2): saklar darurat & batas ukuran file (MB).
+  chatEnabled                Boolean  @default(true) @map("chat_enabled")
+  chatMaxImageMb             Int      @default(10) @map("chat_max_image_mb")
+  chatMaxVoiceMb             Int      @default(10) @map("chat_max_voice_mb")
   @@map("app_config")
 }
 
@@ -5470,4 +5475,107 @@ model PushBroadcastOpen {
 
   @@id([broadcastId, jemaatId])
   @@map("push_broadcast_open")
+}
+
+// ------------------------------------------------------------------
+// Chat (Els App 2.5.2 & Portal) — realtime dibangun sendiri (WebSocket).
+// Ruang: HOMECELL | PELAYANAN (per cabang) | PELAYANAN_GLOBAL | GROUP | ADMIN | DM (antar-admin)
+// 1-lawan-1 berbasis peran: KONSELING | DOA | KABAR | TANYA_PIC | FEEDBACK. Tanpa pesan bebas antar-jemaat.
+// ------------------------------------------------------------------
+
+model ChatRoom {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// Kunci unik sumber ruang, mis. "HC:<homecellId>", "PL:<pelayananId>:<cabangId>", "DOA:<prayerId>".
+  kunci         String    @unique @db.VarChar(160)
+  jenis         String    @db.VarChar(20)
+  nama          String    @db.VarChar(200)
+  refId         String?   @map("ref_id") @db.Uuid
+  cabangId      String?   @map("cabang_id") @db.Uuid
+  /// Sisi petugas lewat Portal untuk pemegang menu ini (mis. 'feedback', 'kabar-jemaat'). NULL = hanya anggota.
+  portalMenu    String?   @map("portal_menu") @db.VarChar(40)
+  /// Ditutup (hanya baca). Riwayat tetap terbaca.
+  ditutupAt     DateTime? @map("ditutup_at")
+  lastMessageAt DateTime? @map("last_message_at")
+  createdById   String?   @map("created_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@index([jenis, refId])
+  @@index([lastMessageAt])
+  @@map("chat_room")
+}
+
+model ChatMember {
+  id         String    @id @default(uuid()) @db.Uuid
+  roomId     String    @map("room_id") @db.Uuid
+  jemaatId   String    @map("jemaat_id") @db.Uuid
+  /// ANGGOTA | MODERATOR | PETUGAS | PEMOHON
+  peran      String    @default("ANGGOTA") @db.VarChar(12)
+  /// Pengirim prayer request anonim — nama disembunyikan dari petugas.
+  anonim     Boolean   @default(false)
+  mutedUntil DateTime? @map("muted_until")
+  lastReadAt DateTime? @map("last_read_at")
+  leftAt     DateTime? @map("left_at")
+  joinedAt   DateTime  @default(now()) @map("joined_at")
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, jemaatId])
+  @@index([jemaatId])
+  @@map("chat_member")
+}
+
+model ChatMessage {
+  id          String    @id @default(uuid()) @db.Uuid
+  roomId      String    @map("room_id") @db.Uuid
+  /// NULL = pesan sistem / akun dihapus.
+  senderId    String?   @map("sender_id") @db.Uuid
+  /// Dikirim dari Portal atas nama admin (ruang dengan portalMenu).
+  viaPortal   Boolean   @default(false) @map("via_portal")
+  /// TEKS | GAMBAR | VOICE | SISTEM
+  jenis       String    @default("TEKS") @db.VarChar(10)
+  /// Teks terenkripsi (crypto-at-rest).
+  isi         String?   @db.Text
+  fileName    String?   @map("file_name") @db.VarChar(200)
+  fileMime    String?   @map("file_mime") @db.VarChar(60)
+  fileSize    Int?      @map("file_size")
+  fileDurasi  Int?      @map("file_durasi")
+  fileWidth   Int?      @map("file_width")
+  fileHeight  Int?      @map("file_height")
+  mentions    String[]  @default([]) @db.Uuid
+  replyToId   String?   @map("reply_to_id") @db.Uuid
+  pinnedAt    DateTime? @map("pinned_at")
+  pinnedById  String?   @map("pinned_by_id") @db.Uuid
+  deletedAt   DateTime? @map("deleted_at")
+  deletedById String?   @map("deleted_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@index([senderId])
+  @@map("chat_message")
+}
+
+model ChatReport {
+  id              String    @id @default(uuid()) @db.Uuid
+  messageId       String    @map("message_id") @db.Uuid
+  roomId          String    @map("room_id") @db.Uuid
+  reporterId      String    @map("reporter_id") @db.Uuid
+  /// TIDAK_PANTAS | SPAM | BAHAYA | LAINNYA
+  alasan          String    @db.VarChar(20)
+  catatan         String?   @db.VarChar(500)
+  /// BARU | DITINDAK | DIABAIKAN
+  status          String    @default("BARU") @db.VarChar(12)
+  tindakan        String?   @db.VarChar(20)
+  ditanganiOlehId String?   @map("ditangani_oleh_id") @db.Uuid
+  ditanganiAt     DateTime? @map("ditangani_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@unique([messageId, reporterId])
+  @@index([status, createdAt])
+  @@map("chat_report")
 }

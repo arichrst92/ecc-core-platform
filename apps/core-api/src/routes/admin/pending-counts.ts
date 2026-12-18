@@ -46,6 +46,8 @@ pendingCountsRouter.get('/', async (req, res) => {
   if (can('prayer-request')) jobs.prayer = () => prisma.prayerRequest.count({ where: { status: 'BARU', deletedAt: null } });
   if (can('konseling')) jobs.konseling = () => prisma.konselingRequest.count({ where: { status: 'BARU' } });
   // Kabar jemaat tanpa homecell yang belum ditindaklanjuti (masuk ke admin).
+  // Laporan pesan chat yang belum ditindak (2.5.2).
+  if (can('chat-moderasi')) jobs.chatLaporan = () => prisma.chatReport.count({ where: { status: 'BARU' } });
   if (can('kabar-jemaat')) jobs.kabarJemaat = () => prisma.kabarJemaat.count({ where: { ditutupAt: null, homecellId: null, didoakanAt: null, dikunjungiAt: null } });
   if (can('tamu')) {
     jobs.tamu = () =>

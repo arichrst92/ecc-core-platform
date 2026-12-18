@@ -37,6 +37,8 @@ function listLanIps(): string[] {
   return ips;
 }
 
+import { attachChatWs, setChatEnabledCheck } from './lib/chat-ws.js';
+import { chatConfig } from './lib/chat.js';
 async function main() {
   const app = createApp();
   // Kick off background maintenance (refresh-token cleanup, dst).
@@ -47,7 +49,7 @@ async function main() {
   startWaOtpHealth();
   // Worker "Sinkronkan dengan Elsa" (ECC Worship, whisper.cpp).
   startWorshipElsaWorker();
-  app.listen(PORT, HOST, () => {
+  const server = app.listen(PORT, HOST, () => {
     const bind = HOST === '0.0.0.0' ? 'all interfaces' : HOST;
     logger.info(`🚀 ECC Core API listening on ${HOST}:${PORT} (${bind})`);
     logger.info(`📚 API docs: http://localhost:${PORT}/docs`);
@@ -64,6 +66,9 @@ async function main() {
       }
     }
   });
+  // Chat realtime (2.5.2): WebSocket di /chat/ws (saklar darurat = tolak sambungan baru).
+  setChatEnabledCheck(async () => (await chatConfig()).enabled);
+  attachChatWs(server);
 }
 
 main().catch((err) => {

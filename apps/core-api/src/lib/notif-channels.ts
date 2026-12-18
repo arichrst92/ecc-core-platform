@@ -113,6 +113,7 @@ export const NOTIF_CATALOG: NotifCatalogItem[] = [
   I('KEUANGAN_INVITED', 'Undangan dompet keluarga (Catatan Keuangan)', 'other'),
   I('KEUANGAN_INFO', 'Peringatan anggaran & tujuan menabung (Catatan Keuangan)', 'other'),
   I('KABAR_JEMAAT', 'Kabar jemaat (sakit / duka / melahirkan)', 'rohani'),
+  I('CHAT_PERINGATAN', 'Peringatan / dikeluarkan dari ruang chat', 'other'),
 ];
 
 /** Jenis sensitif — isi push dibuat umum di layar kunci (lihat lib/push.ts GENERIC). */

@@ -1024,6 +1024,16 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'bullet',
+        title: 'Chat (Broadcast → Chat)',
+        items: [
+          'Ruang chat otomatis untuk homecell, pelayanan (per cabang + Semua cabang), dan group; chat dengan petugas untuk konseling, prayer request (termasuk pengirim anonim), Kabar Jemaat, Tanya PIC homecell, dan Kritik & saran. Jemaat memakai Els App 2.5.2 (ikon Chat di sebelah lonceng). Tanpa pesan pribadi antar-jemaat; anak < 13 tahun & tamu tidak ikut.',
+          'Di Portal: buka percakapan Anda, balas Kritik & saran / Kabar Jemaat tanpa homecell sebagai "Admin ECC", buat Ruang admin (+ Ruang) dan pesan ke admin lain (Admin). Kirim teks, gambar, voice note.',
+          'Tab Laporan (Role Access "Chat — Laporan & Pengaturan"): pesan yang dilaporkan + 10 pesan sekitarnya → Hapus pesan / Peringatkan / Keluarkan dari ruang / Abaikan. Tab Pengaturan: saklar darurat (matikan chat tanpa update app) & batas ukuran gambar / voice note.',
+          'Berikan Role Access menu Chat & Chat — Laporan & Pengaturan (menu baru).',
+        ],
+      },
+      {
+        kind: 'bullet',
         title: 'Push notifikasi (Broadcast → Push Notifikasi)',
         items: [
           'Mulai Els App 2.5.2, notifikasi lonceng juga dikirim sebagai push ke HP jemaat (walau app tertutup). Atur per jenis di WhatsApp Config → Saluran notifikasi, kolom Push (bawaan mengikuti In-app; jenis bergembok isinya dibuat umum di layar kunci).',
@@ -1035,7 +1045,7 @@ export const SECTIONS: Section[] = [
         kind: 'bullet',
         title: 'Penanda ungu "Els App 2.5.2"',
         items: [
-          'Menu atau bagian Portal bertanda ungu "Els App 2.5.2" (ikon HP) = fitur yang bagian jemaatnya baru ada di Els App 2.5.2: Kabar Jemaat, profil konselor di app, voice note prayer request, dan push notifikasi. Portal sudah bisa dipakai, tetapi jemaat dengan app lama belum bisa memakai / melihatnya sampai memperbarui.',
+          'Menu atau bagian Portal bertanda ungu "Els App 2.5.2" (ikon HP) = fitur yang bagian jemaatnya baru ada di Els App 2.5.2: Kabar Jemaat, profil konselor di app, voice note prayer request, push notifikasi, dan chat. Portal sudah bisa dipakai, tetapi jemaat dengan app lama belum bisa memakai / melihatnya sampai memperbarui.',
           'Penanda hilang sendiri setelah versi 2.5.2 dipublikasikan untuk Android dan iOS di menu App Versions.',
         ],
       },

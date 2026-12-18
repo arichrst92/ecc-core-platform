@@ -91,6 +91,8 @@ export const MENU_CATALOG: MenuItem[] = [
   { key: 'ecc-worship', label: 'ECC Worship', href: '/dashboard/worship', group: 'Broadcast' },
   { key: 'video-channel', label: 'Video Channel', href: '/dashboard/video-channel', group: 'Broadcast' },
   { key: 'announcement', label: 'Announcement', href: '/dashboard/announcement', group: 'Broadcast' },
+  { key: 'chat', label: 'Chat', href: '/dashboard/chat', group: 'Broadcast', approval: 'Read = buka Chat di Portal (percakapan sendiri & percakapan petugas sesuai menu) · Write = buat ruang admin & pesan antar-admin' },
+  { key: 'chat-moderasi', label: 'Chat — Laporan & Pengaturan', href: '/dashboard/chat?tab=laporan', group: 'Broadcast', approval: 'Read = lihat laporan pesan (isi pesan yang dilaporkan + 10 pesan sekitarnya) · Write = tindak laporan, saklar darurat chat & batas ukuran file' },
   { key: 'push-notifikasi', label: 'Push Notifikasi', href: '/dashboard/push-notifikasi', group: 'Broadcast', approval: 'Read = lihat riwayat push · Write = kirim / jadwalkan push ke HP jemaat (Els App 2.5.2+)' },
   { key: 'universal-form', label: 'Universal Form', href: '/dashboard/universal-form', group: 'Broadcast' },
 

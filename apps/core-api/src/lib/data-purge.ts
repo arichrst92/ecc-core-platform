@@ -133,6 +133,9 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
     await tx.pushToken.deleteMany({ where: { jemaatId: j.id } });
     await tx.pushPreference.deleteMany({ where: { jemaatId: j.id } });
     await tx.pushBroadcastOpen.deleteMany({ where: { jemaatId: j.id } });
+    // Chat (2.5.2): keanggotaan dihapus; pesan tetap di ruang tanpa nama pengirim ("Akun dihapus").
+    await tx.chatMember.deleteMany({ where: { jemaatId: j.id } });
+    await tx.chatMessage.updateMany({ where: { senderId: j.id }, data: { senderId: null, isi: null, deletedAt: new Date() } });
     await tx.serviceReview.updateMany({ where: { jemaatId: j.id }, data: { komentar: null, isAnonim: true } });
     await tx.jemaatSertifikat.deleteMany({ where: { jemaatId: j.id } });
     await tx.magicLinkToken.deleteMany({ where: { jemaatId: j.id } });

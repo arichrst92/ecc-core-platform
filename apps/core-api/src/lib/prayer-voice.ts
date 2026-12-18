@@ -85,7 +85,7 @@ export function voiceUpload(): RequestHandler {
     });
 }
 
-async function toM4a(src: string): Promise<string | null> {
+export async function toM4a(src: string): Promise<string | null> {
   const out = src.replace(/\.[a-z0-9]+$/i, '') + '.m4a';
   try {
     await execFileP(process.env.FFMPEG_BIN ?? 'ffmpeg', ['-y', '-v', 'error', '-i', src, '-vn', '-c:a', 'aac', '-b:a', '64k', out], {

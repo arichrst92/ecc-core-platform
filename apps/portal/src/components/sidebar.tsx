@@ -154,6 +154,7 @@ const groups: NavGroup[] = [
       { href: '/dashboard/video-channel', label: 'Video Channel', icon: MonitorPlay, menuKey: 'video-channel' },
       { href: '/dashboard/announcement', label: 'Announcement', icon: BellRing, menuKey: 'announcement' },
       { href: '/dashboard/push-notifikasi', label: 'Push Notifikasi', icon: Smartphone, menuKey: 'push-notifikasi', appVersion: APP_NEXT },
+      { href: '/dashboard/chat', label: 'Chat', icon: MessageCircle, menuKey: 'chat', appVersion: APP_NEXT },
       { href: '/dashboard/universal-form', label: 'Universal Form', icon: ClipboardList, menuKey: 'universal-form' },
     ],
   },

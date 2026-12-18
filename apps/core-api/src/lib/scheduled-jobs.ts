@@ -24,6 +24,7 @@ import { backupEmailTick } from './backup-email.js';
 import { prisma } from '@ecc/database';
 import { checkPushReceipts } from './push.js';
 import { runPushBroadcastJob } from './push-broadcast.js';
+import { syncAllChatRooms } from './chat.js';
 import { sendWaOnce, withJobLock } from './wa-dispatch.js';
 import { geocodeJemaatBatch } from './jemaat-geocode.js';
 import { applyNewComerPromotion } from './onboarding-roles.js';
@@ -589,7 +590,12 @@ export function startScheduledJobs() {
   const h20 = setInterval(() => void pushBcJob(), 60_000);
   const pushRcJob = wrap('push-receipts', () => withJobLock('push-receipts', checkPushReceipts));
   const h21 = setInterval(() => void pushRcJob(), 15 * 60_000);
-  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21]) {
+  // Chat (2.5.2): sinkron ruang kelompok dari keanggotaan + tutup otomatis konseling / Tanya PIC (tiap 30 menit).
+  const chatJob = wrap('chat-sync-rooms', () => withJobLock('chat-sync-rooms', syncAllChatRooms));
+  const c0 = setTimeout(() => void chatJob(), STARTUP_DELAY_MS + 90_000);
+  c0.unref?.();
+  const h22 = setInterval(() => void chatJob(), 30 * 60_000);
+  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22]) {
     h.unref?.();
     intervalHandles.push(h);
   }

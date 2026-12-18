@@ -26,7 +26,7 @@ const SEND_URL = 'https://exp.host/--/api/v2/push/send';
 const RECEIPT_URL = 'https://exp.host/--/api/v2/push/getReceipts';
 
 /** Kategori push (= saluran Android di app, id huruf kecil). */
-export const PUSH_GROUPS = ['REMINDER', 'IBADAH_EVENT', 'FAMILY', 'GROUP_HOMECELL', 'MINISTRY', 'ROHANI', 'KIDS', 'OTHER'] as const;
+export const PUSH_GROUPS = ['REMINDER', 'IBADAH_EVENT', 'FAMILY', 'GROUP_HOMECELL', 'MINISTRY', 'ROHANI', 'KIDS', 'OTHER', 'CHAT'] as const;
 export type PushGroup = (typeof PUSH_GROUPS)[number];
 
 /** Grup katalog Saluran notifikasi → kategori push. */
@@ -165,6 +165,10 @@ type ExpoMessage = {
   badge?: number;
   richContent?: { image: string };
   mutableContent?: boolean;
+  /** Android: menggantikan notifikasi yang masih tampil dengan tag sama (chat: satu per ruang). */
+  tag?: string;
+  /** iOS: menggantikan notifikasi dengan id sama. */
+  collapseId?: string;
 };
 type Ticket = { status: 'ok' | 'error'; id?: string; message?: string; details?: { error?: string } };
 
@@ -265,6 +269,10 @@ export type PushPayload = {
   broadcastId?: string | null;
   /** Tautan luar (push Portal "Tautan") — dibuka di browser dalam app. */
   url?: string | null;
+  /** Satu notifikasi per kunci (chat: per ruang) — notifikasi baru menggantikan yang lama. */
+  collapseKey?: string;
+  /** Judul berbeda per penerima (mis. "HC X · 5 pesan baru"). */
+  titleFor?: Map<string, string>;
 };
 
 /**
@@ -297,7 +305,7 @@ export async function sendPush(recipients: PushRecipient[], p: PushPayload): Pro
         .filter((t) => !muted.has(t.jemaatId))
         .map((t) => ({
           to: t.token,
-          title,
+          title: (p.titleFor?.get(t.jemaatId) ?? title).slice(0, 120),
           body,
           sound: 'default',
           priority: 'high',
@@ -313,6 +321,7 @@ export async function sendPush(recipients: PushRecipient[], p: PushPayload): Pro
           },
           ...(t.platform === 'ios' ? { badge: badge.get(t.jemaatId) ?? 0 } : {}),
           ...(image ? { richContent: { image }, mutableContent: true } : {}),
+          ...(p.collapseKey ? { tag: p.collapseKey, collapseId: p.collapseKey.slice(0, 60) } : {}),
         }));
       out.hp += msgs.length;
       if (msgs.length) {

@@ -11,7 +11,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { BellOff, Flag, ImagePlus, Loader2, Lock, MessageCircle, Mic, Pin, Plus, Power, Search, Send, Square, Trash2, Users, X } from 'lucide-react';
+import { BellOff, Check, Flag, ImagePlus, Loader2, Lock, MessageCircle, Mic, Pencil, Pin, Plus, Power, Search, Send, Square, Trash2, Users, X } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth-store';
 import { useMenuAccess } from '@/lib/use-menu-access';
@@ -42,6 +42,8 @@ type Msg = {
   file: { url: string; thumbUrl: string | null; mime: string | null; size: number | null; durasi: number | null } | null;
   replyTo: { id: string; nama: string; cuplikan: string } | null;
   pinned: boolean;
+  /** Diubah pengirim → "diedit <waktu>". */
+  editedAt?: string | null;
   createdAt: string;
 };
 type RoomDetail = {
@@ -65,6 +67,11 @@ const hari = (iso: string) => {
   if (d.toDateString() === t.toDateString()) return 'Hari ini';
   if (d.toDateString() === y.toDateString()) return 'Kemarin';
   return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: d.getFullYear() === t.getFullYear() ? undefined : 'numeric' });
+};
+/** "14.32" (hari ini) / "12 Des 14.32" — zona waktu browser. */
+const editedLabel = (iso: string) => {
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString() ? jam(iso) : `${d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} ${jam(iso)}`;
 };
 const listTime = (iso: string) => {
   const d = new Date(iso);
@@ -177,11 +184,14 @@ function ChatPane() {
   });
   const onEvent = useCallback(
     (e: { t: string; roomId?: string; message?: Msg; messageId?: string }) => {
-      if (e.t === 'msg' || e.t === 'del' || e.t === 'pin' || e.t === 'read') {
+      if (e.t === 'msg' || e.t === 'edit' || e.t === 'del' || e.t === 'pin' || e.t === 'read') {
         void qc.invalidateQueries({ queryKey: ['chat', 'rooms'] });
         if (e.roomId) {
           if (e.t === 'msg' && e.message) {
             qc.setQueryData<Msg[]>(['chat', 'msgs', e.roomId], (old) => (old && !old.some((m) => m.id === e.message!.id) ? [...old, e.message!] : old));
+          } else if (e.t === 'edit' && e.message) {
+            qc.setQueryData<Msg[]>(['chat', 'msgs', e.roomId], (old) => old?.map((m) => (m.id === e.message!.id ? e.message! : m)));
+            window.dispatchEvent(new CustomEvent('chat-edit', { detail: e.message }));
           } else void qc.invalidateQueries({ queryKey: ['chat', 'msgs', e.roomId] });
           if (e.t !== 'msg') void qc.invalidateQueries({ queryKey: ['chat', 'room', e.roomId] });
         }
@@ -263,6 +273,8 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
   });
   const [text, setText] = useState('');
   const [reply, setReply] = useState<Msg | null>(null);
+  /** Pesan teks sendiri yang sedang diubah. */
+  const [editing, setEditing] = useState<Msg | null>(null);
   /** Pesan lebih lama (di luar 60 terbaru) yang dimuat lewat "Muat pesan sebelumnya". */
   const [older, setOlder] = useState<Msg[]>([]);
   const [olderMore, setOlderMore] = useState(true);
@@ -280,6 +292,35 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
     if (el) el.scrollTop = el.scrollHeight;
     if (msgs.data?.length) markRead();
   }, [msgs.data?.length, markRead]);
+  // Pesan lama (di luar 60 terbaru) ikut diperbarui saat diubah dari HP / tab lain.
+  useEffect(() => {
+    const h = (ev: Event) => {
+      const m = (ev as CustomEvent<Msg>).detail;
+      setOlder((o) => (o.some((x) => x.id === m.id) ? o.map((x) => (x.id === m.id ? m : x)) : o));
+    };
+    window.addEventListener('chat-edit', h);
+    return () => window.removeEventListener('chat-edit', h);
+  }, []);
+  const saveEdit = useMutation({
+    mutationFn: async () => (await apiClient.patch<{ data: Msg }>(`/admin/me/chat/messages/${editing!.id}`, { isi: text })).data.data,
+    onSuccess: (m) => {
+      qc.setQueryData<Msg[]>(['chat', 'msgs', roomId], (old) => old?.map((x) => (x.id === m.id ? m : x)));
+      setOlder((o) => o.map((x) => (x.id === m.id ? m : x)));
+      setEditing(null);
+      setText('');
+      void qc.invalidateQueries({ queryKey: ['chat', 'room', roomId] });
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const submit = () => {
+    if (!text.trim()) return;
+    if (editing) {
+      if (text.trim() === (editing.isi ?? '').trim()) {
+        setEditing(null);
+        setText('');
+      } else if (!saveEdit.isPending) saveEdit.mutate();
+    } else if (!send.isPending) send.mutate();
+  };
   const loadOlder = async () => {
     const first = older[0] ?? msgs.data?.[0];
     if (!first || loadingOlder) return;
@@ -381,6 +422,7 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
     return out;
   }, [list]);
   const muted = !!d?.saya.mutedUntil && new Date(d.saya.mutedUntil).getTime() > Date.now();
+  const canSendHere = !!d?.bisaKirim;
 
   return (
     <>
@@ -440,7 +482,8 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
                 showName={!!d?.ruang}
                 readTick={!d?.ruang && m.self && !!d?.lainDibacaAt && d.lainDibacaAt >= m.createdAt}
                 canMod={!!d?.saya.moderator}
-                onReply={() => setReply(m)}
+                onReply={() => (setEditing(null), setReply(m))}
+                onEdit={canSendHere ? () => (setReply(null), setEditing(m), setText(m.isi ?? '')) : undefined}
                 onAct={(what) => act.mutate({ id: m.id, what })}
               />
             ))}
@@ -453,6 +496,17 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
         </div>
       ) : (
         <div className="border-t border-neutral-100 px-3 py-2 space-y-1.5">
+          {editing ? (
+            <div className="text-xs bg-brand-50 border border-brand-100 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
+              <Pencil className="w-3.5 h-3.5 text-brand-700 shrink-0" />
+              <span className="flex-1 truncate">
+                <b className="text-brand-800">Mengubah pesan:</b> {editing.isi}
+              </span>
+              <button onClick={() => (setEditing(null), setText(''))} title="Batal ubah">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : null}
           {reply ? (
             <div className="text-xs bg-neutral-100 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
               <span className="flex-1 truncate">
@@ -477,9 +531,13 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && text.trim() && !send.isPending) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && text.trim()) {
                     e.preventDefault();
-                    send.mutate();
+                    submit();
+                  }
+                  if (e.key === 'Escape' && editing) {
+                    setEditing(null);
+                    setText('');
                   }
                 }}
                 rows={1}
@@ -488,9 +546,14 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
                 className="flex-1 resize-none max-h-32 px-3 py-2 border border-neutral-300 rounded-2xl text-sm"
               />
             )}
-            {text.trim() && !rec ? (
-              <button onClick={() => send.mutate()} disabled={send.isPending} className="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center">
-                <Send className="w-4 h-4" />
+            {(text.trim() || editing) && !rec ? (
+              <button
+                onClick={submit}
+                disabled={send.isPending || saveEdit.isPending || !text.trim()}
+                title={editing ? 'Simpan perubahan' : 'Kirim'}
+                className="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center disabled:opacity-50"
+              >
+                {editing ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4" />}
               </button>
             ) : rec ? (
               <button onClick={() => (rec.stop(), setRec(null))} className="w-10 h-10 rounded-full bg-red-600 text-white flex items-center justify-center" title="Berhenti & kirim">
@@ -508,7 +571,23 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
   );
 }
 
-function Bubble({ m, showName, readTick, canMod, onReply, onAct }: { m: Msg; showName: boolean; readTick: boolean; canMod: boolean; onReply: () => void; onAct: (w: 'pin' | 'unpin' | 'delete') => void }) {
+function Bubble({
+  m,
+  showName,
+  readTick,
+  canMod,
+  onReply,
+  onEdit,
+  onAct,
+}: {
+  m: Msg;
+  showName: boolean;
+  readTick: boolean;
+  canMod: boolean;
+  onReply: () => void;
+  onEdit?: () => void;
+  onAct: (w: 'pin' | 'unpin' | 'delete') => void;
+}) {
   const [report, setReport] = useState(false);
   if (m.jenis === 'SISTEM')
     return (
@@ -552,6 +631,11 @@ function Bubble({ m, showName, readTick, canMod, onReply, onAct }: { m: Msg; sho
                 Balas
               </button>
             ) : null}
+            {m.self && m.jenis === 'TEKS' && !m.deleted && onEdit ? (
+              <button onClick={onEdit} className="hover:underline inline-flex items-center gap-0.5">
+                <Pencil className="w-3 h-3" /> Ubah
+              </button>
+            ) : null}
             {canMod && !m.deleted ? (
               <button onClick={() => onAct(m.pinned ? 'unpin' : 'pin')} className="hover:underline">
                 {m.pinned ? 'Lepas sematan' : 'Sematkan'}
@@ -569,6 +653,11 @@ function Bubble({ m, showName, readTick, canMod, onReply, onAct }: { m: Msg; sho
             ) : null}
           </span>
           {m.pinned ? <Pin className="w-3 h-3" /> : null}
+          {m.editedAt && !m.deleted ? (
+            <span className="italic" title={`Diubah ${new Date(m.editedAt).toLocaleString('id-ID')}`}>
+              diedit {editedLabel(m.editedAt)} ·
+            </span>
+          ) : null}
           {jam(m.createdAt)}
           {m.self && !showName ? <span>{readTick ? '✓✓' : '✓'}</span> : null}
         </div>

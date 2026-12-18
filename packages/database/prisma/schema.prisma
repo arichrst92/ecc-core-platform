@@ -5558,6 +5558,8 @@ model ChatMessage {
   pinnedById  String?   @map("pinned_by_id") @db.Uuid
   deletedAt   DateTime? @map("deleted_at")
   deletedById String?   @map("deleted_by_id") @db.Uuid
+  /// Terakhir diubah pengirim (pesan teks; tanpa batas waktu). Isi lama tidak disimpan.
+  editedAt    DateTime? @map("edited_at")
   createdAt   DateTime  @default(now()) @map("created_at")
 
   room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)

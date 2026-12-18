@@ -429,6 +429,8 @@ export function serializeMessage(
         }
       : null,
     pinned: !!m.pinnedAt && !deleted,
+    /** Diubah pengirim (ISO UTC) — app & Portal menampilkan "diedit <jam>". */
+    editedAt: !deleted && m.editedAt ? m.editedAt.toISOString() : null,
     createdAt: m.createdAt.toISOString(),
   };
 }

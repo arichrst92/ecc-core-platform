@@ -13,6 +13,7 @@
  *   POST   /rooms/:id/read
  *   POST   /rooms/:id/mute               { sampai: '8j' | '1m' | 'selalu' | null }
  *   POST   /messages/:id/pin | /unpin    (moderator, maks 3)
+ *   PATCH  /messages/:id                 { isi } ubah pesan teks sendiri (tanpa batas waktu → editedAt)
  *   DELETE /messages/:id                 (pengirim / moderator)
  *   POST   /messages/:id/report          { alasan, catatan? }
  *
@@ -42,6 +43,7 @@ import {
   defTanyaPic,
   ensureMyRooms,
   isModerator,
+  membersMap,
   peopleOf,
   postMessage,
   preview,
@@ -49,11 +51,13 @@ import {
   roomAudience,
   roomTitle,
   serializeMany,
+  serializeMessage,
   unreadTotal,
   upsertRoom,
 } from '../../lib/chat.js';
 import { chatUpload, deleteChatFile, saveChatFile } from '../../lib/chat-files.js';
 import { hasMenuAccessFor } from '../../middleware/require-menu.js';
+import { encryptText } from '../../lib/crypto-at-rest.js';
 import { scheduleBadgeSync } from '../../lib/push.js';
 
 export const meChatRouter = Router();
@@ -374,6 +378,35 @@ for (const [path, pin] of [['pin', true], ['unpin', false]] as const) {
     res.json({ success: true, data: { ok: true } });
   });
 }
+
+meChatRouter.patch('/messages/:id', async (req, res) => {
+  await assertChatOn();
+  const { jid, msg, a } = await loadMsg(req);
+  if (msg.senderId !== jid) throw Forbidden('Anda hanya bisa mengubah pesan sendiri.');
+  if (msg.deletedAt) throw BadRequest('Pesan sudah dihapus.');
+  if (msg.jenis !== 'TEKS') throw BadRequest('Hanya pesan teks yang bisa diubah. Gambar / voice note: hapus lalu kirim ulang.');
+  if (!canSend(a)) throw Forbidden(a.room.ditutupAt ? 'Percakapan ini sudah ditutup.' : 'Anda tidak bisa mengubah pesan di sini.');
+  const { isi } = z.object({ isi: z.string().max(4000) }).parse(req.body ?? {});
+  const teks = isi.trim();
+  if (!teks) throw BadRequest('Pesan kosong. Untuk menghapus, pakai Hapus.');
+  const updated = await prisma.chatMessage.update({
+    where: { id: msg.id },
+    data: { isi: (encryptText(teks) as string) ?? teks, editedAt: new Date() },
+  });
+  // Realtime: tiap anggota mendapat bentuk pesan sesuai sudut pandangnya (anonim). Tanpa push baru.
+  const [{ map: members }, people, replies] = await Promise.all([
+    membersMap(msg.roomId),
+    peopleOf([updated.senderId]),
+    updated.replyToId ? prisma.chatMessage.findMany({ where: { id: updated.replyToId } }) : Promise.resolve([]),
+  ]);
+  const repMap = new Map(replies.map((r) => [r.id, r]));
+  for (const r of replies) if (r.senderId && !people.has(r.senderId)) for (const [k, v] of await peopleOf([r.senderId])) people.set(k, v);
+  const ctx = (viewerId: string) => ({ viewerId, room: a.room, members, people, replies: repMap });
+  for (const id of new Set([...(await roomAudience(msg.roomId)), jid])) {
+    emitTo([id], { t: 'edit', roomId: msg.roomId, message: serializeMessage(updated, ctx(id)) });
+  }
+  res.json({ success: true, data: serializeMessage(updated, ctx(jid)) });
+});
 
 meChatRouter.delete('/messages/:id', async (req, res) => {
   const { jid, msg, a } = await loadMsg(req);

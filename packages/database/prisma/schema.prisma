@@ -5444,8 +5444,15 @@ model PushBroadcast {
   /// AUTO (gambar tujuan) | UPLOAD | NONE
   gambarMode     String    @default("AUTO") @map("gambar_mode") @db.VarChar(10)
   gambarUrl      String?   @map("gambar_url") @db.Text
+  /// Penerima seperti Announcement: ALL (semua pemakai Els App) | FILTER (saringan di bawah).
+  audienceMode   String    @default("ALL") @map("audience_mode") @db.VarChar(10)
+  /// OR = cocok salah satu saringan | AND = cocok semua saringan yang diisi.
+  combine        String    @default("OR") @db.VarChar(3)
   cabangIds      String[]  @default([]) @map("cabang_ids") @db.Uuid
-  /// SEMUA | JEMAAT_TETAP | NEW_COMER | PELAYAN | ORTU_CKIDS
+  areaIds        String[]  @default([]) @map("area_ids") @db.Uuid
+  homecellIds    String[]  @default([]) @map("homecell_ids") @db.Uuid
+  jemaatIds      String[]  @default([]) @map("jemaat_ids") @db.Uuid
+  /// Lama (sebelum saringan seperti Announcement) — tidak dipakai lagi.
   kelompok       String    @default("SEMUA") @db.VarChar(20)
   jadwalAt       DateTime? @map("jadwal_at")
   /// TERJADWAL | MENGIRIM | TERKIRIM | DIBATALKAN | GAGAL
@@ -5455,7 +5462,7 @@ model PushBroadcast {
   terkirim       Int       @default(0)
   gagal          Int       @default(0)
   dibuka         Int       @default(0)
-  /// Asal: PORTAL | ANNOUNCEMENT (announcementId di tujuanId)
+  /// Asal: PORTAL | ANNOUNCEMENT | EVENT (id sumber di tujuanId)
   sumber         String    @default("PORTAL") @db.VarChar(15)
   dibuatOlehId   String?   @map("dibuat_oleh_id") @db.Uuid
   dibuatOlehNama String?   @map("dibuat_oleh_nama") @db.VarChar(150)

@@ -22,10 +22,11 @@ interface Targets {
   jemaat: { id: string; nama: string; kode: string | null; cabang: string | null }[];
 }
 
-export function useTargets(q = '') {
+/** `base` = endpoint pemilik menu (Announcement / Push Notifikasi) — isi pilihannya sama. */
+export function useTargets(q = '', base = '/admin/announcement') {
   return useQuery({
-    queryKey: ['announcement-targets', q],
-    queryFn: async () => (await apiClient.get<{ data: Targets }>('/admin/announcement/targets', { params: { q: q || undefined } })).data.data,
+    queryKey: ['announcement-targets', base, q],
+    queryFn: async () => (await apiClient.get<{ data: Targets }>(`${base}/targets`, { params: { q: q || undefined } })).data.data,
     staleTime: q ? 30_000 : 5 * 60_000,
   });
 }
@@ -138,10 +139,10 @@ export function ChipSelect({
 }
 
 /** Pencarian jemaat (server, debounce). */
-export function useJemaatSearch() {
+export function useJemaatSearch(base = '/admin/announcement') {
   const [q, setQ] = useState('');
   const dq = useDebounce(q, 300);
-  const res = useTargets(dq.trim().length >= 2 ? dq.trim() : '');
+  const res = useTargets(dq.trim().length >= 2 ? dq.trim() : '', base);
   const options: TargetOption[] =
     dq.trim().length >= 2 ? (res.data?.jemaat ?? []).map((j) => ({ id: j.id, nama: j.nama, sub: [j.kode, j.cabang].filter(Boolean).join(' · ') })) : [];
   return { setQ, options, loading: res.isFetching && dq.trim().length >= 2 };

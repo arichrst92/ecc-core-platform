@@ -9,6 +9,7 @@ import { KIDS_POINT_VIA, KIDS_POINT_VIA_LABEL, type KidsPointVia } from '@ecc/sh
 import { apiClient } from '@/lib/api-client';
 import { todayYmd } from '@/lib/dates';
 import { MarkdownEditor } from '@/components/announcement/markdown-editor';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 
 export type EventFormValues = {
   judul: string;
@@ -53,6 +54,8 @@ export type EventFormValues = {
   checkinTutupMenit?: number | string | null;
   checkinTutupAcuan?: 'START' | 'END' | '' | null;
   isPublished?: boolean;
+  /** Push (2.5.2): kirim push notifikasi saat event baru dipublish (dibaca server, tidak disimpan). */
+  kirimPush?: boolean;
   // Syarat role untuk daftar (salah satu cocok) + role yang diberikan ke peserta.
   // Tidak dikirim (undefined) kalau data role event belum termuat — supaya
   // edit dari list tidak menghapus syarat yang sudah ada.
@@ -1079,6 +1082,20 @@ export function EventFormModal({
               />
               <span className="text-sm text-neutral-700">Publish event sekarang</span>
             </label>
+            {/* Push (2.5.2): hanya saat event baru dipublish (belum pernah dipublish sebelumnya). */}
+            {values.isPublished && !(isEdit && (defaultValues as { isPublished?: boolean } | undefined)?.isPublished) ? (
+              <label className="flex items-start gap-2 cursor-pointer ml-6 -mt-1">
+                <input type="checkbox" checked={!!values.kirimPush} onChange={(e) => patch({ kirimPush: e.target.checked })} className="w-4 h-4 mt-0.5 accent-brand-500" />
+                <span className="text-sm text-neutral-700">
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    Kirim push notifikasi ke jemaat <AppVersionBadge compact />
+                  </span>
+                  <span className="block text-xs text-neutral-500">
+                    Ke HP jemaat yang bisa melihat event ini (cabang event / audiens pelayanan), juga tercatat di lonceng app. Riwayatnya ada di Broadcast → Push Notifikasi.
+                  </span>
+                </span>
+              </label>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap justify-end gap-2 px-4 sm:px-6 py-4 border-t border-neutral-100 bg-neutral-50 rounded-b-2xl">

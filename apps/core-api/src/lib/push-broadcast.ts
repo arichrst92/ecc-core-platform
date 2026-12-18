@@ -1,76 +1,43 @@
 /**
  * Push dari Portal (Broadcast → Push Notifikasi) & centang "Kirim juga sebagai
- * push" di Announcement. Penerima = jemaat aktif (bukan tamu) di cabang terpilih
- * + kelompok. Setiap penerima juga mendapat notifikasi di lonceng (tipe
+ * push" di Announcement / saat event dipublish. Penerima = saringan seperti Announcement
+ * (semua pemakai Els App / cabang · area · homecell · jemaat, OR / AND; tanpa tamu). Setiap penerima juga mendapat notifikasi di lonceng (tipe
  * ANNOUNCEMENT — app lama ikut menampilkan); push hanya sampai ke HP 2.5.2+ yang
  * mengizinkan & tidak mematikan kategori "Pengumuman & lainnya".
  */
-import { prisma, type Prisma } from '@ecc/database';
+import { prisma } from '@ecc/database';
 import { logger } from './logger.js';
 import { pushImageUrl, sendPush } from './push.js';
-import { KIDS_MAX_AGE } from './reservasi-window.js';
+import { audienceWhere as announcementAudienceWhere, type AudienceInput } from './announcement.js';
 
 export const PUSH_TUJUAN = ['BERANDA', 'ANNOUNCEMENT', 'IBADAH', 'EVENT', 'NEWS', 'TAUTAN'] as const;
 export type PushTujuan = (typeof PUSH_TUJUAN)[number];
-export const PUSH_KELOMPOK = ['SEMUA', 'JEMAAT_TETAP', 'NEW_COMER', 'PELAYAN', 'ORTU_CKIDS'] as const;
-export type PushKelompok = (typeof PUSH_KELOMPOK)[number];
-export const PUSH_KELOMPOK_LABEL: Record<PushKelompok, string> = {
-  SEMUA: 'Semua jemaat',
-  JEMAAT_TETAP: 'Jemaat tetap',
-  NEW_COMER: 'New Comer',
-  PELAYAN: 'Pelayan',
-  ORTU_CKIDS: 'Orang tua CKids',
-};
+/** Penerima push = sama persis dengan Announcement (tanpa tamu — tamu tidak memakai Els App). */
+export type PushAudience = Pick<AudienceInput, 'audienceMode' | 'combine' | 'cabangIds' | 'areaIds' | 'homecellIds' | 'jemaatIds'>;
+export const audienceOf = (b: { audienceMode: string; combine: string; cabangIds: string[]; areaIds: string[]; homecellIds: string[]; jemaatIds: string[] }): PushAudience => ({
+  audienceMode: b.audienceMode === 'FILTER' ? 'FILTER' : 'ALL',
+  combine: b.combine === 'AND' ? 'AND' : 'OR',
+  cabangIds: b.cabangIds,
+  areaIds: b.areaIds,
+  homecellIds: b.homecellIds,
+  jemaatIds: b.jemaatIds,
+});
 
-async function newComerRoleOr(): Promise<Prisma.JemaatRoleWhereInput[]> {
-  const rules = await prisma.onboardingRoleRule.findMany({ where: { jenis: 'NEW_COMER' }, select: { roleId: true, subRoleId: true, subRoleStatusId: true } });
-  return rules.map((r) => ({ roleId: r.roleId, subRoleId: r.subRoleId, ...(r.subRoleStatusId ? { subRoleStatusId: r.subRoleStatusId } : {}) }));
+/** Ringkasan penerima untuk riwayat ("Semua pemakai Els App" / "Saring: 2 cabang · 1 area (OR)"). */
+export function audienceLabel(a: PushAudience): string {
+  if (a.audienceMode === 'ALL') return 'Semua pemakai Els App';
+  const parts = [
+    a.cabangIds.length ? `${a.cabangIds.length} cabang` : null,
+    a.areaIds.length ? `${a.areaIds.length} area` : null,
+    a.homecellIds.length ? `${a.homecellIds.length} homecell` : null,
+    a.jemaatIds.length ? `${a.jemaatIds.length} jemaat` : null,
+  ].filter(Boolean);
+  return `Saring: ${parts.join(' · ') || '—'}${parts.length > 1 ? ` (${a.combine === 'AND' ? 'semua' : 'salah satu'})` : ''}`;
 }
 
-/** Orang tua / wali anak ≤ KIDS_MAX_AGE (primaryGuardian + relasi Ayah/Ibu/Wali). */
-async function ortuCkidsIds(cabangIds: string[]): Promise<string[]> {
-  const minLahir = new Date();
-  minLahir.setFullYear(minLahir.getFullYear() - KIDS_MAX_AGE - 1);
-  const kids = await prisma.jemaat.findMany({
-    where: { isActive: true, tanggalLahir: { gt: minLahir }, ...(cabangIds.length ? { cabangId: { in: cabangIds } } : {}) },
-    select: { id: true, primaryGuardianId: true },
-  });
-  const ids = new Set(kids.map((k) => k.primaryGuardianId).filter((x): x is string => !!x));
-  const kidIds = kids.map((k) => k.id);
-  for (let i = 0; i < kidIds.length; i += 5000) {
-    const rel = await prisma.jemaatRelasi.findMany({
-      where: { jemaatId: { in: kidIds.slice(i, i + 5000) }, tipeRelasi: { nama: { in: ['Ayah', 'Ibu', 'Wali'] } } },
-      select: { jemaatTerkaitId: true },
-    });
-    for (const r of rel) ids.add(r.jemaatTerkaitId);
-  }
-  return [...ids];
-}
-
-/** Filter jemaat penerima (tanpa syarat punya HP). */
-export async function audienceWhere(cabangIds: string[], kelompok: PushKelompok): Promise<Prisma.JemaatWhereInput> {
-  const base: Prisma.JemaatWhereInput = { isActive: true, isTamu: false, ...(cabangIds.length ? { cabangId: { in: cabangIds } } : {}) };
-  switch (kelompok) {
-    case 'NEW_COMER': {
-      const or = await newComerRoleOr();
-      return or.length ? { ...base, jemaatRoles: { some: { isActive: true, OR: or } } } : { id: { in: [] } };
-    }
-    case 'JEMAAT_TETAP': {
-      const or = await newComerRoleOr();
-      return or.length ? { ...base, NOT: { jemaatRoles: { some: { isActive: true, OR: or } } } } : base;
-    }
-    case 'PELAYAN':
-      return { ...base, jemaatPelayanan: { some: { isActive: true, pelayanan: { isActive: true } } } };
-    case 'ORTU_CKIDS':
-      return { ...base, id: { in: await ortuCkidsIds(cabangIds) } };
-    default:
-      return base;
-  }
-}
-
-/** Perkiraan penerima: jemaat & HP (tanpa yang mematikan kategori Pengumuman). */
-export async function estimateAudience(cabangIds: string[], kelompok: PushKelompok) {
-  const where = await audienceWhere(cabangIds, kelompok);
+/** Perkiraan penerima: jemaat (lonceng) & HP (tanpa yang mematikan kategori Pengumuman). */
+export async function estimateAudience(a: PushAudience) {
+  const where = announcementAudienceWhere({ ...a, tamuKategori: [] });
   const muted = (await prisma.pushPreference.findMany({ where: { mutedGroups: { has: 'OTHER' } }, select: { jemaatId: true } })).map((m) => m.jemaatId);
   const [jemaat, hp, jemaatHp] = await Promise.all([
     prisma.jemaat.count({ where }),
@@ -122,7 +89,7 @@ export async function sendBroadcast(id: string): Promise<void> {
     const t = await resolveTujuan(b.tujuanJenis as PushTujuan, b.tujuanId, b.tujuanUrl);
     const rawImage = b.gambarMode === 'NONE' ? null : b.gambarMode === 'UPLOAD' ? b.gambarUrl : t.image;
     const image = await pushImageUrl(rawImage);
-    const where = await audienceWhere(b.cabangIds, b.kelompok as PushKelompok);
+    const where = announcementAudienceWhere({ ...audienceOf(b), tamuKategori: [] });
     const people = (await prisma.jemaat.findMany({ where, select: { id: true } })).map((p) => p.id);
     let terkirim = 0;
     let gagal = 0;
@@ -235,4 +202,73 @@ export async function pushAnnouncement(
     failed += r.failed;
   }
   await prisma.pushBroadcast.update({ where: { id: rec.id }, data: { status: 'TERKIRIM', sentAt: new Date(), jumlahHp: hp, terkirim: ok, gagal: failed } });
+}
+
+/**
+ * Event baru dipublish + centang "Kirim push" di Portal: push ke jemaat yang bisa melihat event
+ * (cabang event / semua cabang sinode / seluruh pemakai Els App; event khusus pelayanan →
+ * anggota pelayanan itu). Ketuk → detail event.
+ */
+export async function pushEventPublished(eventId: string, olehJemaatId: string | null): Promise<string | null> {
+  const ev = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: {
+      id: true, judul: true, tanggalMulai: true, jamMulai: true, lokasi: true, cabangId: true, sinodeId: true, isPublished: true,
+      cabang: { select: { nama: true } },
+      audiencePelayanan: { select: { pelayananId: true, minLevel: true, cabangId: true } },
+    },
+  });
+  if (!ev?.isPublished) return null;
+  let cabangIds: string[] = ev.cabangId ? [ev.cabangId] : ev.sinodeId ? (await prisma.cabangGereja.findMany({ where: { sinodeId: ev.sinodeId, isActive: true }, select: { id: true } })).map((c) => c.id) : [];
+  let jemaatIds: string[] = [];
+  if (ev.audiencePelayanan.length) {
+    const ids = new Set<string>();
+    for (const r of ev.audiencePelayanan) {
+      const ms = await prisma.jemaatPelayanan.findMany({
+        where: {
+          pelayananId: r.pelayananId,
+          isActive: true,
+          ...(r.minLevel != null ? { pelayananRole: { level: { gte: r.minLevel } } } : {}),
+          jemaat: { ...(r.cabangId ? { cabangId: r.cabangId } : cabangIds.length ? { cabangId: { in: cabangIds } } : {}) },
+        },
+        select: { jemaatId: true },
+      });
+      for (const m of ms) ids.add(m.jemaatId);
+    }
+    jemaatIds = [...ids];
+    cabangIds = [];
+    if (!jemaatIds.length) return null;
+  }
+  const audience: PushAudience = {
+    audienceMode: cabangIds.length || jemaatIds.length ? 'FILTER' : 'ALL',
+    combine: 'OR',
+    cabangIds,
+    areaIds: [],
+    homecellIds: [],
+    jemaatIds,
+  };
+  // Tanggal event = tanggal kalender (kolom @db.Date) + jam dinding cabang → tanpa geser zona.
+  const tgl = ev.tanggalMulai.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const isi = [tgl + (ev.jamMulai ? `, ${ev.jamMulai}` : ''), ev.lokasi, ev.cabang?.nama].filter(Boolean).join(' · ');
+  const oleh = olehJemaatId ? await prisma.jemaat.findUnique({ where: { id: olehJemaatId }, select: { namaLengkap: true } }) : null;
+  const est = await estimateAudience(audience);
+  const row = await prisma.pushBroadcast.create({
+    data: {
+      judul: `Event baru: ${ev.judul}`.slice(0, 60),
+      isi: `${isi}. Ketuk untuk melihat & mendaftar.`.slice(0, 180),
+      tujuanJenis: 'EVENT',
+      tujuanId: ev.id,
+      tujuanLabel: ev.judul.slice(0, 200),
+      gambarMode: 'AUTO',
+      ...audience,
+      status: 'TERJADWAL',
+      jumlahJemaat: est.jemaat,
+      jumlahHp: est.hp,
+      sumber: 'EVENT',
+      dibuatOlehId: null,
+      dibuatOlehNama: oleh?.namaLengkap ?? null,
+    },
+  });
+  void sendBroadcast(row.id);
+  return row.id;
 }

@@ -1037,7 +1037,8 @@ export const SECTIONS: Section[] = [
         title: 'Push notifikasi (Broadcast → Push Notifikasi)',
         items: [
           'Mulai Els App 2.5.2, notifikasi lonceng juga dikirim sebagai push ke HP jemaat (walau app tertutup). Atur per jenis di WhatsApp Config → Saluran notifikasi, kolom Push (bawaan mengikuti In-app; jenis bergembok isinya dibuat umum di layar kunci).',
-          'Kirim push langsung: Broadcast → Push Notifikasi → isi judul & isi, pilih tujuan saat diketuk, gambar, penerima (cabang + kelompok), lalu Kirim atau Jadwalkan. Coba dulu dengan "Kirim tes ke HP saya". Riwayat menampilkan jumlah HP terkirim & dibuka.',
+          'Kirim push langsung: Broadcast → Push Notifikasi → isi judul & isi (teks biasa, judul ≤ 60 & isi ≤ 180 karakter), pilih tujuan saat diketuk, gambar, penerima (sama dengan Announcement: semua pemakai Els App atau saring cabang / area / homecell / jemaat), lalu Kirim atau Jadwalkan. Coba dulu dengan "Kirim tes ke HP saya". Riwayat menampilkan jumlah HP terkirim & dibuka.',
+          'Event: saat membuat / mengubah event dan mencentang "Publish event sekarang", centang "Kirim push notifikasi ke jemaat" untuk mengabarkan event baru ke HP jemaat yang bisa melihat event itu.',
           'Announcement: centang kanal "Kirim juga sebagai push". Menu Push Notifikasi perlu diberi Role Access (menu baru).',
         ],
       },

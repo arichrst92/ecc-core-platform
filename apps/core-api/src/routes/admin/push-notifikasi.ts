@@ -2,7 +2,8 @@
  * Portal → Broadcast → Push Notifikasi (/admin/push-notifikasi, menu 'push-notifikasi').
  *
  *   GET  /                 riwayat (50 terbaru) + meta { hpAktif, jemaatHp, bulanIni, rataDibuka }
- *   GET  /estimate         ?cabangIds=a,b&kelompok= → { jemaat, hp, jemaatHp }
+ *   GET  /targets?q=       pilihan penerima (sama dengan Announcement)
+ *   POST /estimate         { audience } → { jemaat, hp, jemaatHp, sample }
  *   GET  /tujuan           ?jenis=ANNOUNCEMENT|EVENT|NEWS|IBADAH&q= → pilihan tujuan
  *   POST /gambar           unggah gambar (multipart "file") → { url } (2:1, webp)
  *   POST /                 kirim sekarang / jadwalkan
@@ -22,16 +23,8 @@ import { flexImageUpload } from '../../lib/image-upload.js';
 import { assertRasterImage } from '../../lib/image-sniff.js';
 import { PUBLIC_UPLOADS_PREFIX, UPLOADS_DIR, ensureDir } from '../../lib/storage.js';
 import { pushImageUrl, sendPush } from '../../lib/push.js';
-import {
-  PUSH_KELOMPOK,
-  PUSH_KELOMPOK_LABEL,
-  PUSH_TUJUAN,
-  estimateAudience,
-  resolveTujuan,
-  sendBroadcast,
-  type PushKelompok,
-  type PushTujuan,
-} from '../../lib/push-broadcast.js';
+import { PUSH_TUJUAN, audienceLabel, audienceOf, estimateAudience, resolveTujuan, sendBroadcast, type PushTujuan } from '../../lib/push-broadcast.js';
+import { audienceTargets, previewAudience } from '../../lib/announcement.js';
 
 export const pushNotifikasiRouter = Router();
 const R = requireMenu('push-notifikasi');
@@ -47,30 +40,31 @@ pushNotifikasiRouter.get('/', R, async (_req, res) => {
   ]);
   const withHp = bulan.filter((b) => b.terkirim > 0);
   const rataDibuka = withHp.length ? Math.round((withHp.reduce((s, b) => s + b.dibuka / b.terkirim, 0) / withHp.length) * 100) : null;
-  const cabIds = [...new Set(rows.flatMap((r) => r.cabangIds))];
-  const cabs = new Map((await prisma.cabangGereja.findMany({ where: { id: { in: cabIds } }, select: { id: true, nama: true } })).map((c) => [c.id, c.nama]));
   res.json({
     success: true,
-    data: rows.map((r) => ({
-      ...r,
-      cabangNama: r.cabangIds.map((id) => cabs.get(id) ?? '—'),
-      kelompokLabel: PUSH_KELOMPOK_LABEL[r.kelompok as PushKelompok] ?? r.kelompok,
-    })),
+    data: rows.map((r) => ({ ...r, penerimaLabel: audienceLabel(audienceOf(r)) })),
     meta: { hpAktif, jemaatHp, bulanIni: bulan.length, rataDibuka },
   });
 });
 
-const listIds = (v: unknown) =>
-  typeof v === 'string' && v
-    ? v
-        .split(',')
-        .map((x) => x.trim())
-        .filter((x) => /^[0-9a-f-]{36}$/i.test(x))
-    : [];
+const audienceSchema = z.object({
+  audienceMode: z.enum(['ALL', 'FILTER']).default('ALL'),
+  combine: z.enum(['OR', 'AND']).default('OR'),
+  cabangIds: z.array(z.string().uuid()).max(200).default([]),
+  areaIds: z.array(z.string().uuid()).max(500).default([]),
+  homecellIds: z.array(z.string().uuid()).max(1000).default([]),
+  jemaatIds: z.array(z.string().uuid()).max(2000).default([]),
+});
 
-pushNotifikasiRouter.get('/estimate', R, async (req, res) => {
-  const kelompok = z.enum(PUSH_KELOMPOK).catch('SEMUA').parse(req.query.kelompok);
-  res.json({ success: true, data: await estimateAudience(listIds(req.query.cabangIds), kelompok) });
+pushNotifikasiRouter.get('/targets', R, async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  res.json({ success: true, data: await audienceTargets(q) });
+});
+
+pushNotifikasiRouter.post('/estimate', R, async (req, res) => {
+  const a = audienceSchema.parse(req.body?.audience ?? req.body ?? {});
+  const [est, prev] = await Promise.all([estimateAudience(a), previewAudience({ ...a, tamuKategori: [] }, 50)]);
+  res.json({ success: true, data: { ...est, sample: prev.sample } });
 });
 
 pushNotifikasiRouter.get('/tujuan', R, async (req, res) => {
@@ -120,8 +114,7 @@ const bodySchema = z.object({
   tujuanUrl: z.string().trim().max(500).nullish(),
   gambarMode: z.enum(['AUTO', 'UPLOAD', 'NONE']).default('AUTO'),
   gambarUrl: z.string().trim().max(500).nullish(),
-  cabangIds: z.array(z.string().uuid()).max(200).default([]),
-  kelompok: z.enum(PUSH_KELOMPOK).default('SEMUA'),
+  audience: audienceSchema.default({}),
   jadwalAt: z.string().datetime().nullish(),
 });
 
@@ -142,8 +135,8 @@ pushNotifikasiRouter.post('/', W, async (req, res) => {
   const t = await validate(b);
   const jadwalAt = b.jadwalAt ? new Date(b.jadwalAt) : null;
   if (jadwalAt && jadwalAt.getTime() < Date.now() - 60_000) throw BadRequest('Waktu jadwal sudah lewat.');
-  const est = await estimateAudience(b.cabangIds, b.kelompok);
-  if (!est.jemaat) throw BadRequest('Tidak ada jemaat yang cocok dengan penerima ini.');
+  const est = await estimateAudience(b.audience);
+  if (!est.jemaat) throw BadRequest('Tidak ada pemakai Els App yang cocok dengan penerima ini.');
   const oleh = req.user.jemaatId ? await prisma.jemaat.findUnique({ where: { id: req.user.jemaatId }, select: { namaLengkap: true } }) : null;
   const row = await prisma.pushBroadcast.create({
     data: {
@@ -155,8 +148,7 @@ pushNotifikasiRouter.post('/', W, async (req, res) => {
       tujuanLabel: t.label.slice(0, 200),
       gambarMode: b.gambarMode,
       gambarUrl: b.gambarMode === 'UPLOAD' ? (b.gambarUrl ?? null) : null,
-      cabangIds: b.cabangIds,
-      kelompok: b.kelompok,
+      ...b.audience,
       jadwalAt,
       status: 'TERJADWAL',
       jumlahJemaat: est.jemaat,
@@ -166,7 +158,7 @@ pushNotifikasiRouter.post('/', W, async (req, res) => {
     },
   });
   if (!jadwalAt) void sendBroadcast(row.id);
-  audit(req, { action: 'CREATE', resource: 'push_broadcast', resourceId: row.id, resourceLabel: `Push: ${b.judul}`, metadata: { jadwalAt, cabangIds: b.cabangIds, kelompok: b.kelompok, perkiraanHp: est.hp } });
+  audit(req, { action: 'CREATE', resource: 'push_broadcast', resourceId: row.id, resourceLabel: `Push: ${b.judul}`, metadata: { jadwalAt, penerima: audienceLabel(b.audience), perkiraanHp: est.hp } });
   res.status(201).json({ success: true, data: row, message: jadwalAt ? 'Push dijadwalkan.' : `Push sedang dikirim ke ±${est.hp} HP.` });
 });
 

@@ -453,3 +453,26 @@ export async function announcementStats(ids: string[]) {
 export function emptyStats() {
   return { inApp: 0, read: 0, wa: { sent: 0, failed: 0, pending: 0, skipped: 0 }, email: { sent: 0, failed: 0, pending: 0, skipped: 0 } };
 }
+
+/** Pilihan penerima (cabang, area, homecell, cari jemaat pemakai Els App) — Announcement & Push Notifikasi. */
+export async function audienceTargets(q: string) {
+  const [cabang, areas, homecells, jemaat] = await Promise.all([
+    prisma.cabangGereja.findMany({ where: { isActive: true }, select: { id: true, nama: true }, orderBy: { nama: 'asc' } }),
+    prisma.homecellArea.findMany({ where: { isActive: true }, select: { id: true, nama: true, cabang: { select: { nama: true } } }, orderBy: { nama: 'asc' } }),
+    prisma.homecell.findMany({ where: { isActive: true }, select: { id: true, nama: true, area: { select: { nama: true, cabang: { select: { nama: true } } } } }, orderBy: { nama: 'asc' } }),
+    q.length >= 2
+      ? prisma.jemaat.findMany({
+          where: { isActive: true, isTamu: false, ...ELS_APP_USER, OR: [{ namaLengkap: { contains: q, mode: 'insensitive' } }, { kode: { contains: q, mode: 'insensitive' } }] },
+          select: { id: true, namaLengkap: true, kode: true, cabang: { select: { nama: true } } },
+          orderBy: { namaLengkap: 'asc' },
+          take: 20,
+        })
+      : Promise.resolve([]),
+  ]);
+  return {
+    cabang,
+    areas: areas.map((a) => ({ id: a.id, nama: a.nama, cabang: a.cabang?.nama ?? null })),
+    homecells: homecells.map((h) => ({ id: h.id, nama: h.nama, area: h.area?.nama ?? null, cabang: h.area?.cabang?.nama ?? null })),
+    jemaat: jemaat.map((j) => ({ id: j.id, nama: j.namaLengkap, kode: j.kode, cabang: j.cabang?.nama ?? null })),
+  };
+}

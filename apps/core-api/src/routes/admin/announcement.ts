@@ -30,6 +30,7 @@ import {
   makeSlug,
   parseLinks,
   previewAudience,
+  audienceTargets,
   publicPageUrl,
   tickAnnouncements,
   WA_DELAY_MS, ELS_APP_USER } from '../../lib/announcement.js';
@@ -96,42 +97,7 @@ announcementRouter.get('/', menuRead, async (req, res) => {
 // ---------------- pilihan penerima
 announcementRouter.get('/targets', menuRead, async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  const [cabang, areas, homecells, jemaat] = await Promise.all([
-    prisma.cabangGereja.findMany({ where: { isActive: true }, select: { id: true, nama: true }, orderBy: { nama: 'asc' } }),
-    prisma.homecellArea.findMany({
-      where: { isActive: true },
-      select: { id: true, nama: true, cabang: { select: { nama: true } } },
-      orderBy: { nama: 'asc' },
-    }),
-    prisma.homecell.findMany({
-      where: { isActive: true },
-      select: { id: true, nama: true, area: { select: { nama: true, cabang: { select: { nama: true } } } } },
-      orderBy: { nama: 'asc' },
-    }),
-    q.length >= 2
-      ? prisma.jemaat.findMany({
-          where: {
-            isActive: true,
-            isTamu: false,
-            // Hanya jemaat yang sudah aktif di Els App (penerima pengumuman).
-            ...ELS_APP_USER,
-            OR: [{ namaLengkap: { contains: q, mode: 'insensitive' } }, { kode: { contains: q, mode: 'insensitive' } }],
-          },
-          select: { id: true, namaLengkap: true, kode: true, cabang: { select: { nama: true } } },
-          orderBy: { namaLengkap: 'asc' },
-          take: 20,
-        })
-      : Promise.resolve([]),
-  ]);
-  res.json({
-    success: true,
-    data: {
-      cabang,
-      areas: areas.map((a) => ({ id: a.id, nama: a.nama, cabang: a.cabang?.nama ?? null })),
-      homecells: homecells.map((h) => ({ id: h.id, nama: h.nama, area: h.area?.nama ?? null, cabang: h.area?.cabang?.nama ?? null })),
-      jemaat: jemaat.map((j) => ({ id: j.id, nama: j.namaLengkap, kode: j.kode, cabang: j.cabang?.nama ?? null })),
-    },
-  });
+  res.json({ success: true, data: await audienceTargets(q) });
 });
 
 /** Nama untuk id yang tersimpan (chip di form saat mengubah). */

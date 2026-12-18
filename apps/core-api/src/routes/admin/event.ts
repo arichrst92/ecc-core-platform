@@ -11,6 +11,7 @@
  *   - Participation lifecycle (DAFTAR → MENUNGGU_VERIFIKASI → BAYAR → HADIR / BATAL)
  *   - Bukti transfer upload per participation + admin approval
  */
+import { pushEventPublished } from '../../lib/push-broadcast.js';
 import { afterPetugasChanged } from '../../lib/pelayan-autohadir.js';
 import { grantRegisterRoles } from '../../lib/onboarding-roles.js';
 import { isPortalFulltimer } from '../../lib/scan-access.js';
@@ -814,6 +815,8 @@ eventRouter.post('/', W(), async (req, res) => {
     resourceLabel: created.judul,
     after: created,
   });
+  // Push (2.5.2): centang "Kirim push notifikasi" saat event langsung dipublish.
+  if (created.isPublished && req.body?.kirimPush === true) void pushEventPublished(created.id, req.user?.jemaatId ?? null).catch(() => {});
   res.status(201).json({ success: true, data: created });
 });
 
@@ -1039,6 +1042,8 @@ eventRouter.patch('/:id', W(), async (req, res) => {
     before,
     after: updated,
   });
+  // Push (2.5.2): event baru dipublish (sebelumnya belum) + centang "Kirim push notifikasi".
+  if (!before.isPublished && updated.isPublished && req.body?.kirimPush === true) void pushEventPublished(updated.id, req.user?.jemaatId ?? null).catch(() => {});
   res.json({ success: true, data: updated });
 });
 

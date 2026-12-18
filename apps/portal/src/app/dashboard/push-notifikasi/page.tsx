@@ -2,7 +2,7 @@
 
 /**
  * Broadcast → Push Notifikasi (2026-12). Kirim push ke HP jemaat (Els App 2.5.2+):
- * judul, isi, tujuan saat diketuk, gambar, penerima (cabang + kelompok), kirim
+ * judul, isi (teks biasa), tujuan saat diketuk, gambar, penerima (saringan sama dengan Announcement), kirim
  * sekarang / jadwalkan, tes ke HP sendiri. Penerima juga mendapat notifikasi di
  * lonceng app. Riwayat: terkirim & dibuka (termasuk push dari Announcement).
  */
@@ -14,24 +14,27 @@ import { apiClient } from '@/lib/api-client';
 import { useDebounce } from '@/lib/use-debounce';
 import { useMenuAccess } from '@/lib/use-menu-access';
 import { AppVersionBadge } from '@/components/ui/app-version-badge';
+import { ChipSelect, useJemaatSearch, useTargets } from '@/components/announcement/target-picker';
+
+const TARGET_BASE = '/admin/push-notifikasi';
 
 type Tujuan = 'BERANDA' | 'ANNOUNCEMENT' | 'IBADAH' | 'EVENT' | 'NEWS' | 'TAUTAN';
-type Kelompok = 'SEMUA' | 'JEMAAT_TETAP' | 'NEW_COMER' | 'PELAYAN' | 'ORTU_CKIDS';
+type Audience = { audienceMode: 'ALL' | 'FILTER'; combine: 'OR' | 'AND'; cabangIds: string[]; areaIds: string[]; homecellIds: string[]; jemaatIds: string[] };
+const EMPTY_AUD: Audience = { audienceMode: 'ALL', combine: 'OR', cabangIds: [], areaIds: [], homecellIds: [], jemaatIds: [] };
 type Row = {
   id: string;
   judul: string;
   isi: string;
   tujuanJenis: Tujuan;
   tujuanLabel: string | null;
-  cabangNama: string[];
-  kelompokLabel: string;
+  penerimaLabel: string;
   jadwalAt: string | null;
   status: 'TERJADWAL' | 'MENGIRIM' | 'TERKIRIM' | 'DIBATALKAN' | 'GAGAL';
   jumlahJemaat: number;
   jumlahHp: number;
   terkirim: number;
   dibuka: number;
-  sumber: 'PORTAL' | 'ANNOUNCEMENT';
+  sumber: 'PORTAL' | 'ANNOUNCEMENT' | 'EVENT';
   dibuatOlehNama: string | null;
   createdAt: string;
   sentAt: string | null;
@@ -45,13 +48,6 @@ const TUJUAN: { k: Tujuan; label: string }[] = [
   { k: 'EVENT', label: 'Event' },
   { k: 'NEWS', label: 'News' },
   { k: 'TAUTAN', label: 'Tautan' },
-];
-const KELOMPOK: { k: Kelompok; label: string }[] = [
-  { k: 'SEMUA', label: 'Semua jemaat' },
-  { k: 'JEMAAT_TETAP', label: 'Jemaat tetap' },
-  { k: 'NEW_COMER', label: 'New Comer' },
-  { k: 'PELAYAN', label: 'Pelayan' },
-  { k: 'ORTU_CKIDS', label: 'Orang tua CKids' },
 ];
 const STATUS: Record<Row['status'], { label: string; cls: string }> = {
   TERJADWAL: { label: 'Terjadwal', cls: 'bg-blue-50 text-blue-700' },
@@ -72,11 +68,12 @@ export default function PushNotifikasiPage() {
     queryFn: async () => (await apiClient.get<{ data: Row[]; meta: Meta }>('/admin/push-notifikasi')).data,
     refetchInterval: (q) => ((q.state.data?.data ?? []).some((r) => r.status === 'MENGIRIM') ? 5000 : false),
   });
-  const cabangQ = useQuery({
-    queryKey: ['cabang', 'options-push'],
-    queryFn: async () => (await apiClient.get<{ data: { id: string; nama: string }[] }>('/admin/cabang', { params: { limit: 100, sortBy: 'nama', sortOrder: 'asc' } })).data.data,
-    staleTime: 300_000,
-  });
+  const targets = useTargets('', TARGET_BASE);
+  const jemaatSearch = useJemaatSearch(TARGET_BASE);
+  const names = useRef(new Map<string, string>()).current;
+  const cabangOpts = useMemo(() => (targets.data?.cabang ?? []).map((c) => ({ id: c.id, nama: c.nama })), [targets.data]);
+  const areaOpts = useMemo(() => (targets.data?.areas ?? []).map((x) => ({ id: x.id, nama: x.nama, sub: x.cabang })), [targets.data]);
+  const hcOpts = useMemo(() => (targets.data?.homecells ?? []).map((x) => ({ id: x.id, nama: x.nama, sub: [x.area, x.cabang].filter(Boolean).join(' · ') })), [targets.data]);
 
   // ---------------- form
   const [judul, setJudul] = useState('');
@@ -87,17 +84,18 @@ export default function PushNotifikasiPage() {
   const [tujuanUrl, setTujuanUrl] = useState('https://');
   const [gambarMode, setGambarMode] = useState<'AUTO' | 'UPLOAD' | 'NONE'>('AUTO');
   const [gambarUrl, setGambarUrl] = useState<string | null>(null);
-  const [cabangIds, setCabangIds] = useState<string[]>([]);
-  const [kelompok, setKelompok] = useState<Kelompok>('SEMUA');
+  const [aud, setAud] = useState<Audience>(EMPTY_AUD);
+  const setA = <K extends keyof Audience>(k: K, v: Audience[K]) => setAud((x) => ({ ...x, [k]: v }));
+  const [showSample, setShowSample] = useState(false);
   const [jadwal, setJadwal] = useState<'NOW' | 'LATER'>('NOW');
   const [jadwalAt, setJadwalAt] = useState('');
   const [confirm, setConfirm] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const est = useQuery({
-    queryKey: ['push-notifikasi', 'estimate', cabangIds.join(','), kelompok],
+    queryKey: ['push-notifikasi', 'estimate', JSON.stringify(aud)],
     queryFn: async () =>
-      (await apiClient.get<{ data: { jemaat: number; hp: number; jemaatHp: number } }>('/admin/push-notifikasi/estimate', { params: { cabangIds: cabangIds.join(',') || undefined, kelompok } })).data.data,
+      (await apiClient.post<{ data: { jemaat: number; hp: number; jemaatHp: number; sample: { id: string; namaLengkap: string; cabang?: { nama: string } | null }[] } }>('/admin/push-notifikasi/estimate', { audience: aud })).data.data,
   });
 
   const payload = () => ({
@@ -108,8 +106,7 @@ export default function PushNotifikasiPage() {
     tujuanUrl: tujuan === 'TAUTAN' ? tujuanUrl.trim() : null,
     gambarMode,
     gambarUrl: gambarMode === 'UPLOAD' ? gambarUrl : null,
-    cabangIds,
-    kelompok,
+    audience: aud,
     jadwalAt: jadwal === 'LATER' && jadwalAt ? new Date(jadwalAt).toISOString() : null,
   });
   const reset = () => {
@@ -202,7 +199,7 @@ export default function PushNotifikasiPage() {
             <Field label="Judul" hint={`${judul.length}/60`}>
               <input value={judul} onChange={(e) => setJudul(e.target.value.slice(0, 60))} placeholder="mis. Ibadah Natal 24 Des" className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm" />
             </Field>
-            <Field label="Isi" hint={`${isi.length}/180`}>
+            <Field label="Isi" hint={`${isi.length}/180 · teks biasa (push tidak bisa berformat)`}>
               <textarea value={isi} onChange={(e) => setIsi(e.target.value.slice(0, 180))} rows={3} placeholder="Pesan singkat yang tampil di HP" className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm" />
             </Field>
             <Field label="Saat diketuk, buka">
@@ -252,30 +249,82 @@ export default function PushNotifikasiPage() {
                 </div>
               ) : null}
             </Field>
-            <Field label="Penerima">
-              <div className="flex flex-wrap gap-1.5">
-                <Chip on={!cabangIds.length} onClick={() => setCabangIds([])}>
-                  Semua cabang
-                </Chip>
-                {(cabangQ.data ?? []).map((c) => (
-                  <Chip key={c.id} on={cabangIds.includes(c.id)} onClick={() => setCabangIds((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))}>
-                    {c.nama}
-                  </Chip>
-                ))}
-              </div>
-              <div className="mt-2">
-                <Seg items={KELOMPOK} value={kelompok} onChange={setKelompok} />
-              </div>
-              <p className="text-xs text-neutral-500 mt-1.5">
-                {est.isFetching ? (
-                  'Menghitung…'
-                ) : est.data ? (
+            <Field label="Penerima" hint="sama dengan Announcement · hanya pemakai Els App (tamu tidak bisa menerima push)">
+              <div className="flex flex-wrap items-center gap-2">
+                <Seg
+                  items={[
+                    { k: 'ALL', label: 'Semua pemakai Els App' },
+                    { k: 'FILTER', label: 'Saring' },
+                  ]}
+                  value={aud.audienceMode}
+                  onChange={(v) => setA('audienceMode', v as Audience['audienceMode'])}
+                />
+                {aud.audienceMode === 'FILTER' ? (
                   <>
-                    Perkiraan: <b>{est.data.hp.toLocaleString('id-ID')} HP</b> ({est.data.jemaatHp.toLocaleString('id-ID')} jemaat) dari {est.data.jemaat.toLocaleString('id-ID')} jemaat
-                    penerima lonceng. Jemaat yang mematikan kategori &quot;Pengumuman&quot; tidak menerima push.
+                    <span className="text-xs text-neutral-500">Cara gabung:</span>
+                    <Seg
+                      items={[
+                        { k: 'OR', label: 'Salah satu (OR)' },
+                        { k: 'AND', label: 'Semua (AND)' },
+                      ]}
+                      value={aud.combine}
+                      onChange={(v) => setA('combine', v as Audience['combine'])}
+                    />
                   </>
                 ) : null}
-              </p>
+              </div>
+              {aud.audienceMode === 'FILTER' ? (
+                <div className="border-t border-neutral-100 pt-2 mt-2">
+                  <p className="text-xs text-neutral-500 mb-1">
+                    {aud.combine === 'OR' ? 'Penerima = siapa pun yang cocok dengan salah satu saringan.' : 'Penerima = hanya jemaat yang cocok dengan semua saringan yang diisi.'}
+                  </p>
+                  <ChipSelect label="Cabang" options={cabangOpts} selected={aud.cabangIds} onChange={(v) => setA('cabangIds', v)} placeholder="Pilih cabang" names={names} />
+                  <ChipSelect label="Area" options={areaOpts} selected={aud.areaIds} onChange={(v) => setA('areaIds', v)} placeholder="Pilih area" names={names} />
+                  <ChipSelect label="Homecell" options={hcOpts} selected={aud.homecellIds} onChange={(v) => setA('homecellIds', v)} placeholder="Pilih homecell" names={names} />
+                  <ChipSelect
+                    label="Jemaat"
+                    options={jemaatSearch.options}
+                    selected={aud.jemaatIds}
+                    onChange={(v) => setA('jemaatIds', v)}
+                    placeholder="Cari nama"
+                    onSearch={jemaatSearch.setQ}
+                    loading={jemaatSearch.loading}
+                    names={names}
+                  />
+                </div>
+              ) : null}
+              <div className="grid grid-cols-3 gap-2 mt-3">
+                {(
+                  [
+                    ['Penerima (lonceng)', est.data?.jemaat],
+                    ['Punya push aktif', est.data?.jemaatHp],
+                    ['HP', est.data?.hp],
+                  ] as const
+                ).map(([label, v]) => (
+                  <div key={label} className="bg-neutral-50 rounded-lg px-2.5 py-2 min-w-0">
+                    <div className="text-[11px] text-neutral-500 truncate">{label}</div>
+                    <div className="text-lg font-bold text-neutral-900">{est.isFetching && v === undefined ? '…' : (v ?? 0).toLocaleString('id-ID')}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-neutral-500 mt-1.5">Jemaat yang mematikan kategori &quot;Pengumuman&quot; di app tidak menerima push (tetap tercatat di lonceng).</p>
+              {est.data && est.data.jemaat > 0 ? (
+                <div className="mt-1.5">
+                  <button type="button" onClick={() => setShowSample((x) => !x)} className="text-xs font-semibold text-brand-600 hover:underline">
+                    {showSample ? 'Sembunyikan daftar' : `Lihat daftar penerima${est.data.jemaat > est.data.sample.length ? ` (${est.data.sample.length} pertama)` : ''}`}
+                  </button>
+                  {showSample ? (
+                    <div className="mt-1 max-h-40 overflow-y-auto border border-neutral-200 rounded-lg divide-y divide-neutral-100 text-xs">
+                      {est.data.sample.map((p) => (
+                        <div key={p.id} className="px-2.5 py-1.5 flex">
+                          <span className="flex-1 truncate">{p.namaLengkap}</span>
+                          <span className="text-neutral-500">{p.cabang?.nama}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </Field>
             <Field label="Waktu kirim">
               <Seg
@@ -356,13 +405,12 @@ export default function PushNotifikasiPage() {
                   <td className="px-3 py-2.5 max-w-[300px]">
                     <div className="font-semibold text-neutral-900 truncate">{r.judul}</div>
                     <div className="text-xs text-neutral-500 truncate">
-                      {r.sumber === 'ANNOUNCEMENT' ? 'dari Announcement' : r.dibuatOlehNama ? `oleh ${r.dibuatOlehNama}` : 'Portal'} ·{' '}
+                      {r.sumber === 'ANNOUNCEMENT' ? 'dari Announcement' : r.sumber === 'EVENT' ? `event dipublish${r.dibuatOlehNama ? ` oleh ${r.dibuatOlehNama}` : ''}` : r.dibuatOlehNama ? `oleh ${r.dibuatOlehNama}` : 'Portal'} ·{' '}
                       {r.status === 'TERJADWAL' && r.jadwalAt ? `dijadwalkan ${fmt(r.jadwalAt)}` : fmt(r.sentAt ?? r.createdAt)}
                     </div>
                   </td>
                   <td className="px-3 py-2.5 text-xs max-w-[220px]">
-                    <div className="truncate">{r.sumber === 'ANNOUNCEMENT' ? 'Penerima announcement' : r.cabangNama.length ? r.cabangNama.join(', ') : 'Semua cabang'}</div>
-                    {r.sumber === 'PORTAL' ? <div className="text-neutral-500">{r.kelompokLabel}</div> : null}
+                    <div className="truncate">{r.sumber === 'ANNOUNCEMENT' ? 'Penerima announcement' : r.penerimaLabel}</div>
                   </td>
                   <td className="px-3 py-2.5 text-xs max-w-[200px]">
                     <div className="truncate">{TUJUAN.find((t) => t.k === r.tujuanJenis)?.label}</div>
@@ -402,7 +450,7 @@ export default function PushNotifikasiPage() {
               <li>
                 • <b>{judul}</b>
               </li>
-              <li>• Ke ±{est.data?.hp?.toLocaleString('id-ID') ?? '…'} HP ({cabangIds.length ? `${cabangIds.length} cabang` : 'semua cabang'}, {KELOMPOK.find((k) => k.k === kelompok)?.label})</li>
+              <li>• Ke ±{est.data?.hp?.toLocaleString('id-ID') ?? '…'} HP ({aud.audienceMode === 'ALL' ? 'semua pemakai Els App' : 'penerima tersaring'})</li>
               <li>• Lonceng app: {est.data?.jemaat?.toLocaleString('id-ID') ?? '…'} jemaat</li>
               {jadwal === 'LATER' && jadwalAt ? <li>• Dikirim: {fmt(new Date(jadwalAt).toISOString())}</li> : null}
             </ul>

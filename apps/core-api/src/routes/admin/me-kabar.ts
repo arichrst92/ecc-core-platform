@@ -230,6 +230,7 @@ meKabarRouter.post('/:id/doa', async (req, res) => {
   const ex = await prisma.kabarDoa.findUnique({ where: { kabarId_jemaatId: { kabarId: k.id, jemaatId: jid } } });
   if (ex) await prisma.kabarDoa.delete({ where: { kabarId_jemaatId: { kabarId: k.id, jemaatId: jid } } });
   else await prisma.kabarDoa.create({ data: { kabarId: k.id, jemaatId: jid } });
+  audit(req, { action: 'UPDATE', resource: 'kabar_jemaat', resourceId: k.id, resourceLabel: ex ? 'Kabar jemaat: batal mendoakan' : 'Kabar jemaat: saya mendoakan' });
   res.json({ success: true, data: await kabarDetail(k.id, jid, peran) });
 });
 
@@ -242,6 +243,7 @@ meKabarRouter.post('/:id/tutup', async (req, res) => {
     prisma.kabarJemaat.update({ where: { id: k.id }, data: { ditutupAt: new Date(), ditutupOlehId: jid } }),
     prisma.kabarCatatan.create({ data: { kabarId: k.id, olehId: jid, jenis: 'DITUTUP', isi: catatan ? ((encryptText(catatan) as string) ?? catatan) : null } }),
   ]);
+  audit(req, { action: 'UPDATE', resource: 'kabar_jemaat', resourceId: k.id, resourceLabel: `Kabar jemaat ditutup (${peran === 'PELAPOR' ? 'pelapor' : 'pendamping'})` });
   if (peran !== 'PELAPOR') notify([k.pelaporId], 'Kabar Anda ditutup', 'Kabar ditutup oleh pendamping. Tuhan memberkati keluarga Anda.', k.id);
   res.json({ success: true, data: await kabarDetail(k.id, jid, peran) });
 });

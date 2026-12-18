@@ -265,6 +265,7 @@ meKeuanganRouter.patch('/dompet/:id', async (req, res) => {
     throw BadRequest('Mata uang tidak bisa diubah karena dompet sudah berisi transaksi.');
   }
   const u = await prisma.keuDompet.update({ where: { id: d.id }, data: input });
+  audit(req, { action: 'UPDATE', resource: 'keuangan_dompet', resourceId: d.id, resourceLabel: 'Pengaturan dompet catatan keuangan diubah', metadata: { nama: input.nama !== undefined, mataUang: input.mataUang ?? undefined } });
   res.json({ success: true, data: { id: u.id, nama: u.nama, jenis: u.jenis, mataUang: u.mataUang } });
 });
 
@@ -325,6 +326,7 @@ meKeuanganRouter.delete('/dompet/:id/undang/:jemaatId', async (req, res) => {
   if (!UUID_RE.test(target)) throw NotFound('Undangan tidak ditemukan');
   const r = await prisma.keuAnggota.deleteMany({ where: { dompetId: d.id, jemaatId: target, status: 'UNDANGAN' } });
   if (!r.count) throw NotFound('Undangan tidak ditemukan');
+  audit(req, { action: 'UPDATE', resource: 'keuangan_dompet', resourceId: d.id, resourceLabel: 'Undangan dompet keluarga dibatalkan' });
   res.json({ success: true });
 });
 
@@ -362,6 +364,7 @@ meKeuanganRouter.post('/undangan/:dompetId/terima', async (req, res) => {
 meKeuanganRouter.post('/undangan/:dompetId/tolak', async (req, res) => {
   const { inv } = await myInvite(req);
   await prisma.keuAnggota.update({ where: { id: inv.id }, data: { status: 'DITOLAK', respondedAt: new Date() } });
+  audit(req, { action: 'UPDATE', resource: 'keuangan_dompet', resourceId: inv.dompetId, resourceLabel: 'Undangan dompet keluarga ditolak' });
   res.json({ success: true });
 });
 

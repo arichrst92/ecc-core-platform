@@ -61,6 +61,7 @@ import { hasMenuAccessFor } from '../../middleware/require-menu.js';
 import { encryptText } from '../../lib/crypto-at-rest.js';
 import { chatKeluargaRouter } from './me-chat-keluarga.js';
 import { scheduleBadgeSync } from '../../lib/push.js';
+import { audit } from '../../lib/audit.js';
 
 export const meChatRouter = Router();
 
@@ -380,6 +381,7 @@ for (const [path, pin] of [['pin', true], ['unpin', false]] as const) {
     }
     await prisma.chatMessage.update({ where: { id: msg.id }, data: pin ? { pinnedAt: new Date(), pinnedById: jid } : { pinnedAt: null, pinnedById: null } });
     emitTo(await roomAudience(msg.roomId), { t: 'pin', roomId: msg.roomId, messageId: msg.id, pinned: pin });
+    audit(req, { action: 'UPDATE', resource: 'chat_message', resourceId: msg.id, resourceLabel: `Pesan ${pin ? 'disematkan' : 'dilepas dari sematan'} · ${a.room.nama}` });
     res.json({ success: true, data: { ok: true } });
   });
 }
@@ -420,6 +422,14 @@ meChatRouter.delete('/messages/:id', async (req, res) => {
     await prisma.chatMessage.update({ where: { id: msg.id }, data: { deletedAt: new Date(), deletedById: jid, pinnedAt: null, isi: null } });
     await deleteChatFile(msg.roomId, msg.fileName);
     emitTo(await roomAudience(msg.roomId), { t: 'del', roomId: msg.roomId, messageId: msg.id });
+    // Isi pesan tidak dicatat (privasi) — hanya siapa & ruang.
+    audit(req, {
+      action: 'DELETE',
+      resource: 'chat_message',
+      resourceId: msg.id,
+      resourceLabel: `Pesan dihapus ${msg.senderId === jid ? 'pengirim' : 'moderator'} · ${a.room.nama}`,
+      metadata: { roomId: msg.roomId, jenis: a.room.jenis },
+    });
   }
   res.json({ success: true, data: { ok: true } });
 });
@@ -433,5 +443,6 @@ meChatRouter.post('/messages/:id/report', async (req, res) => {
     create: { messageId: msg.id, roomId: msg.roomId, reporterId: jid, alasan: b.alasan, catatan: b.catatan ?? null },
     update: { alasan: b.alasan, catatan: b.catatan ?? null, status: 'BARU' },
   });
+  audit(req, { action: 'CREATE', resource: 'chat_report', resourceId: msg.id, resourceLabel: `Pesan dilaporkan (${b.alasan.toLowerCase().replace('_', ' ')})`, metadata: { roomId: msg.roomId } });
   res.json({ success: true, data: { ok: true }, message: 'Laporan terkirim ke admin. Terima kasih.' });
 });

@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { Unauthorized } from '../../lib/errors.js';
 import { PUSH_GROUPS } from '../../lib/push.js';
 import { recordBroadcastOpen } from '../../lib/push-broadcast.js';
+import { audit } from '../../lib/audit.js';
 
 export const mePushRouter = Router();
 
@@ -63,6 +64,7 @@ mePushRouter.put('/prefs', async (req, res) => {
   const { muted } = z.object({ muted: z.array(z.enum(PUSH_GROUPS)).max(PUSH_GROUPS.length) }).parse(req.body ?? {});
   const uniq = [...new Set(muted)];
   await prisma.pushPreference.upsert({ where: { jemaatId }, create: { jemaatId, mutedGroups: uniq }, update: { mutedGroups: uniq } });
+  audit(req, { action: 'UPDATE', resource: 'push_preference', resourceId: jemaatId, resourceLabel: uniq.length ? `Kategori push dimatikan: ${uniq.join(', ').toLowerCase()}` : 'Semua kategori push aktif' });
   res.json({ success: true, data: { groups: PUSH_GROUPS.map((key) => ({ key, muted: uniq.includes(key) })) } });
 });
 

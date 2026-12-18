@@ -176,6 +176,7 @@ pushNotifikasiRouter.post('/test', W, async (req, res) => {
     url: t.url,
     image: await pushImageUrl(raw),
   });
+  audit(req, { action: 'CREATE', resource: 'push_broadcast', resourceLabel: `Push tes ke HP sendiri: ${b.judul}`, metadata: { hp: r.hp } });
   if (!r.hp) throw BadRequest('HP Anda belum terdaftar: login di Els App 2.5.2, izinkan notifikasi, dan pastikan kategori "Pengumuman & lainnya" aktif.');
   res.json({ success: true, data: r, message: `Tes dikirim ke ${r.hp} HP Anda.` });
 });

@@ -161,6 +161,7 @@ chatAdminRouter.put('/rooms/:id/members', CHAT_W, async (req, res) => {
     await prisma.chatMember.upsert({ where: { roomId_jemaatId: { roomId: id, jemaatId: j } }, create: { roomId: id, jemaatId: j }, update: { leftAt: null, peran: 'ANGGOTA' } });
   }
   if (b.remove.length) await prisma.chatMember.updateMany({ where: { roomId: id, jemaatId: { in: b.remove.filter((x) => x !== req.user!.jemaatId) } }, data: { leftAt: new Date() } });
+  audit(req, { action: 'UPDATE', resource: 'chat_room', resourceId: id, resourceLabel: `Ruang admin ${room.nama}: +${b.add.length} / −${b.remove.length} anggota`, metadata: { add: b.add, remove: b.remove } });
   res.json({ success: true, data: { ok: true } });
 });
 
@@ -175,6 +176,7 @@ chatAdminRouter.post('/dm', requireMenu('chat'), async (req, res) => {
   for (const j of [x!, y!]) {
     await prisma.chatMember.upsert({ where: { roomId_jemaatId: { roomId: room.id, jemaatId: j } }, create: { roomId: room.id, jemaatId: j, peran: 'PETUGAS' }, update: { leftAt: null } });
   }
+  if (room.createdAt.getTime() > Date.now() - 5000) audit(req, { action: 'CREATE', resource: 'chat_room', resourceId: room.id, resourceLabel: 'Pesan antar-admin dimulai', metadata: { dengan: jemaatId } });
   res.json({ success: true, data: { roomId: room.id } });
 });
 

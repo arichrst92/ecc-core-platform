@@ -173,6 +173,7 @@ chatKeluargaRouter.patch('/:id', async (req, res) => {
   if (nama !== a.room.nama) {
     await prisma.chatRoom.update({ where: { id: a.room.id }, data: { nama } });
     await sistem(a.room.id, jid, `${await namaOf(jid)} mengganti nama menjadi "${nama}"`);
+    audit(req, { action: 'UPDATE', resource: 'chat_room', resourceId: a.room.id, resourceLabel: 'Chat keluarga: nama diganti' });
   }
   res.json({ success: true, data: { ok: true } });
 });
@@ -203,6 +204,7 @@ chatKeluargaRouter.post('/:id/anggota', async (req, res) => {
     const saya = await namaOf(jid);
     const namaBaru = baru.map((id) => kand.get(id)!.nama.split(' ')[0]).join(', ');
     await sistem(a.room.id, jid, `${saya} menambahkan ${namaBaru}`);
+    audit(req, { action: 'UPDATE', resource: 'chat_room', resourceId: a.room.id, resourceLabel: `Chat keluarga: ${baru.length} anggota ditambahkan`, metadata: { ditambahkan: baru } });
     pushDitambahkan(a.room.id, a.room.nama, saya, baru);
   }
   res.json({ success: true, data: { ditambahkan: baru.length } });
@@ -219,6 +221,7 @@ chatKeluargaRouter.delete('/:id/anggota/:jemaatId', async (req, res) => {
   if (!m) throw NotFound('Anggota tidak ditemukan');
   await prisma.chatMember.update({ where: { id: m.id }, data: { leftAt: new Date() } });
   await sistem(a.room.id, jid, `${await namaOf(jid)} mengeluarkan ${(await namaOf(target)).split(' ')[0]}`);
+  audit(req, { action: 'UPDATE', resource: 'chat_room', resourceId: a.room.id, resourceLabel: 'Chat keluarga: anggota dikeluarkan', metadata: { dikeluarkan: target } });
   res.json({ success: true, data: { ok: true } });
 });
 
@@ -236,5 +239,6 @@ chatKeluargaRouter.post('/:id/keluar', async (req, res) => {
     await prisma.chatMember.update({ where: { id: sisa[0]!.id }, data: { peran: 'MODERATOR' } });
     await sistem(a.room.id, sisa[0]!.jemaatId, `${await namaOf(sisa[0]!.jemaatId)} sekarang mengelola chat ini`);
   }
+  audit(req, { action: 'UPDATE', resource: 'chat_room', resourceId: a.room.id, resourceLabel: sisa.length ? 'Keluar dari chat keluarga' : 'Keluar dari chat keluarga (chat ditutup)' });
   res.json({ success: true, data: { ok: true } });
 });

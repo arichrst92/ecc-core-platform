@@ -22,4 +22,5 @@ summary: Mulai Els App 2.5.2 notifikasi lonceng juga dikirim sebagai push ke HP.
 - **WhatsApp Config → Saluran notifikasi:** kolom **Push** per jenis (bawaan mengikuti In-app). Jenis bergembok = isi umum di layar kunci. Terlihat jumlah HP aktif.
 - **Broadcast → Push Notifikasi** (Role Access menu *Push Notifikasi*): judul (≤60), isi (≤180), tujuan saat diketuk (Beranda / Announcement / Ibadah / Event / News / Tautan), gambar (otomatis / unggah / tanpa), penerima (cabang + kelompok: semua, jemaat tetap, New Comer, pelayan, orang tua CKids), kirim sekarang atau jadwalkan, *Kirim tes ke HP saya*. Riwayat: HP terkirim & dibuka. Penerima juga mendapat notifikasi di lonceng (app lama ikut melihatnya). Push yang sudah terkirim tidak bisa ditarik.
 - **Announcement:** centang kanal **Kirim juga sebagai push**; riwayatnya ikut tampil di Push Notifikasi.
+- Hanya admin pusat yang diberi Role Access menu Push Notifikasi (pengiriman bisa ke semua cabang).
 - Push dikirim kapan pun (tanpa jam tenang). WhatsApp tetap dikirim seperti biasa.

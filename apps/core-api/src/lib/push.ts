@@ -170,7 +170,8 @@ type Ticket = { status: 'ok' | 'error'; id?: string; message?: string; details?:
 
 function headers(): Record<string, string> {
   const h: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json' };
-  if (process.env.EXPO_ACCESS_TOKEN) h.authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+  const tok = process.env.EXPO_ACCESS_TOKEN?.trim();
+  if (tok) h.authorization = `Bearer ${tok}`;
   return h;
 }
 
@@ -181,7 +182,13 @@ async function postWithRetry(url: string, payload: unknown, tries = 3): Promise<
       const r = await fetch(url, { method: 'POST', headers: headers(), body: JSON.stringify(payload), signal: AbortSignal.timeout(20_000) });
       if ((r.status === 429 || r.status >= 500) && i < tries - 1) throw new Error(`HTTP ${r.status}`);
       const j = (await r.json().catch(() => null)) as unknown;
-      if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { fatal: true, body: j });
+      if (!r.ok) {
+        // Enhanced push security dinyalakan di Expo tetapi EXPO_ACCESS_TOKEN kosong / salah.
+        if (r.status === 401 || JSON.stringify(j ?? '').includes('UNAUTHORIZED')) {
+          logger.error('[push] ditolak Expo (UNAUTHORIZED) — periksa EXPO_ACCESS_TOKEN di .env VPS & ecosystem sharedEnv');
+        }
+        throw Object.assign(new Error(`HTTP ${r.status}`), { fatal: true, body: j });
+      }
       return j;
     } catch (err) {
       if ((err as { fatal?: boolean }).fatal || i >= tries - 1) throw err;
@@ -351,6 +358,9 @@ export async function checkPushReceipts(): Promise<{ checked: number; dead: numb
   }
   return { checked: rows.length, dead };
 }
+
+/** Token akses Expo terpasang (Enhanced push security). */
+export const pushSecured = () => !!process.env.EXPO_ACCESS_TOKEN?.trim();
 
 /** Jumlah HP aktif (punya alamat push). */
 export function countPushDevices(where: { jemaatId?: { in: string[] } } = {}) {

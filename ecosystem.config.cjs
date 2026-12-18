@@ -66,6 +66,8 @@ loadEnvFile(path.resolve(__dirname, '.env'));
 const sharedEnv = {
   // YouTube Data API v3 — sinkron Video Channel (core-api) & halaman /youtube (landing).
   YOUTUBE_API_KEY: process.env.YOUTUBE_API_KEY,
+  // Expo push (2.5.2) — access token untuk "Enhanced push security" (opsional; wajib bila keamanan itu dinyalakan di Expo).
+  EXPO_ACCESS_TOKEN: process.env.EXPO_ACCESS_TOKEN,
   NODE_ENV: process.env.NODE_ENV || 'production',
   DATABASE_URL: process.env.DATABASE_URL,
   JWT_SECRET: process.env.JWT_SECRET,

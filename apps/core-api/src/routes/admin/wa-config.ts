@@ -35,6 +35,7 @@ import {
 import { describeInvalidPhone, normalizePhoneNumber } from '@ecc/shared-types';
 import { otpChannelStats, tickWaOtpHealth, waOtpHealthState } from '../../lib/wa-otp-health.js';
 import { appVersionStats } from '../../lib/app-version-stats.js';
+import { pushSecured } from '../../lib/push.js';
 import { catalogByKey, listNotifChannels, saveNotifChannel } from '../../lib/notif-channels.js';
 import { notifEmailQueueSize } from '../../lib/notif-email.js';
 import { effectiveSender, emailHealth, loadEmailRuntime, saveEmailRuntime, senderVerified, sendgridStatus } from '../../lib/email-runtime.js';
@@ -264,7 +265,7 @@ waConfigRouter.post('/email/test', async (req, res) => {
  * WhatsApp = wa_notification_config.is_enabled (butuh template terisi).
  */
 waConfigRouter.get('/channels', async (_req, res) => {
-  res.json({ success: true, data: await listNotifChannels(), meta: { emailQueue: notifEmailQueueSize(), pushDevices: await prisma.pushToken.count() } });
+  res.json({ success: true, data: await listNotifChannels(), meta: { emailQueue: notifEmailQueueSize(), pushDevices: await prisma.pushToken.count(), pushSecured: pushSecured() } });
 });
 
 waConfigRouter.patch('/channels/:key', async (req, res) => {

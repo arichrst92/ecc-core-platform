@@ -27,7 +27,7 @@ interface Row {
   waFallbackEmail: boolean;
 }
 type Field = 'inApp' | 'push' | 'whatsapp' | 'email' | 'waFallbackEmail';
-type Meta = { emailQueue: number; pushDevices?: number };
+type Meta = { emailQueue: number; pushDevices?: number; pushSecured?: boolean };
 
 const GROUP_LABEL: Record<Group, string> = {
   reminder: 'Pengingat & ucapan',
@@ -114,6 +114,7 @@ export function NotificationChannels() {
             <p className="flex flex-wrap items-center gap-1.5">
               <b>Push</b> = notifikasi di HP walau app tertutup — hanya Els App 2.5.2+ yang mengizinkan notifikasi
               {q.data?.meta.pushDevices != null ? <> (<b>{q.data.meta.pushDevices.toLocaleString('id-ID')} HP aktif</b>)</> : null}. Bawaan mengikuti In-app.
+              {q.data?.meta.pushSecured === false ? <span className="text-amber-700"> Keamanan push (token Expo) belum dipasang.</span> : q.data?.meta.pushSecured ? <span className="text-emerald-700"> Keamanan push aktif.</span> : null}
               <AppVersionBadge compact />
             </p>
             <p className="flex items-center gap-1">

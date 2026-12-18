@@ -2394,6 +2394,8 @@ enum InAppNotifType {
   TAMU_FOLLOWUP_ASSIGNED
   // Catatan Keuangan (2.5.2): undangan dompet keluarga
   KEUANGAN_INVITED
+  // Catatan Keuangan: peringatan anggaran & tujuan tercapai (2.5.2)
+  KEUANGAN_INFO
 
   @@map("in_app_notif_type")
 }
@@ -5161,6 +5163,9 @@ model KeuDompet {
   anggota   KeuAnggota[]
   kategori  KeuKategori[]
   transaksi KeuTransaksi[]
+  anggaran  KeuAnggaran[]
+  berulang  KeuBerulang[]
+  tujuan    KeuTujuan[]
 
   @@map("keu_dompet")
 }
@@ -5197,6 +5202,8 @@ model KeuKategori {
   createdAt   DateTime       @default(now()) @map("created_at")
   dompet      KeuDompet      @relation(fields: [dompetId], references: [id], onDelete: Cascade)
   transaksi   KeuTransaksi[]
+  anggaran    KeuAnggaran?
+  berulang    KeuBerulang[]
 
   @@unique([dompetId, jenis, nama])
   @@map("keu_kategori")
@@ -5213,12 +5220,83 @@ model KeuTransaksi {
   // Terenkripsi (enc:v1:…); kosong = null.
   catatan       String?     @db.Text
   dicatatOlehId String?     @map("dicatat_oleh_id") @db.Uuid
+  // Tujuan menabung (KELUAR menambah progres, MASUK mengurangi) & asal transaksi berulang.
+  tujuanId      String?     @map("tujuan_id") @db.Uuid
+  berulangId    String?     @map("berulang_id") @db.Uuid
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")
   dompet        KeuDompet   @relation(fields: [dompetId], references: [id], onDelete: Cascade)
   kategori      KeuKategori @relation(fields: [kategoriId], references: [id], onDelete: Restrict)
+  tujuan        KeuTujuan?  @relation(fields: [tujuanId], references: [id], onDelete: SetNull)
+  berulang      KeuBerulang? @relation(fields: [berulangId], references: [id], onDelete: SetNull)
 
   @@index([dompetId, tanggal])
   @@index([kategoriId])
+  @@index([tujuanId])
   @@map("keu_transaksi")
+}
+
+// Anggaran bulanan per kategori pengeluaran (berlaku tiap bulan sampai diubah).
+model KeuAnggaran {
+  id         String      @id @default(uuid()) @db.Uuid
+  dompetId   String      @map("dompet_id") @db.Uuid
+  kategoriId String      @unique @map("kategori_id") @db.Uuid
+  nominal    Decimal     @db.Decimal(18, 2)
+  // Peringatan terakhir yang dikirim: bulan (YYYY-MM) & tingkat (80 / 100).
+  alertBulan String?     @map("alert_bulan") @db.VarChar(7)
+  alertLevel Int         @default(0) @map("alert_level")
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @updatedAt @map("updated_at")
+  dompet     KeuDompet   @relation(fields: [dompetId], references: [id], onDelete: Cascade)
+  kategori   KeuKategori @relation(fields: [kategoriId], references: [id], onDelete: Cascade)
+
+  @@index([dompetId])
+  @@map("keu_anggaran")
+}
+
+// Transaksi berulang (gaji, cicilan, uang sekolah) — dibuat otomatis oleh job harian.
+model KeuBerulang {
+  id           String         @id @default(uuid()) @db.Uuid
+  dompetId     String         @map("dompet_id") @db.Uuid
+  kategoriId   String         @map("kategori_id") @db.Uuid
+  nominal      Decimal        @db.Decimal(18, 2)
+  // Terenkripsi (enc:v1:…)
+  catatan      String?        @db.Text
+  // MINGGUAN | BULANAN | TAHUNAN
+  frekuensi    String         @db.VarChar(8)
+  // Tanggal acuan (hari ke-N tiap bulan / tahun) & jadwal berikutnya.
+  mulai        DateTime       @db.Date
+  berikutnya   DateTime       @db.Date
+  aktif        Boolean        @default(true)
+  dibuatOlehId String?        @map("dibuat_oleh_id") @db.Uuid
+  terakhirAt   DateTime?      @map("terakhir_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  dompet       KeuDompet      @relation(fields: [dompetId], references: [id], onDelete: Cascade)
+  kategori     KeuKategori    @relation(fields: [kategoriId], references: [id], onDelete: Restrict)
+  transaksi    KeuTransaksi[]
+
+  @@index([aktif, berikutnya])
+  @@index([dompetId])
+  @@map("keu_berulang")
+}
+
+// Tujuan menabung — progres = transaksi tertaut (KELUAR menambah, MASUK mengurangi).
+model KeuTujuan {
+  id           String         @id @default(uuid()) @db.Uuid
+  dompetId     String         @map("dompet_id") @db.Uuid
+  nama         String         @db.VarChar(60)
+  target       Decimal        @db.Decimal(18, 2)
+  tenggat      DateTime?      @db.Date
+  ikon         String         @default("piggy-bank") @db.VarChar(30)
+  tercapaiAt   DateTime?      @map("tercapai_at")
+  arsipAt      DateTime?      @map("arsip_at")
+  dibuatOlehId String?        @map("dibuat_oleh_id") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  dompet       KeuDompet      @relation(fields: [dompetId], references: [id], onDelete: Cascade)
+  transaksi    KeuTransaksi[]
+
+  @@index([dompetId])
+  @@map("keu_tujuan")
 }

@@ -24,6 +24,7 @@ export const KATEGORI_BAWAAN: { jenis: 'MASUK' | 'KELUAR'; nama: string; ikon: s
   { jenis: 'MASUK', nama: 'Usaha', ikon: 'store' },
   { jenis: 'MASUK', nama: 'Bonus', ikon: 'sparkles' },
   { jenis: 'MASUK', nama: 'Hadiah', ikon: 'gift' },
+  { jenis: 'MASUK', nama: 'Tarik Tabungan', ikon: 'piggy-bank' },
   { jenis: 'MASUK', nama: 'Lainnya', ikon: 'more' },
   { jenis: 'KELUAR', nama: 'Makan', ikon: 'utensils' },
   { jenis: 'KELUAR', nama: 'Transportasi', ikon: 'car' },
@@ -34,6 +35,7 @@ export const KATEGORI_BAWAAN: { jenis: 'MASUK' | 'KELUAR'; nama: string; ikon: s
   { jenis: 'KELUAR', nama: 'Cicilan', ikon: 'credit-card' },
   { jenis: 'KELUAR', nama: 'Belanja', ikon: 'shopping-bag' },
   { jenis: 'KELUAR', nama: 'Hiburan', ikon: 'film' },
+  { jenis: 'KELUAR', nama: 'Tabungan', ikon: 'piggy-bank' },
   { jenis: 'KELUAR', nama: 'Lainnya', ikon: 'more' },
 ];
 

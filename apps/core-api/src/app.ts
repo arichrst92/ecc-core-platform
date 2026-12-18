@@ -28,6 +28,7 @@ import { publicRouter } from './routes/public/index.js';
 import { publicUnauthRouter } from './routes/public-unauth.js';
 import { worshipMediaRouter } from './routes/worship-media.js';
 import { prayerVoiceRouter } from './routes/prayer-voice.js';
+import { keuanganReportPublicRouter } from './routes/keuangan-report-public.js';
 import { uploadRouter } from './routes/upload.js';
 import { diagnosticsRouter } from './routes/diagnostics.js';
 import { webActionMintRouter, webActionRouter } from './routes/web-action.js';
@@ -151,6 +152,8 @@ export function createApp(): Express {
   // saja karena unauthenticated.
   // Laporan homecell/area untuk app mobile (link bertanda tangan, tanpa JWT).
   app.use('/public/report', reportPublicRouter);
+  // Catatan Keuangan — PDF laporan (link bertanda tangan 10 menit, khusus anggota dompet).
+  app.use('/public/keuangan-report', keuanganReportPublicRouter);
   app.use('/public/backup', publicBackupRouter);
   // Mode tamu: cari homecell & minta bergabung (tanpa akun).
   app.use('/public/homecell', publicHomecellRouter);

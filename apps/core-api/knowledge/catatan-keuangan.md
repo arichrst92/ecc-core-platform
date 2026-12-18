@@ -1,7 +1,7 @@
 ---
 id: catatan-keuangan
 title: Catatan Keuangan — pemasukan & pengeluaran pribadi / keluarga (Els App)
-tags: catatan keuangan, keuangan, finansial, dompet, dompet keluarga, dompet pribadi, pemasukan, pengeluaran, transaksi, kategori, laporan keuangan, anggaran, mata uang, undangan dompet, privasi keuangan
+tags: catatan keuangan, anggaran, budget, transaksi berulang, gaji otomatis, tujuan menabung, target tabungan, setor tabungan, pdf laporan keuangan, unduh laporan, hapus transaksi, ubah transaksi, keuangan, finansial, dompet, dompet keluarga, dompet pribadi, pemasukan, pengeluaran, transaksi, kategori, laporan keuangan, anggaran, mata uang, undangan dompet, privasi keuangan
 summary: Fitur Els App versi terbaru (Profil → Catatan Keuangan) untuk mencatat pemasukan & pengeluaran berkategori, dompet pribadi atau keluarga (lewat undangan), cari & filter, laporan; data pribadi yang tidak terlihat oleh gereja.
 ---
 
@@ -15,4 +15,9 @@ summary: Fitur Els App versi terbaru (Profil → Catatan Keuangan) untuk mencata
 - **Kategori** per dompet: bawaan (Gaji, Usaha, Bonus, Hadiah, Lainnya · Makan, Transportasi, Rumah & Listrik, Pendidikan, Kesehatan, Persembahan/Perpuluhan, Cicilan, Belanja, Hiburan, Lainnya) + **kategori buatan sendiri** (nama & ikon). Kategori bawaan bisa disembunyikan; kategori yang sudah dipakai tidak bisa dihapus, cukup disembunyikan.
 - **Cari & filter** (Lihat semua): cari di catatan & nama kategori; filter jenis, kategori, dicatat oleh, rentang tanggal, nominal, urutan; ringkasan total mengikuti hasil.
 - **Laporan:** per bulan / tahun — pengeluaran & pemasukan per kategori (donat), tren 6 / 12 bulan, perubahan terbesar dibanding periode sebelumnya; dompet keluarga bisa disaring per anggota.
+- **Ubah & hapus:** ketuk transaksi → ubah (nominal, kategori, tanggal, catatan) atau ikon tempat sampah untuk menghapus. Kategori buatan sendiri bisa diubah/dihapus (bila belum dipakai); dompet bisa diganti nama, ditinggalkan (keluarga) atau dihapus (pembuat).
+- **Unduh PDF laporan:** tombol PDF / "Unduh PDF laporan" di layar Laporan → laporan sesuai periode & saringan anggota (ringkasan, per kategori, tren, perbandingan, dan **daftar transaksi lengkap** termasuk catatan) terbuka di browser → pilih *Simpan sebagai PDF*. Link berlaku 10 menit dan hanya untuk anggota dompet; dokumen bertanda "Dokumen pribadi".
+- **Anggaran** (Catatan Keuangan → Anggaran, atau Pengaturan dompet): batas pengeluaran per kategori **per bulan** (berlaku tiap bulan sampai diubah). Progres terpakai / sisa per kategori; anggota dompet mendapat notifikasi saat pengeluaran kategori mencapai **80%** dan **100%** (sekali per bulan per tingkat, tanpa menyebut nominal).
+- **Transaksi berulang** (Berulang): gaji, cicilan, uang sekolah — mingguan / bulanan / tahunan, dicatat otomatis oleh sistem pada tanggalnya (bertanda ↻). Bisa dijeda, diubah, dihapus (transaksi yang sudah tercatat tetap). Bisa juga dibuat dari layar Catat dengan **Ulangi otomatis**. Tanggal yang sudah lewat tidak dicatat mundur. Bulanan pada tanggal 29–31 jatuh di akhir bulan untuk bulan yang lebih pendek.
+- **Tujuan menabung** (Tujuan): nama, target, tenggat (opsional), ikon. Tombol **Setor** (= pengeluaran kategori *Tabungan*) dan **Ambil** (= pemasukan *Tarik Tabungan*); transaksi lain juga bisa ditautkan ke tujuan di layar Catat. Progres, sisa, saran setoran per bulan sampai tenggat; notifikasi saat tujuan tercapai; tujuan bisa diarsipkan.
 - Akses cepat di halaman Keluarga menyembunyikan nominal secara bawaan (ketuk ikon mata untuk menampilkan).

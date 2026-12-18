@@ -23,6 +23,7 @@
  *   PATCH  /transaksi/:tid                  { kategoriId?, nominal?, tanggal?, catatan? }
  *   DELETE /transaksi/:tid
  *   GET    /dompet/:id/laporan              ?periode=BULAN|TAHUN&bulan=YYYY-MM&tahun=YYYY&oleh=
+ *   POST   /dompet/:id/laporan/link         { periode, bulan?, tahun?, oleh?, lang } → URL PDF (print view) 10 menit
  */
 import { Router, type Request } from 'express';
 import { prisma, Prisma } from '@ecc/database';
@@ -33,6 +34,20 @@ import { createNotification } from '../../lib/notification.js';
 import { decryptText, encryptText } from '../../lib/crypto-at-rest.js';
 import { familyOf } from '../../lib/family.js';
 import { currentSimulasi } from '../../lib/simulasi.js';
+import { apiBase } from '../../lib/worship.js';
+import { KEU_REPORT_TTL_SEC, computeLaporan, createKeuReportToken } from '../../lib/keuangan-report.js';
+import {
+  FREKUENSI,
+  checkAnggaranAlert,
+  checkTujuan,
+  kategoriTabungan,
+  nextOccurrence,
+  statusAnggaran,
+  terkumpulMap,
+  terpakaiBulan,
+  todayKeu,
+  type Frekuensi,
+} from '../../lib/keuangan-plus.js';
 import {
   JENIS_DOMPET,
   JENIS_TX,
@@ -404,7 +419,8 @@ meKeuanganRouter.delete('/kategori/:kid', async (req, res) => {
 const nominalSchema = z.coerce.number().positive('Nominal harus lebih dari 0').max(1e13, 'Nominal terlalu besar');
 const catatanSchema = z.string().trim().max(300).nullish();
 
-type TxRow = Prisma.KeuTransaksiGetPayload<{ include: { kategori: { select: { id: true; nama: true; ikon: true } } } }>;
+const TX_INCLUDE = { kategori: { select: { id: true, nama: true, ikon: true } }, tujuan: { select: { id: true, nama: true } } } as const;
+type TxRow = Prisma.KeuTransaksiGetPayload<{ include: typeof TX_INCLUDE }>;
 
 function serializeTx(t: TxRow, people: Awaited<ReturnType<typeof peopleMap>>, jid: string) {
   return {
@@ -414,6 +430,8 @@ function serializeTx(t: TxRow, people: Awaited<ReturnType<typeof peopleMap>>, ji
     tanggal: t.tanggal.toISOString().slice(0, 10),
     catatan: dec(t.catatan),
     kategori: t.kategori,
+    tujuan: t.tujuan,
+    otomatis: !!t.berulangId,
     dicatatOleh: t.dicatatOlehId
       ? { id: t.dicatatOlehId, nama: people.get(t.dicatatOlehId)?.namaLengkap ?? '—', isSaya: t.dicatatOlehId === jid }
       : null,
@@ -458,7 +476,7 @@ meKeuanganRouter.get('/dompet/:id/transaksi', async (req, res) => {
       : q.sort === 'NOMINAL'
         ? [{ nominal: 'desc' }, { tanggal: 'desc' }]
         : [{ tanggal: 'desc' }, { createdAt: 'desc' }];
-  const include = { kategori: { select: { id: true, nama: true, ikon: true } } } as const;
+  const include = TX_INCLUDE;
 
   let rows: TxRow[];
   let total: number;
@@ -491,6 +509,13 @@ meKeuanganRouter.get('/dompet/:id/transaksi', async (req, res) => {
   });
 });
 
+async function tujuanOf(dompetId: string, tujuanId: string | null | undefined): Promise<string | null> {
+  if (!tujuanId) return null;
+  const t = await prisma.keuTujuan.findFirst({ where: { id: tujuanId, dompetId }, select: { id: true } });
+  if (!t) throw BadRequest('Tujuan menabung tidak ditemukan di dompet ini.');
+  return t.id;
+}
+
 async function kategoriOf(dompetId: string, kategoriId: string) {
   if (!UUID_RE.test(kategoriId)) throw BadRequest('Pilih kategori.');
   const k = await prisma.keuKategori.findFirst({ where: { id: kategoriId, dompetId } });
@@ -502,9 +527,16 @@ meKeuanganRouter.post('/dompet/:id/transaksi', async (req, res) => {
   const jid = me(req);
   const d = await assertMember(String(req.params.id), jid);
   const input = z
-    .object({ kategoriId: z.string(), nominal: nominalSchema, tanggal: z.string().regex(YMD, 'Tanggal tidak valid'), catatan: catatanSchema })
+    .object({
+      kategoriId: z.string(),
+      nominal: nominalSchema,
+      tanggal: z.string().regex(YMD, 'Tanggal tidak valid'),
+      catatan: catatanSchema,
+      tujuanId: z.string().uuid().nullish(),
+    })
     .parse(req.body ?? {});
   const k = await kategoriOf(d.id, input.kategoriId);
+  const tujuanId = await tujuanOf(d.id, input.tujuanId);
   const t = await prisma.keuTransaksi.create({
     data: {
       dompetId: d.id,
@@ -514,16 +546,19 @@ meKeuanganRouter.post('/dompet/:id/transaksi', async (req, res) => {
       tanggal: new Date(`${input.tanggal}T00:00:00Z`),
       catatan: (encryptText(input.catatan || null) as string | null) ?? null,
       dicatatOlehId: jid,
+      tujuanId,
     },
-    include: { kategori: { select: { id: true, nama: true, ikon: true } } },
+    include: TX_INCLUDE,
   });
+  if (t.jenis === 'KELUAR') void checkAnggaranAlert(d.id, t.kategoriId, t.tanggal);
+  void checkTujuan(t.tujuanId);
   res.status(201).json({ success: true, data: serializeTx(t, await peopleMap([jid]), jid) });
 });
 
 meKeuanganRouter.get('/transaksi/:tid', async (req, res) => {
   const jid = me(req);
   const t = await assertTxInMyDompet(String(req.params.tid), jid);
-  const full = await prisma.keuTransaksi.findUniqueOrThrow({ where: { id: t.id }, include: { kategori: { select: { id: true, nama: true, ikon: true } } } });
+  const full = await prisma.keuTransaksi.findUniqueOrThrow({ where: { id: t.id }, include: TX_INCLUDE });
   res.json({ success: true, data: serializeTx(full, await peopleMap([full.dicatatOlehId]), jid) });
 });
 
@@ -531,9 +566,16 @@ meKeuanganRouter.patch('/transaksi/:tid', async (req, res) => {
   const jid = me(req);
   const t = await assertTxInMyDompet(String(req.params.tid), jid);
   const input = z
-    .object({ kategoriId: z.string().optional(), nominal: nominalSchema.optional(), tanggal: z.string().regex(YMD).optional(), catatan: catatanSchema })
+    .object({
+      kategoriId: z.string().optional(),
+      nominal: nominalSchema.optional(),
+      tanggal: z.string().regex(YMD).optional(),
+      catatan: catatanSchema,
+      tujuanId: z.string().uuid().nullish(),
+    })
     .parse(req.body ?? {});
   const data: Prisma.KeuTransaksiUncheckedUpdateInput = {};
+  if (input.tujuanId !== undefined) data.tujuanId = await tujuanOf(t.dompetId, input.tujuanId);
   if (input.kategoriId) {
     const k = await kategoriOf(t.dompetId, input.kategoriId);
     data.kategoriId = k.id;
@@ -542,7 +584,10 @@ meKeuanganRouter.patch('/transaksi/:tid', async (req, res) => {
   if (input.nominal != null) data.nominal = Math.round(input.nominal * 100) / 100;
   if (input.tanggal) data.tanggal = new Date(`${input.tanggal}T00:00:00Z`);
   if (input.catatan !== undefined) data.catatan = (encryptText(input.catatan || null) as string | null) ?? null;
-  const u = await prisma.keuTransaksi.update({ where: { id: t.id }, data, include: { kategori: { select: { id: true, nama: true, ikon: true } } } });
+  const u = await prisma.keuTransaksi.update({ where: { id: t.id }, data, include: TX_INCLUDE });
+  if (u.jenis === 'KELUAR') void checkAnggaranAlert(u.dompetId, u.kategoriId, u.tanggal);
+  void checkTujuan(u.tujuanId);
+  if (t.tujuanId && t.tujuanId !== u.tujuanId) void checkTujuan(t.tujuanId);
   res.json({ success: true, data: serializeTx(u, await peopleMap([u.dicatatOlehId]), jid) });
 });
 
@@ -550,87 +595,336 @@ meKeuanganRouter.delete('/transaksi/:tid', async (req, res) => {
   const jid = me(req);
   const t = await assertTxInMyDompet(String(req.params.tid), jid);
   await prisma.keuTransaksi.delete({ where: { id: t.id } });
+  void checkTujuan(t.tujuanId);
   res.json({ success: true });
 });
 
 // ------------------------------------------------------------------ laporan
 
+const laporanQuery = z.object({
+  periode: z.enum(['BULAN', 'TAHUN']).default('BULAN'),
+  bulan: z.string().regex(YM).optional(),
+  tahun: z.coerce.number().int().min(2000).max(2100).optional(),
+  oleh: z.string().uuid().optional(),
+});
+
 meKeuanganRouter.get('/dompet/:id/laporan', async (req, res) => {
   const jid = me(req);
   const d = await assertMember(String(req.params.id), jid);
-  const q = z
-    .object({
-      periode: z.enum(['BULAN', 'TAHUN']).default('BULAN'),
-      bulan: z.string().regex(YM).optional(),
-      tahun: z.coerce.number().int().min(2000).max(2100).optional(),
-      oleh: z.string().uuid().optional(),
-    })
-    .parse(req.query);
-  const bulan = q.bulan ?? thisYm();
-  const tahun = q.tahun ?? Number(thisYm().slice(0, 4));
-  // Periode utama & pembanding.
-  const [from, to] = q.periode === 'BULAN' ? monthRange(bulan) : [new Date(Date.UTC(tahun, 0, 1)), new Date(Date.UTC(tahun + 1, 0, 1))];
-  const [pFrom, pTo] =
-    q.periode === 'BULAN' ? monthRange(addMonths(bulan, -1)) : [new Date(Date.UTC(tahun - 1, 0, 1)), new Date(Date.UTC(tahun, 0, 1))];
-  // Tren: 6 bulan berakhir di bulan terpilih, atau 12 bulan tahun terpilih.
-  const trenMonths = q.periode === 'BULAN' ? Array.from({ length: 6 }, (_, i) => addMonths(bulan, i - 5)) : Array.from({ length: 12 }, (_, i) => `${tahun}-${String(i + 1).padStart(2, '0')}`);
-  const [tFrom] = monthRange(trenMonths[0]!);
-  const [, tTo] = monthRange(trenMonths[trenMonths.length - 1]!);
-  const base: Prisma.KeuTransaksiWhereInput = { dompetId: d.id, ...(q.oleh ? { dicatatOlehId: q.oleh } : {}) };
+  const q = laporanQuery.parse(req.query);
+  const { data } = await computeLaporan(d, q);
+  res.json({ success: true, data });
+});
 
-  const [kini, lalu, trenRows, kategori] = await Promise.all([
-    prisma.keuTransaksi.groupBy({ by: ['kategoriId', 'jenis'], where: { ...base, tanggal: { gte: from, lt: to } }, _sum: { nominal: true }, _count: { _all: true } }),
-    prisma.keuTransaksi.groupBy({ by: ['kategoriId', 'jenis'], where: { ...base, tanggal: { gte: pFrom, lt: pTo } }, _sum: { nominal: true } }),
-    prisma.keuTransaksi.findMany({ where: { ...base, tanggal: { gte: tFrom, lt: tTo } }, select: { tanggal: true, jenis: true, nominal: true } }),
-    prisma.keuKategori.findMany({ where: { dompetId: d.id }, select: { id: true, nama: true, ikon: true } }),
+/** Link PDF laporan (print view) — bertanda tangan, 10 menit, hanya untuk anggota dompet. */
+meKeuanganRouter.post('/dompet/:id/laporan/link', async (req, res) => {
+  const jid = me(req);
+  const d = await assertMember(String(req.params.id), jid);
+  const q = laporanQuery.extend({ lang: z.enum(['id', 'en']).default('id') }).parse(req.body ?? {});
+  const token = createKeuReportToken({ d: d.id, j: jid, p: q.periode, b: q.bulan, y: q.tahun, o: q.oleh, l: q.lang });
+  audit(req, { action: 'CREATE', resource: 'keuangan_dompet', resourceId: d.id, resourceLabel: 'Tautan PDF laporan catatan keuangan dibuat' });
+  res.json({ success: true, data: { url: `${apiBase(req)}/public/keuangan-report/${token}`, expiresInSec: KEU_REPORT_TTL_SEC } });
+});
+
+// ------------------------------------------------------------------ anggaran (2.5.2)
+
+meKeuanganRouter.get('/dompet/:id/anggaran', async (req, res) => {
+  const jid = me(req);
+  const d = await assertMember(String(req.params.id), jid);
+  const bulan = typeof req.query.bulan === 'string' && YM.test(req.query.bulan) ? req.query.bulan : ymOf(todayKeu());
+  const [kategori, anggaran, used] = await Promise.all([
+    prisma.keuKategori.findMany({ where: { dompetId: d.id, jenis: 'KELUAR' }, orderBy: [{ urutan: 'asc' }, { nama: 'asc' }], select: { id: true, nama: true, ikon: true, isHidden: true } }),
+    prisma.keuAnggaran.findMany({ where: { dompetId: d.id } }),
+    terpakaiBulan(d.id, bulan),
   ]);
-  const km = new Map(kategori.map((k) => [k.id, k]));
-  const perKategori = (jenis: 'MASUK' | 'KELUAR') =>
-    kini
-      .filter((r) => r.jenis === jenis)
-      .map((r) => ({ kategoriId: r.kategoriId, nama: km.get(r.kategoriId)?.nama ?? '—', ikon: km.get(r.kategoriId)?.ikon ?? 'more', total: num(r._sum.nominal), jumlah: r._count._all }))
-      .sort((a, b) => b.total - a.total);
-  const keluar = perKategori('KELUAR');
-  const masukK = perKategori('MASUK');
-  const totalKeluar = keluar.reduce((s, x) => s + x.total, 0);
-  const totalMasuk = masukK.reduce((s, x) => s + x.total, 0);
-
-  const tren = trenMonths.map((ym) => ({ bulan: ym, masuk: 0, keluar: 0 }));
-  const ti = new Map(tren.map((t, i) => [t.bulan, i]));
-  for (const r of trenRows) {
-    const i = ti.get(ymOf(r.tanggal));
-    if (i == null) continue;
-    if (r.jenis === 'MASUK') tren[i]!.masuk += num(r.nominal);
-    else tren[i]!.keluar += num(r.nominal);
-  }
-
-  // Perubahan terbesar pengeluaran per kategori vs periode sebelumnya.
-  const laluMap = new Map(lalu.filter((r) => r.jenis === 'KELUAR').map((r) => [r.kategoriId, num(r._sum.nominal)]));
-  const ids = new Set([...keluar.map((k) => k.kategoriId), ...laluMap.keys()]);
-  const banding = [...ids]
-    .map((id) => {
-      const k = keluar.find((x) => x.kategoriId === id)?.total ?? 0;
-      const l = laluMap.get(id) ?? 0;
-      return { kategoriId: id, nama: km.get(id)?.nama ?? '—', kini: k, lalu: l, selisih: k - l, persen: l > 0 ? Math.round(((k - l) / l) * 100) : null };
+  const am = new Map(anggaran.map((a) => [a.kategoriId, num(a.nominal)]));
+  const items = kategori
+    .filter((k) => !k.isHidden || am.has(k.id))
+    .map((k) => {
+      const ang = am.get(k.id) ?? null;
+      const terpakai = used.get(k.id) ?? 0;
+      const persen = ang ? Math.round((terpakai / ang) * 100) : null;
+      return { kategori: { id: k.id, nama: k.nama, ikon: k.ikon }, anggaran: ang, terpakai, sisa: ang != null ? ang - terpakai : null, persen, status: persen == null ? null : statusAnggaran(persen) };
     })
-    .filter((b) => b.selisih !== 0)
-    .sort((a, b) => Math.abs(b.selisih) - Math.abs(a.selisih))
-    .slice(0, 5);
-
+    .sort((a, b) => Number(b.anggaran != null) - Number(a.anggaran != null) || (b.persen ?? -1) - (a.persen ?? -1));
+  const withBudget = items.filter((i) => i.anggaran != null);
+  const totalAnggaran = withBudget.reduce((s, i) => s + (i.anggaran ?? 0), 0);
+  const totalTerpakai = withBudget.reduce((s, i) => s + i.terpakai, 0);
   res.json({
     success: true,
     data: {
+      bulan,
       mataUang: d.mataUang,
-      periode: q.periode,
-      bulan: q.periode === 'BULAN' ? bulan : null,
-      tahun: q.periode === 'TAHUN' ? tahun : null,
-      totalMasuk,
-      totalKeluar,
-      selisih: totalMasuk - totalKeluar,
-      pengeluaranPerKategori: keluar,
-      pemasukanPerKategori: masukK,
-      tren,
-      banding,
+      totalAnggaran,
+      totalTerpakai,
+      persen: totalAnggaran ? Math.round((totalTerpakai / totalAnggaran) * 100) : null,
+      items,
     },
   });
+});
+
+meKeuanganRouter.put('/dompet/:id/anggaran/:kategoriId', async (req, res) => {
+  const jid = me(req);
+  const d = await assertMember(String(req.params.id), jid);
+  const k = await kategoriOf(d.id, String(req.params.kategoriId));
+  if (k.jenis !== 'KELUAR') throw BadRequest('Anggaran hanya untuk kategori pengeluaran.');
+  const { nominal } = z.object({ nominal: z.coerce.number().positive().max(1e13).nullable() }).parse(req.body ?? {});
+  if (nominal == null) {
+    await prisma.keuAnggaran.deleteMany({ where: { kategoriId: k.id } });
+  } else {
+    const val = Math.round(nominal * 100) / 100;
+    await prisma.keuAnggaran.upsert({
+      where: { kategoriId: k.id },
+      create: { dompetId: d.id, kategoriId: k.id, nominal: val },
+      // Ubah anggaran → peringatan bulan ini dihitung ulang.
+      update: { nominal: val, alertBulan: null, alertLevel: 0 },
+    });
+    void checkAnggaranAlert(d.id, k.id, todayKeu());
+  }
+  res.json({ success: true });
+});
+
+// ------------------------------------------------------------------ transaksi berulang (2.5.2)
+
+const frekSchema = z.enum(FREKUENSI);
+
+async function serializeBerulang(rows: Prisma.KeuBerulangGetPayload<{ include: { kategori: { select: { id: true; nama: true; ikon: true; jenis: true } } } }>[]) {
+  const people = await peopleMap(rows.map((r) => r.dibuatOlehId));
+  return rows.map((r) => ({
+    id: r.id,
+    kategori: { id: r.kategori.id, nama: r.kategori.nama, ikon: r.kategori.ikon },
+    jenis: r.kategori.jenis,
+    nominal: num(r.nominal),
+    catatan: dec(r.catatan),
+    frekuensi: r.frekuensi,
+    mulai: r.mulai.toISOString().slice(0, 10),
+    berikutnya: r.berikutnya.toISOString().slice(0, 10),
+    aktif: r.aktif,
+    dibuatOleh: r.dibuatOlehId ? people.get(r.dibuatOlehId)?.namaLengkap ?? null : null,
+  }));
+}
+const BR_INCLUDE = { kategori: { select: { id: true, nama: true, ikon: true, jenis: true } } } as const;
+
+meKeuanganRouter.get('/dompet/:id/berulang', async (req, res) => {
+  const jid = me(req);
+  const d = await assertMember(String(req.params.id), jid);
+  const rows = await prisma.keuBerulang.findMany({ where: { dompetId: d.id }, orderBy: [{ aktif: 'desc' }, { berikutnya: 'asc' }], include: BR_INCLUDE });
+  res.json({ success: true, data: await serializeBerulang(rows) });
+});
+
+meKeuanganRouter.post('/dompet/:id/berulang', async (req, res) => {
+  const jid = me(req);
+  const d = await assertMember(String(req.params.id), jid);
+  const input = z
+    .object({
+      kategoriId: z.string(),
+      nominal: nominalSchema,
+      catatan: catatanSchema,
+      frekuensi: frekSchema,
+      mulai: z.string().regex(YMD, 'Tanggal mulai tidak valid'),
+      // true = kejadian pertama (tanggal mulai) sudah dicatat sebagai transaksi biasa.
+      sudahDicatat: z.boolean().default(false),
+    })
+    .parse(req.body ?? {});
+  if ((await prisma.keuBerulang.count({ where: { dompetId: d.id } })) >= 50) throw BadRequest('Maksimal 50 transaksi berulang per dompet.');
+  const k = await kategoriOf(d.id, input.kategoriId);
+  const mulai = new Date(`${input.mulai}T00:00:00Z`);
+  const today = todayKeu();
+  const berikutnya = nextOccurrence(mulai, input.frekuensi, today, input.sudahDicatat ? mulai : undefined);
+  const r = await prisma.keuBerulang.create({
+    data: {
+      dompetId: d.id,
+      kategoriId: k.id,
+      nominal: Math.round(input.nominal * 100) / 100,
+      catatan: (encryptText(input.catatan || null) as string | null) ?? null,
+      frekuensi: input.frekuensi,
+      mulai,
+      berikutnya,
+      dibuatOlehId: jid,
+    },
+    include: BR_INCLUDE,
+  });
+  res.status(201).json({ success: true, data: (await serializeBerulang([r]))[0] });
+});
+
+async function myBerulang(req: Request) {
+  const jid = me(req);
+  const id = String(req.params.bid);
+  if (!UUID_RE.test(id)) throw NotFound('Transaksi berulang tidak ditemukan');
+  const b = await prisma.keuBerulang.findUnique({ where: { id } });
+  if (!b) throw NotFound('Transaksi berulang tidak ditemukan');
+  await assertMember(b.dompetId, jid);
+  return b;
+}
+
+meKeuanganRouter.patch('/berulang/:bid', async (req, res) => {
+  const b = await myBerulang(req);
+  const input = z
+    .object({
+      kategoriId: z.string().optional(),
+      nominal: nominalSchema.optional(),
+      catatan: catatanSchema,
+      frekuensi: frekSchema.optional(),
+      mulai: z.string().regex(YMD).optional(),
+      aktif: z.boolean().optional(),
+    })
+    .parse(req.body ?? {});
+  const data: Prisma.KeuBerulangUncheckedUpdateInput = {};
+  if (input.kategoriId) data.kategoriId = (await kategoriOf(b.dompetId, input.kategoriId)).id;
+  if (input.nominal != null) data.nominal = Math.round(input.nominal * 100) / 100;
+  if (input.catatan !== undefined) data.catatan = (encryptText(input.catatan || null) as string | null) ?? null;
+  if (input.frekuensi) data.frekuensi = input.frekuensi;
+  if (input.mulai) data.mulai = new Date(`${input.mulai}T00:00:00Z`);
+  if (input.aktif !== undefined) data.aktif = input.aktif;
+  // Jadwal berubah / diaktifkan lagi → kejadian berikutnya dihitung dari hari ini (tidak mengejar yang terlewat).
+  if (input.frekuensi || input.mulai || (input.aktif && !b.aktif)) {
+    const mulai = input.mulai ? new Date(`${input.mulai}T00:00:00Z`) : b.mulai;
+    const frek = (input.frekuensi ?? b.frekuensi) as Frekuensi;
+    const last = await prisma.keuTransaksi.findFirst({ where: { berulangId: b.id }, orderBy: { tanggal: 'desc' }, select: { tanggal: true } });
+    data.berikutnya = nextOccurrence(mulai, frek, todayKeu(), last?.tanggal);
+  }
+  const r = await prisma.keuBerulang.update({ where: { id: b.id }, data, include: BR_INCLUDE });
+  res.json({ success: true, data: (await serializeBerulang([r]))[0] });
+});
+
+meKeuanganRouter.delete('/berulang/:bid', async (req, res) => {
+  const b = await myBerulang(req);
+  // Transaksi yang sudah dibuat tetap ada (berulangId → null).
+  await prisma.keuBerulang.delete({ where: { id: b.id } });
+  res.json({ success: true });
+});
+
+// ------------------------------------------------------------------ tujuan menabung (2.5.2)
+
+function tujuanOut(t: { id: string; nama: string; target: Prisma.Decimal; tenggat: Date | null; ikon: string; tercapaiAt: Date | null; arsipAt: Date | null }, terkumpul: number) {
+  const target = num(t.target);
+  const sisa = Math.max(0, target - terkumpul);
+  let perBulan: number | null = null;
+  let bulanTersisa: number | null = null;
+  if (t.tenggat && sisa > 0) {
+    const now = todayKeu();
+    const months = (t.tenggat.getUTCFullYear() - now.getUTCFullYear()) * 12 + (t.tenggat.getUTCMonth() - now.getUTCMonth()) + 1;
+    bulanTersisa = Math.max(1, months);
+    perBulan = Math.ceil((sisa / bulanTersisa) * 100) / 100;
+  }
+  return {
+    id: t.id,
+    nama: t.nama,
+    target,
+    terkumpul,
+    sisa,
+    persen: target > 0 ? Math.min(999, Math.round((terkumpul / target) * 100)) : 0,
+    tenggat: t.tenggat ? t.tenggat.toISOString().slice(0, 10) : null,
+    lewatTenggat: !!t.tenggat && t.tenggat < todayKeu() && sisa > 0,
+    perBulan,
+    bulanTersisa,
+    ikon: t.ikon,
+    tercapai: !!t.tercapaiAt,
+    arsip: !!t.arsipAt,
+  };
+}
+
+const tujuanInput = z.object({
+  nama: z.string().trim().min(2, 'Nama tujuan minimal 2 karakter').max(60),
+  target: z.coerce.number().positive('Target harus lebih dari 0').max(1e13),
+  tenggat: z.string().regex(YMD).nullish(),
+  ikon: ikonSchema.default('piggy-bank'),
+});
+
+meKeuanganRouter.get('/dompet/:id/tujuan', async (req, res) => {
+  const jid = me(req);
+  const d = await assertMember(String(req.params.id), jid);
+  const rows = await prisma.keuTujuan.findMany({ where: { dompetId: d.id }, orderBy: [{ arsipAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }] });
+  const sums = await terkumpulMap(rows.map((r) => r.id));
+  res.json({ success: true, data: rows.map((r) => tujuanOut(r, sums.get(r.id) ?? 0)) });
+});
+
+meKeuanganRouter.post('/dompet/:id/tujuan', async (req, res) => {
+  const jid = me(req);
+  const d = await assertMember(String(req.params.id), jid);
+  const input = tujuanInput.parse(req.body ?? {});
+  if ((await prisma.keuTujuan.count({ where: { dompetId: d.id, arsipAt: null } })) >= 30) throw BadRequest('Maksimal 30 tujuan aktif per dompet.');
+  const t = await prisma.keuTujuan.create({
+    data: {
+      dompetId: d.id,
+      nama: input.nama,
+      target: Math.round(input.target * 100) / 100,
+      tenggat: input.tenggat ? new Date(`${input.tenggat}T00:00:00Z`) : null,
+      ikon: input.ikon,
+      dibuatOlehId: jid,
+    },
+  });
+  res.status(201).json({ success: true, data: tujuanOut(t, 0) });
+});
+
+async function myTujuan(req: Request) {
+  const jid = me(req);
+  const id = String(req.params.tid);
+  if (!UUID_RE.test(id)) throw NotFound('Tujuan tidak ditemukan');
+  const t = await prisma.keuTujuan.findUnique({ where: { id } });
+  if (!t) throw NotFound('Tujuan tidak ditemukan');
+  const d = await assertMember(t.dompetId, jid);
+  return { jid, t, d };
+}
+
+meKeuanganRouter.get('/tujuan/:tid', async (req, res) => {
+  const { jid, t, d } = await myTujuan(req);
+  const [sums, tx] = await Promise.all([
+    terkumpulMap([t.id]),
+    prisma.keuTransaksi.findMany({ where: { tujuanId: t.id }, orderBy: [{ tanggal: 'desc' }, { createdAt: 'desc' }], take: 200, include: TX_INCLUDE }),
+  ]);
+  const people = await peopleMap(tx.map((x) => x.dicatatOlehId));
+  res.json({
+    success: true,
+    data: { ...tujuanOut(t, sums.get(t.id) ?? 0), mataUang: d.mataUang, dompet: { id: d.id, nama: d.nama, jenis: d.jenis }, riwayat: tx.map((x) => serializeTx(x, people, jid)) },
+  });
+});
+
+meKeuanganRouter.patch('/tujuan/:tid', async (req, res) => {
+  const { t } = await myTujuan(req);
+  const input = tujuanInput.partial().extend({ arsip: z.boolean().optional() }).parse(req.body ?? {});
+  const u = await prisma.keuTujuan.update({
+    where: { id: t.id },
+    data: {
+      ...(input.nama ? { nama: input.nama } : {}),
+      ...(input.target != null ? { target: Math.round(input.target * 100) / 100 } : {}),
+      ...(input.tenggat !== undefined ? { tenggat: input.tenggat ? new Date(`${input.tenggat}T00:00:00Z`) : null } : {}),
+      ...(input.ikon ? { ikon: input.ikon } : {}),
+      ...(input.arsip !== undefined ? { arsipAt: input.arsip ? new Date() : null } : {}),
+    },
+  });
+  if (input.target != null) await checkTujuan(u.id);
+  const fresh = await prisma.keuTujuan.findUniqueOrThrow({ where: { id: u.id } });
+  res.json({ success: true, data: tujuanOut(fresh, (await terkumpulMap([u.id])).get(u.id) ?? 0) });
+});
+
+meKeuanganRouter.delete('/tujuan/:tid', async (req, res) => {
+  const { t } = await myTujuan(req);
+  // Transaksi tertaut tetap ada (tujuanId → null).
+  await prisma.keuTujuan.delete({ where: { id: t.id } });
+  res.json({ success: true });
+});
+
+/** Setor ke / ambil dari tujuan → transaksi kategori Tabungan / Tarik Tabungan yang tertaut. */
+meKeuanganRouter.post('/tujuan/:tid/setoran', async (req, res) => {
+  const { jid, t } = await myTujuan(req);
+  const input = z
+    .object({ arah: z.enum(['SETOR', 'AMBIL']), nominal: nominalSchema, tanggal: z.string().regex(YMD, 'Tanggal tidak valid'), catatan: catatanSchema })
+    .parse(req.body ?? {});
+  const k = await kategoriTabungan(t.dompetId, input.arah === 'SETOR' ? 'KELUAR' : 'MASUK');
+  const tx = await prisma.keuTransaksi.create({
+    data: {
+      dompetId: t.dompetId,
+      kategoriId: k.id,
+      jenis: k.jenis,
+      nominal: Math.round(input.nominal * 100) / 100,
+      tanggal: new Date(`${input.tanggal}T00:00:00Z`),
+      catatan: (encryptText(input.catatan || null) as string | null) ?? null,
+      dicatatOlehId: jid,
+      tujuanId: t.id,
+    },
+    include: TX_INCLUDE,
+  });
+  await checkTujuan(t.id);
+  res.status(201).json({ success: true, data: serializeTx(tx, await peopleMap([jid]), jid) });
 });

@@ -75,7 +75,8 @@ export type InAppNotifType =
   | 'KONSELING_SCHEDULED'
   | 'KONSELING_UPDATED'
   | 'TAMU_FOLLOWUP_ASSIGNED'
-  | 'KEUANGAN_INVITED';
+  | 'KEUANGAN_INVITED'
+  | 'KEUANGAN_INFO';
 
 interface CreateNotifArgs {
   jemaatId: string;

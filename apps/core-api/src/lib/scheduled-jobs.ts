@@ -34,6 +34,7 @@ import { logger } from './logger.js';
 import { flushApiMetrics } from './api-metrics.js';
 import { samplePresence } from './telemetry.js';
 import { autoCancelNoShowEvent, autoCancelNoShowReservasi } from './auto-cancel.js';
+import { runBerulangJob } from './keuangan-plus.js';
 import { autoHadirPelayanEvent, autoHadirPelayanIbadah, reconcilePelayanEvent, reconcilePelayanIbadah } from './pelayan-autohadir.js';
 import { dispatchHomecellMaterialNotifications } from './homecell-material.js';
 import { publishDueKonten } from './konten-publish.js';
@@ -575,7 +576,12 @@ export function startScheduledJobs() {
   const k0 = setTimeout(() => void kontenJob(), STARTUP_DELAY_MS + 15_000);
   k0.unref?.();
   const h18 = setInterval(() => void kontenJob(), 5 * 60_000);
-  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18]) {
+  // Catatan Keuangan: transaksi berulang yang jatuh tempo (cek tiap jam).
+  const keuJob = wrap('keuangan-berulang', () => withJobLock('keuangan-berulang', runBerulangJob));
+  const kb0 = setTimeout(() => void keuJob(), STARTUP_DELAY_MS + 45_000);
+  kb0.unref?.();
+  const h19 = setInterval(() => void keuJob(), 60 * 60_000);
+  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19]) {
     h.unref?.();
     intervalHandles.push(h);
   }

@@ -1024,6 +1024,15 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'bullet',
+        title: 'Kabar Jemaat (People → Kabar Jemaat)',
+        items: [
+          'Jemaat mengabarkan sakit, duka, atau melahirkan dari Els App versi terbaru (Profil → Keluarga → Kabarkan ke gereja). Kabar otomatis sampai ke pastor zona, PIC zona, pemimpin & anggota homecell (anggota bisa dimatikan oleh jemaat untuk kabar sensitif).',
+          'Jemaat yang belum punya homecell: kabar masuk ke halaman ini (tab Tanpa homecell, badge di menu). Buka kabar → Teruskan ke pastor / PIC zona (cari nama), lalu tandai Sudah didoakan / Sudah dikunjungi, kirim catatan untuk keluarga, atau Tutup kabar.',
+          'Data sensitif: hanya admin dengan Role Access menu Kabar Jemaat (atur di Role Access — menu baru). Tidak tampil di laporan umum maupun Elsa.',
+        ],
+      },
+      {
+        kind: 'bullet',
         title: 'Konseling — profil konselor',
         items: [
           'People → Konseling → Pengaturan konselor kini punya bagian Profil konselor dan Bidang keahlian.',

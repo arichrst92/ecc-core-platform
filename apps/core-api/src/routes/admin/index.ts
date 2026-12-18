@@ -31,6 +31,7 @@ import { waConfigRouter } from './wa-config.js';
 import { announcementRouter } from './announcement.js';
 import { universalFormRouter } from './universal-form.js';
 import { konselingRouter } from './konseling.js';
+import { kabarJemaatRouter } from './kabar-jemaat.js';
 import { jemaatPublicRouter } from './jemaat-public.js';
 import { visitRouter } from './visit.js';
 import { localBusinessRouter } from './local-business.js';
@@ -123,6 +124,7 @@ adminRouter.use('/wa-config', fullGuard('wa-config'), waConfigRouter);
 adminRouter.use('/announcement', announcementRouter);
 adminRouter.use('/universal-form', universalFormRouter);
 adminRouter.use('/konseling', konselingRouter);
+adminRouter.use('/kabar-jemaat', kabarJemaatRouter);
 // Badge menu Portal — jumlah request menunggu tindakan admin.
 adminRouter.use('/pending-counts', pendingCountsRouter);
 adminRouter.use('/needs-fill-counts', needsFillCountsRouter);

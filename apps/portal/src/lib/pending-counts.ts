@@ -16,6 +16,7 @@ export type PendingKey =
   | 'feedback'
   | 'prayer'
   | 'konseling'
+  | 'kabarJemaat'
   | 'tamu'
   | 'jemaatDuplicate'
   | 'sjRequest'
@@ -31,6 +32,7 @@ export const PENDING_META: Record<PendingKey, { label: string; target: string }>
   feedback: { label: 'kritik & saran belum dibalas', target: '/dashboard/feedback' },
   prayer: { label: 'prayer request belum ditugaskan', target: '/dashboard/prayer-request' },
   konseling: { label: 'permintaan konseling belum ada konselor', target: '/dashboard/konseling' },
+  kabarJemaat: { label: 'kabar jemaat tanpa homecell belum ditindaklanjuti', target: '/dashboard/kabar-jemaat' },
   tamu: { label: 'tamu belum ada petugas follow-up', target: '/dashboard/tamu?followupBy=none' },
   jemaatDuplicate: { label: 'kandidat akun ganda perlu ditinjau', target: '/dashboard/jemaat/duplicates' },
   sjRequest: { label: 'request spiritual journey menunggu', target: '/dashboard/spiritual-journey/request' },

@@ -109,6 +109,7 @@ export const NOTIF_CATALOG: NotifCatalogItem[] = [
   // Catatan Keuangan (2.5.2)
   I('KEUANGAN_INVITED', 'Undangan dompet keluarga (Catatan Keuangan)', 'other'),
   I('KEUANGAN_INFO', 'Peringatan anggaran & tujuan menabung (Catatan Keuangan)', 'other'),
+  I('KABAR_JEMAAT', 'Kabar jemaat (sakit / duka / melahirkan)', 'rohani'),
 ];
 
 const byKey = new Map(NOTIF_CATALOG.map((c) => [c.key, c]));

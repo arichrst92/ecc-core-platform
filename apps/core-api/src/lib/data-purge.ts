@@ -125,6 +125,10 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
     await tx.feedback.updateMany({ where: { jemaatId: j.id }, data: { isi: '[dihapus]' } });
     // Catatan Keuangan (2.5.2): keanggotaan dilepas, dompet tanpa anggota aktif dihapus.
     await purgeKeuanganOf(tx, j.id);
+    // Kabar jemaat (2.5.2): kabar yang dilaporkan dihapus; keikutsertaan sebagai penerima / pendoa dilepas.
+    await tx.kabarJemaat.deleteMany({ where: { pelaporId: j.id } });
+    await tx.kabarPenerima.deleteMany({ where: { jemaatId: j.id } });
+    await tx.kabarDoa.deleteMany({ where: { jemaatId: j.id } });
     await tx.serviceReview.updateMany({ where: { jemaatId: j.id }, data: { komentar: null, isAnonim: true } });
     await tx.jemaatSertifikat.deleteMany({ where: { jemaatId: j.id } });
     await tx.magicLinkToken.deleteMany({ where: { jemaatId: j.id } });

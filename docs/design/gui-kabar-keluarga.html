@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>Kabar Keluarga — Els App 2.5.2 (GUI)</title>
+<style>
+  :root{--b50:#FFF7ED;--b100:#FFEDD5;--b200:#FED7AA;--b300:#FDBA74;--b500:#F97316;--b600:#EA580C;--b700:#C2410C;--b800:#9A3412;
+    --ink:#171717;--n700:#404040;--n600:#525252;--n500:#737373;--n400:#A3A3A3;--n300:#D4D4D4;--n200:#E5E5E5;--n100:#F5F5F5;--n50:#FAFAFA;
+    --grad:linear-gradient(135deg,#F97316,#C2410C);--em700:#047857;--rd700:#B91C1C}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#F3EEE8;color:var(--ink);padding:36px 28px 60px}
+  h1{font-size:26px;letter-spacing:-.02em}
+  .lead{color:var(--n600);font-size:14px;margin-top:6px;max-width:1040px;line-height:1.55}
+  .row{display:flex;gap:30px;flex-wrap:wrap;margin-top:26px;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:10px;width:340px}
+  .cap{font-size:13px;font-weight:700;color:var(--n700)}
+  .cap small{display:block;font-weight:400;color:var(--n500);margin-top:3px;line-height:1.45}
+  .ph{width:340px;height:720px;border-radius:44px;background:#111;padding:10px;box-shadow:0 18px 40px #0002}
+  .sc{width:100%;height:100%;border-radius:35px;overflow:hidden;background:var(--n50);position:relative;display:flex;flex-direction:column}
+  .sb{height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:13px;font-weight:600;flex:none}
+  .sb.w{color:#fff;background:var(--grad)}
+  .sb.d{background:#fff}
+  .sb .isl{width:96px;height:26px;background:#111;border-radius:20px}
+  .sb .bt{display:flex;gap:4px;align-items:center}.sb .bt i{display:block;width:16px;height:9px;border-radius:2px;background:currentColor}.sb .bt b{display:block;width:22px;height:10px;border-radius:3px;border:1.5px solid currentColor}
+  svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  /* teks panjang: satu baris dipotong / dua baris dipotong — tidak pernah menumpuk */
+  .t1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .c2{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+  .fx{flex:1;min-width:0}
+  .gt{background:var(--grad);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+  .ah{background:#fff;border-bottom:1px solid var(--n100);padding:6px 16px 10px;display:flex;align-items:center;gap:10px;flex:none}
+  .ah b{font-size:15px}
+  .body{flex:1;min-height:0;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:12px}
+  .card{background:#fff;border:1px solid var(--n100);border-radius:18px;padding:12px;box-shadow:0 4px 12px #9A341210}
+  .muted{color:var(--n500)}
+  /* pesan privasi */
+  .priv{display:flex;gap:10px;align-items:flex-start;background:var(--b50);border:1px solid var(--b200);border-radius:16px;padding:10px 12px}
+  .priv .gt{width:30px;height:30px;border-radius:10px}
+  .priv .fx b{display:block;font-size:12px;color:var(--b800)}
+  .priv .fx span{display:block;font-size:11px;color:var(--b800);opacity:.85;line-height:1.45;margin-top:1px}
+  .privl{display:flex;gap:6px;align-items:center;font-size:10.5px;font-weight:600;color:#fff;background:#ffffff26;border-radius:99px;padding:4px 10px;margin-top:10px;max-width:100%}
+  /* profil */
+  .phead{background:var(--grad);color:#fff;padding:4px 18px 22px;flex:none}
+  .pav{width:56px;height:56px;border-radius:28px;background:#fff3;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex:none}
+  .menu{background:#fff;border:1px solid var(--n100);border-radius:18px}
+  .mi{display:flex;align-items:center;gap:12px;padding:10px 12px;font-size:13px;font-weight:600}
+  .mi + .mi{border-top:1px solid var(--n100)}
+  .mi .gt{width:32px;height:32px;border-radius:10px}
+  .mi .ch{color:var(--n400)}
+  .new{font-size:9.5px;font-weight:800;color:#fff;background:var(--grad);border-radius:99px;padding:2px 7px;flex:none}
+  .mi.hl{background:var(--b50)}
+  /* beranda */
+  .hero{background:var(--grad);color:#fff;padding:0 16px 16px;flex:none}
+  .hero .top{display:flex;align-items:center;gap:8px;height:42px}
+  .cb{width:32px;height:32px;border-radius:16px;background:#ffffff2e;display:flex;align-items:center;justify-content:center;flex:none}
+  .hero .tt{flex:1;text-align:center;font-weight:700;font-size:14px}
+  .wl{display:flex;gap:6px;overflow:hidden;margin-top:2px}
+  .wc{flex:none;max-width:200px;padding:6px 11px;border-radius:99px;background:#ffffff26;font-size:11.5px;font-weight:700;display:flex;gap:5px;align-items:center}
+  .wc.on{background:#fff;color:var(--b700)}
+  .wc .cur{font-size:9.5px;opacity:.75;flex:none}
+  .mon{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;font-weight:700}
+  .bal{font-size:11px;opacity:.85;margin-top:8px}
+  .bal b{display:block;font-size:26px;letter-spacing:-.02em;margin-top:2px}
+  .io{display:flex;gap:8px;margin-top:10px}
+  .io div{flex:1;min-width:0;background:#ffffff26;border-radius:12px;padding:8px 10px;font-size:10.5px}
+  .io b{display:block;font-size:13.5px;margin-top:2px}
+  .sec{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;font-weight:800}
+  .sec span{font-size:11px;font-weight:600;color:var(--b700);flex:none}
+  .tx{display:flex;align-items:center;gap:10px;padding:8px 0}
+  .tx + .tx{border-top:1px solid var(--n100)}
+  .tx .gt{width:34px;height:34px;border-radius:11px}
+  .tx .nm{font-size:12.5px;font-weight:700}
+  .tx .sbt{font-size:10.5px;color:var(--n500);margin-top:1px}
+  .tx .am{flex:none;font-size:12.5px;font-weight:800;text-align:right;white-space:nowrap}
+  .neg{color:var(--rd700)}.pos{color:var(--em700)}
+  .day{font-size:10.5px;font-weight:700;color:var(--n400);margin-top:4px}
+  .fab{position:absolute;right:18px;bottom:26px;width:54px;height:54px;border-radius:27px;box-shadow:0 8px 18px #C2410C55}
+  /* PersonaTabs */
+  .ptabs{display:flex;gap:4px;background:#fff;border:1px solid var(--n200);border-radius:14px;padding:4px}
+  .ptabs div{flex:1;text-align:center;font-size:11.5px;font-weight:700;color:var(--n500);padding:7px 0;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:5px}
+  .ptabs .on{background:var(--grad);color:#fff}
+  /* catat */
+  .amt{text-align:center;padding:4px 0 0}
+  .amt .cur{font-size:12px;font-weight:700;color:var(--b700);display:inline-flex;align-items:center;gap:3px;background:var(--b50);border:1px solid var(--b200);border-radius:99px;padding:3px 10px}
+  .amt .v{font-size:32px;font-weight:800;letter-spacing:-.02em;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lbl{font-size:11px;font-weight:800;color:var(--n600);margin-bottom:6px;display:flex;justify-content:space-between}
+  .lbl span{font-weight:700;color:var(--b700)}
+  .kg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
+  .k{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10px;font-weight:600;color:var(--n600);text-align:center;min-width:0;line-height:1.25}
+  .k .gt{width:42px;height:42px;border-radius:14px;position:relative}
+  .k.on .gt{box-shadow:0 0 0 2.5px #fff,0 0 0 4.5px var(--b500)}
+  .k.on{color:var(--b700);font-weight:800}
+  .k .ok{position:absolute;right:-5px;top:-5px;width:16px;height:16px;border-radius:8px;background:#fff;color:var(--b600);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px #0003}
+  .k .add{background:#fff;color:var(--b600);border:1.5px dashed var(--b300)}
+  .k .nm2{width:100%}
+  .fld{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--n200);border-radius:14px;padding:10px 12px;font-size:12.5px;min-width:0}
+  .fld .k2{color:var(--n500);font-size:11px;width:58px;flex:none}
+  .fld b{font-weight:700}
+  .btn{height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13.5px;font-weight:800;flex:none}
+  .btn.p{background:var(--grad);color:#fff}
+  .btn.s{background:#fff;border:1px solid var(--b200);color:var(--b700)}
+  /* laporan */
+  .donut{width:118px;height:118px;border-radius:59px;position:relative;flex:none;
+    background:conic-gradient(#C2410C 0 34%,#EA580C 34% 52%,#F97316 52% 66%,#FB923C 66% 78%,#FDBA74 78% 88%,#FED7AA 88% 100%)}
+  .donut::after{content:"";position:absolute;inset:20px;border-radius:50%;background:#fff}
+  .donut span{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1;font-size:10px;color:var(--n500)}
+  .donut span b{font-size:13px;color:var(--ink)}
+  .leg{display:flex;flex-direction:column;gap:5px;font-size:10.5px;flex:1;min-width:0}
+  .leg div{display:flex;align-items:center;gap:6px;min-width:0}
+  .leg i{width:9px;height:9px;border-radius:3px;display:block;flex:none}
+  .leg b{flex:none}
+  .bars{display:flex;align-items:flex-end;gap:10px;height:92px;padding:0 4px;margin-top:8px}
+  .bars .g{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .bars .g .p{display:flex;gap:2px;align-items:flex-end;height:76px}
+  .bars .g .p i{width:9px;border-radius:3px 3px 0 0;display:block}
+  .bars .g small{font-size:9px;color:var(--n500)}
+  .cmp{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:6px 0;min-width:0}
+  .cmp + .cmp{border-top:1px solid var(--n100)}
+  .cmp b,.cmp .up,.cmp .dn{flex:none}
+  .up{color:var(--rd700);font-weight:800;font-size:10.5px}.dn{color:var(--em700);font-weight:800;font-size:10.5px}
+  .chips{display:flex;gap:6px;overflow:hidden}
+  .chp{flex:none;max-width:140px;padding:5px 10px;border-radius:99px;border:1px solid var(--n200);background:#fff;font-size:11px;font-weight:700;color:var(--n600)}
+  .chp.on{background:var(--grad);border-color:transparent;color:#fff}
+  /* anggota */
+  .mb{display:flex;align-items:center;gap:10px;padding:9px 0;min-width:0}
+  .mb + .mb{border-top:1px solid var(--n100)}
+  .av{width:34px;height:34px;border-radius:17px;background:var(--b100);color:var(--b700);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+  .mb .n{font-size:12.5px;font-weight:700}.mb .s{font-size:10.5px;color:var(--n500)}
+  .tag{flex:none;font-size:10px;font-weight:800;border-radius:99px;padding:3px 9px}
+  .tag.ok{background:var(--b50);color:var(--b700);border:1px solid var(--b200)}
+  .tag.wait{background:var(--n100);color:var(--n600)}
+  .tag.inv{background:var(--grad);color:#fff}
+  .tag.off{background:var(--n100);color:var(--n400)}
+  /* kategori */
+  .kr{display:flex;align-items:center;gap:10px;padding:8px 0;min-width:0}
+  .kr + .kr{border-top:1px solid var(--n100)}
+  .kr .gt{width:32px;height:32px;border-radius:10px}
+  .kr .n{font-size:12.5px;font-weight:700}
+  .kr .s{font-size:10px;color:var(--n500)}
+  .pill2{flex:none;font-size:9.5px;font-weight:800;color:var(--b700);background:var(--b50);border-radius:99px;padding:2px 7px}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -12px 30px #0002;padding:10px 16px 24px}
+  .grab{width:38px;height:5px;border-radius:3px;background:var(--n300);margin:0 auto 10px}
+  .dim{position:absolute;inset:0;background:#0005}
+  .icg{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:6px}
+  .icg span{height:36px;border-radius:11px;background:var(--n100);color:var(--n600);display:flex;align-items:center;justify-content:center}
+  .icg span.on{background:var(--grad);color:#fff}
+  .srch{display:flex;align-items:center;gap:8px;background:#fff;border:1.5px solid var(--b300);border-radius:14px;padding:9px 12px;font-size:12.5px;min-width:0}
+  .srch .x{flex:none;width:18px;height:18px;border-radius:9px;background:var(--n200);color:var(--n600);display:flex;align-items:center;justify-content:center}
+  .fc{flex:none;max-width:150px;display:flex;align-items:center;gap:4px;padding:5px 10px;border-radius:99px;border:1px solid var(--n200);background:#fff;font-size:11px;font-weight:700;color:var(--n600)}
+  .fc.on{background:var(--b50);border-color:var(--b300);color:var(--b700)}
+  .fc.btnf{background:var(--grad);border-color:transparent;color:#fff}
+  .rsum{display:flex;gap:8px;font-size:11px;color:var(--n600);align-items:center;min-width:0}
+  .rsum b{flex:none}
+  mark{background:#FED7AA;color:inherit;border-radius:3px;padding:0 1px}
+  .fopt{display:flex;flex-wrap:wrap;gap:6px}
+  .fopt span{font-size:11px;font-weight:700;padding:5px 10px;border-radius:99px;border:1px solid var(--n200);color:var(--n600);background:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fopt span.on{background:var(--grad);border-color:transparent;color:#fff}
+  .rng{display:flex;gap:8px}
+  .rng .fld{flex:1;padding:8px 10px}
+  .qa{background:#fff;border:1px solid var(--b200);border-radius:20px;padding:12px;box-shadow:0 6px 14px #9A341214}
+  .qa .hd{display:flex;align-items:center;gap:10px;min-width:0}
+  .qa .hd .gt{width:38px;height:38px;border-radius:12px}
+  .qa .tt{font-size:13px;font-weight:800}
+  .qa .st{font-size:10.5px;color:var(--n500);margin-top:1px}
+  .eye{flex:none;width:30px;height:30px;border-radius:15px;background:var(--b50);color:var(--b700);display:flex;align-items:center;justify-content:center}
+  .qa .vals{display:flex;gap:8px;margin-top:10px}
+  .qa .vals div{flex:1;min-width:0;background:var(--n50);border-radius:12px;padding:7px 9px;font-size:10px;color:var(--n500)}
+  .qa .vals b{display:block;font-size:12.5px;color:var(--ink);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .qa .acts{display:flex;gap:8px;margin-top:10px}
+  .qa .acts div{flex:1;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:800}
+  .qa .acts .p{background:var(--grad);color:#fff}
+  .qa .acts .s{background:var(--b50);color:var(--b700);border:1px solid var(--b200)}
+  .sl{font-size:10.5px;font-weight:800;color:var(--n500);letter-spacing:.04em;text-transform:uppercase;margin-bottom:-4px}
+  .fm{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--n100);border-radius:16px;padding:10px;min-width:0}
+  .fm .n{font-size:12.5px;font-weight:700}
+  .fm .s{font-size:10.5px;color:var(--n500);margin-top:1px}
+  .rb{flex:none;font-size:9.5px;font-weight:800;border-radius:6px;padding:2px 6px;background:var(--b50);color:var(--b700)}
+  .ahb{flex:none;width:36px;height:36px;border-radius:18px}
+  .note{font-size:12px;color:var(--n600);line-height:1.55;background:#fff;border-radius:14px;padding:12px 14px;border:1px solid var(--n200);max-width:1440px}
+  .note b{color:var(--ink)}
+  .curlist{padding:0 12px}
+  .curlist .fld{border-radius:0;border-width:0 0 1px 0;padding-left:0;padding-right:0}
+
+  .tile{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;border-radius:16px;background:#fff;border:1px solid var(--n200);font-size:10.5px;font-weight:700;color:var(--n600);text-align:center}
+  .tile.on{border:2px solid var(--b500);color:var(--b700)}
+  .tile .gt{width:36px;height:36px;border-radius:12px}
+  .rcp{display:flex;align-items:center;gap:8px;padding:7px 0;font-size:12px;min-width:0}
+  .rcp + .rcp{border-top:1px solid var(--n100)}
+  .rcp .s{font-size:10.5px;color:var(--n500)}
+  .sw{flex:none;width:34px;height:20px;border-radius:10px;background:var(--b500);position:relative}
+  .sw::after{content:"";position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:8px;background:#fff}
+  .sw.off{background:var(--n300)}.sw.off::after{right:auto;left:2px}
+  .ck{flex:none;width:18px;height:18px;border-radius:5px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:#fff}
+  .tl{display:flex;gap:10px;min-width:0}
+  .tl .dot{flex:none;width:22px;display:flex;flex-direction:column;align-items:center}
+  .tl .dot i{display:block;width:12px;height:12px;border-radius:6px;background:var(--b500);margin-top:3px}
+  .tl .dot i.off{background:var(--n300)}
+  .tl .dot b{display:block;flex:1;width:2px;background:var(--n200);margin:2px 0}
+  .tl .c{flex:1;min-width:0;padding-bottom:10px}
+  .tl .c .t{font-size:12px;font-weight:800}.tl .c .s{font-size:10.5px;color:var(--n500);margin-top:1px}
+  .bubble{background:var(--n50);border:1px solid var(--n100);border-radius:12px;padding:8px 10px;font-size:11.5px;color:var(--n700);margin-top:5px;line-height:1.45}
+  .kind{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:3px 8px;border-radius:99px;background:var(--b50);color:var(--b700);border:1px solid var(--b200)}
+  .stat{font-size:10px;font-weight:800;padding:3px 8px;border-radius:99px;flex:none}
+  .stat.new{background:#FEF3C7;color:#92400E}.stat.done{background:#D1FAE5;color:#065F46}.stat.vis{background:var(--b100);color:var(--b800)}
+  .avs{display:flex}.avs span{width:22px;height:22px;border-radius:11px;background:var(--b100);color:var(--b700);font-size:8.5px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;margin-left:-6px}
+  .avs span:first-child{margin-left:0}
+  /* portal */
+  .br{background:#fff;border-radius:14px;box-shadow:0 18px 40px #0001;overflow-x:auto;max-width:1180px;border:1px solid #0000000d;margin-top:26px}
+  .bar{height:36px;background:#EEE9E3;display:flex;align-items:center;gap:6px;padding:0 14px}
+  .bar i{width:11px;height:11px;border-radius:6px;display:block}
+  .url{margin-left:14px;flex:1;max-width:520px;height:22px;border-radius:7px;background:#fff;font-size:11px;color:var(--n500);display:flex;align-items:center;padding:0 10px}
+  .papp{display:flex;min-height:520px;min-width:1100px}
+  .side{width:200px;background:#fff;border-right:1px solid var(--n200);padding:14px 10px;font-size:12.5px}
+  .side .lg{font-weight:800;font-size:14px;padding:4px 8px 14px;color:var(--b700)}
+  .side .gr{font-size:10px;font-weight:700;color:var(--n400);padding:10px 8px 4px}
+  .side .it{padding:7px 8px;border-radius:8px;color:var(--n600);display:flex;align-items:center;gap:8px}
+  .side .it.on{background:var(--b50);color:var(--b700);font-weight:700}
+  .pmain{flex:1;background:var(--n50);padding:20px 22px;position:relative}
+  .pmain h3{font-size:20px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+  .kpi{background:#fff;border:1px solid var(--n200);border-radius:12px;padding:10px 12px}
+  .kpi b{display:block;font-size:20px}.kpi span{font-size:11px;color:var(--n500)}
+  .ptab{display:inline-flex;gap:4px;background:#fff;border:1px solid var(--n200);border-radius:12px;padding:4px;margin-bottom:10px}
+  .ptab div{padding:6px 12px;border-radius:9px;font-size:12px;font-weight:700;color:var(--n500)}
+  .ptab .on{background:var(--grad);color:#fff}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--n200);border-radius:12px;overflow:hidden;font-size:12px}
+  th{background:var(--n50);text-align:left;color:var(--n500);font-weight:700;font-size:11px;padding:8px 10px}
+  td{padding:9px 10px;border-top:1px solid var(--n100);vertical-align:top}
+  .drw{position:absolute;top:0;right:0;bottom:0;width:430px;background:#fff;box-shadow:-12px 0 30px #0002;padding:14px 16px;display:flex;flex-direction:column;gap:10px;font-size:12px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="chevl" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  <symbol id="tix" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z"/><path d="M13 6v12"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="food" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></symbol>
+  <symbol id="car" viewBox="0 0 24 24"><path d="M19 17h2v-5l-2-5H5L3 12v5h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M6.5 17H20v5H6.5A2.5 2.5 0 0 1 4 19.5"/></symbol>
+  <symbol id="pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4"/><path d="M12 8v13M19 12v9H5v-9M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></symbol>
+  <symbol id="card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></symbol>
+  <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 2v20M17 2v20M2 12h20"/></symbol>
+  <symbol id="brief" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
+  <symbol id="store" viewBox="0 0 24 24"><path d="M3 9 4.5 4h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/></symbol>
+  <symbol id="paw" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="note" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16V9M12 16V5M17 16v-4"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.5"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="eyeoff" viewBox="0 0 24 24"><path d="M9.9 4.2A10 10 0 0 1 12 4c6.4 0 10 8 10 8a18 18 0 0 1-2.2 3.2M6.6 6.6A18 18 0 0 0 2 12s3.6 8 10 8a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.5V19l4 2v-8.5z"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+
+  <symbol id="bed" viewBox="0 0 24 24"><path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/></symbol>
+  <symbol id="flower" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2a3 3 0 0 1 0 7M12 15a3 3 0 0 1 0 7M2 12a3 3 0 0 1 7 0M15 12a3 3 0 0 1 7 0"/></symbol>
+  <symbol id="baby2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M6 21c0-3.3 2.7-6 6-6s6 2.7 6 6"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-3a2 2 0 0 0-4 0"/></symbol>
+  <symbol id="house" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="megaphone" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
+  <symbol id="checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 22s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="lockk" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></symbol>
+</svg>
+<h1>Kabar Keluarga (sakit, duka, melahirkan) — Els App 2.5.2</h1>
+<p class="lead">Jemaat mengabarkan dari <b>Profil → Keluarga</b>. Kabar selalu dikirim ke <b>pastor zona, PIC zona, pemimpin homecell</b> dan <b>anggota homecell</b> (anggota homecell bisa dimatikan untuk kabar sensitif). Jemaat tanpa homecell → <b>admin cabang</b> (Portal → Kabar Jemaat). Penerima menandai <b>sudah didoakan / dikunjungi</b> + catatan; anggota homecell bisa <b>"Saya mendoakan"</b>. Tanpa meal train. Tidak masuk laporan umum maupun Elsa.</p>
+<div class="row"><div class="col"><div class="cap">1 · Halaman Keluarga — tombol kabar<small>Di atas akses cepat Catatan Keuangan. Kabar yang masih dibuka tampil di sini.</small></div><div class="ph"><div class="sc"><div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div><div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Keluarga</b><div class="t1" style="font-size:11px;color:var(--n500)">4 anggota</div></div><span class="gt" style="width:36px;height:36px;border-radius:18px"><svg class="i"><use href="#plus"/></svg></span></div>
+<div class="body" style="gap:10px">
+ <div class="card" style="border-color:var(--b200)">
+  <div style="display:flex;gap:10px;align-items:center"><span class="gt" style="width:40px;height:40px;border-radius:13px"><svg class="i" style="width:19px;height:19px"><use href="#megaphone"/></svg></span>
+  <div class="fx"><div class="t1" style="font-size:13px;font-weight:800">Kabarkan ke gereja</div><div class="c2" style="font-size:11px;color:var(--n500);line-height:1.4">Sakit, duka, atau melahirkan — pastor &amp; homecell Anda akan mendoakan dan menghubungi.</div></div></div>
+  <div class="btn p" style="height:40px;margin-top:10px;font-size:12px"><svg class="i"><use href="#megaphone"/></svg>Kirim kabar</div>
+ </div>
+ <div class="card" style="padding:10px 12px">
+  <div class="sec">Kabar saya<span>Lihat semua</span></div>
+  <div class="tx" style="padding-top:8px"><span class="gt"><svg class="i"><use href="#bed"/></svg></span><div class="fx"><div class="nm t1">Oma Theresia dirawat di RS Siloam Kebon Jeruk</div><div class="sbt t1">Sakit · 16 Des · 2 kunjungan · 9 mendoakan</div></div><span class="stat vis">Dikunjungi</span></div>
+ </div>
+ <div class="sl">Anggota keluarga (4)</div>
+ <div class="fm"><span class="av">MS</span><div class="fx"><div class="n t1">Maria Magdalena Santoso</div><div class="s t1">Istri · ✓ Terverifikasi</div></div></div>
+ <div class="fm"><span class="av">KS</span><div class="fx"><div class="n t1">Kevin Santoso</div><div class="s t1">Anak · ✓ Terverifikasi</div></div></div>
+</div></div></div></div><div class="col"><div class="cap">2 · Kirim kabar<small>Jenis, untuk siapa, tanggal, keterangan, kunjungan (opsional).</small></div><div class="ph"><div class="sc"><div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div><div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Kabarkan ke gereja</b></div></div>
+<div class="body" style="gap:11px">
+ <div><div class="lbl">Jenis kabar</div><div style="display:flex;gap:6px">
+  <div class="tile on"><span class="gt"><svg class="i"><use href="#bed"/></svg></span>Sakit / dirawat</div>
+  <div class="tile"><span class="gt"><svg class="i"><use href="#flower"/></svg></span>Duka</div>
+  <div class="tile"><span class="gt"><svg class="i"><use href="#baby2"/></svg></span>Melahirkan</div>
+  <div class="tile"><span class="gt"><svg class="i"><use href="#msg"/></svg></span>Lainnya</div></div></div>
+ <div><div class="lbl">Untuk siapa</div><div class="chips"><span class="chp">Saya</span><span class="chp on t1">Oma Theresia Santoso</span><span class="chp">Maria</span><span class="chp">Kevin</span></div></div>
+ <div class="fld"><span class="k2">Sejak</span><b class="fx t1">Rab, 16 Des 2026</b><svg class="i muted"><use href="#cal"/></svg></div>
+ <div class="fld" style="align-items:flex-start"><span class="k2" style="padding-top:1px">Keterangan</span><span class="fx c2" style="font-weight:500;line-height:1.4">Oma dirawat karena demam berdarah, kondisi mulai stabil. Mohon dukungan doa.</span></div>
+ <div class="card" style="padding:10px 12px">
+  <div style="display:flex;align-items:center;gap:8px"><div class="fx"><div style="font-size:12.5px;font-weight:800">Bersedia dikunjungi</div><div class="t1" style="font-size:10.5px;color:var(--n500)">Lokasi ditampilkan ke pastor &amp; pemimpin</div></div><span class="sw"></span></div>
+  <div class="fld" style="margin-top:8px"><svg class="i muted"><use href="#pin"/></svg><span class="fx t1" style="font-weight:600">RS Siloam Kebon Jeruk, kamar 512</span></div>
+ </div>
+ <div class="btn p" style="margin-top:auto">Lanjut</div>
+</div></div></div></div><div class="col"><div class="cap">3 · Siapa yang menerima &amp; persetujuan<small>Bawaan: pastor zona, PIC zona, pemimpin homecell, anggota homecell. Anggota homecell bisa dimatikan untuk kabar sensitif.</small></div><div class="ph"><div class="sc"><div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div><div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Kabarkan ke gereja</b><div class="t1" style="font-size:11px;color:var(--n500)">Langkah 2 dari 2</div></div></div>
+<div class="body" style="gap:10px">
+ <div class="card" style="padding:8px 12px">
+  <div class="sec" style="margin-bottom:2px">Kabar dikirim ke</div>
+  <div class="rcp"><span class="av">PA</span><div class="fx"><div class="t1" style="font-weight:700">Ps. Andreas Wijaya</div><div class="s t1">Pastor zona · Zona Barat 2</div></div><span class="ck"><svg class="i" style="width:11px;height:11px;stroke-width:3"><use href="#check"/></svg></span></div>
+  <div class="rcp"><span class="av">LH</span><div class="fx"><div class="t1" style="font-weight:700">Lina Hartono</div><div class="s t1">PIC zona · Zona Barat 2</div></div><span class="ck"><svg class="i" style="width:11px;height:11px;stroke-width:3"><use href="#check"/></svg></span></div>
+  <div class="rcp"><span class="av">YT</span><div class="fx"><div class="t1" style="font-weight:700">Yosua Tanoto</div><div class="s t1">Pemimpin homecell · HC Kebon Jeruk 3</div></div><span class="ck"><svg class="i" style="width:11px;height:11px;stroke-width:3"><use href="#check"/></svg></span></div>
+  <div class="rcp"><span class="gt" style="width:34px;height:34px;border-radius:17px"><svg class="i"><use href="#users"/></svg></span><div class="fx"><div class="t1" style="font-weight:700">Anggota homecell (14)</div><div class="s c2">Matikan untuk kabar sensitif — hanya pastor &amp; pemimpin yang tahu</div></div><span class="sw"></span></div>
+ </div>
+ <div class="card" style="display:flex;gap:9px;align-items:flex-start;padding:10px 12px"><span class="ck" style="margin-top:1px"><svg class="i" style="width:11px;height:11px;stroke-width:3"><use href="#check"/></svg></span><span style="font-size:11.5px;color:var(--n700);line-height:1.45">Saya setuju kabar ini (termasuk keterangan &amp; lokasi) dibagikan kepada penerima di atas.</span></div>
+ <div class="priv" style="background:var(--b50)"><span class="gt"><svg class="i"><use href="#lockk"/></svg></span><div class="fx"><b>Tidak masuk laporan umum</b><span>Kabar tidak ditampilkan di laporan gereja maupun Elsa. Anda bisa menutupnya kapan saja.</span></div></div>
+ <div class="btn p" style="margin-top:auto"><svg class="i"><use href="#send"/></svg>Kirim kabar</div>
+</div></div></div></div><div class="col"><div class="cap">4 · Status kabar (pelapor)<small>Linimasa tindak lanjut, catatan pastor, jumlah yang mendoakan, tutup kabar.</small></div><div class="ph"><div class="sc"><div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div><div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Kabar saya</b><div class="t1" style="font-size:11px;color:var(--n500)">Sakit · Oma Theresia Santoso</div></div></div>
+<div class="body" style="gap:10px">
+ <div class="card"><div style="display:flex;gap:6px;align-items:center"><span class="kind"><svg class="i" style="width:11px;height:11px"><use href="#bed"/></svg>Sakit / dirawat</span><span class="stat vis" style="margin-left:auto">Dikunjungi</span></div>
+  <div class="c2" style="font-size:12.5px;font-weight:700;margin-top:8px;line-height:1.4">Oma dirawat karena demam berdarah, kondisi mulai stabil. Mohon dukungan doa.</div>
+  <div style="display:flex;align-items:center;gap:8px;margin-top:8px"><div class="avs"><span>MS</span><span>KD</span><span>RH</span><span>+6</span></div><span class="t1" style="font-size:11px;color:var(--n500)">9 orang mendoakan</span></div></div>
+ <div class="card">
+  <div class="tl"><div class="dot"><i></i><b></b></div><div class="c"><div class="t">Kabar terkirim</div><div class="s">Rab 16 Des, 08.12 · ke 3 penerima + 14 anggota homecell</div></div></div>
+  <div class="tl"><div class="dot"><i></i><b></b></div><div class="c"><div class="t">Didoakan · Yosua Tanoto</div><div class="s">Rab 16 Des, 09.40</div></div></div>
+  <div class="tl"><div class="dot"><i></i><b></b></div><div class="c"><div class="t t1">Dikunjungi · Ps. Andreas Wijaya</div><div class="s">Kam 17 Des, 16.00</div><div class="bubble">Puji Tuhan Oma sudah bisa duduk. Kami doakan bersama keluarga, tetap semangat ya.</div></div></div>
+  <div class="tl"><div class="dot"><i class="off"></i></div><div class="c"><div class="t" style="color:var(--n400)">Ditutup</div><div class="s">Tutup bila keadaan sudah membaik</div></div></div>
+ </div>
+ <div class="btn s" style="margin-top:auto"><svg class="i"><use href="#checkc"/></svg>Tutup kabar — sudah membaik</div>
+</div></div></div></div></div>
+<div class="row"><div class="col"><div class="cap">5 · Penerima: pastor / PIC / pemimpin<small>Dari notifikasi. Tandai sudah didoakan / dikunjungi + catatan untuk keluarga, hubungi via WhatsApp.</small></div><div class="ph"><div class="sc"><div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div><div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Kabar jemaat</b><div class="t1" style="font-size:11px;color:var(--n500)">HC Kebon Jeruk 3 · Zona Barat 2</div></div></div>
+<div class="body" style="gap:10px">
+ <div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="av" style="width:40px;height:40px;border-radius:20px">BS</span><div class="fx"><div class="t1" style="font-size:13px;font-weight:800">Budi Santoso Wijaya Kusumaatmadja</div><div class="t1" style="font-size:11px;color:var(--n500)">untuk Oma Theresia Santoso (Ibu)</div></div><span class="stat new">Baru</span></div>
+  <div style="margin-top:8px"><span class="kind"><svg class="i" style="width:11px;height:11px"><use href="#bed"/></svg>Sakit / dirawat · sejak 16 Des</span></div>
+  <div class="bubble">Oma dirawat karena demam berdarah, kondisi mulai stabil. Mohon dukungan doa.</div>
+  <div class="fld" style="margin-top:8px"><svg class="i" style="color:var(--b600)"><use href="#pin"/></svg><span class="fx c2" style="font-weight:600">Bersedia dikunjungi · RS Siloam Kebon Jeruk, kamar 512</span></div></div>
+ <div style="display:flex;gap:8px"><div class="btn s fx" style="height:42px;font-size:12px"><svg class="i"><use href="#hand"/></svg>Sudah didoakan</div><div class="btn p fx" style="height:42px;font-size:12px"><svg class="i"><use href="#house"/></svg>Sudah dikunjungi</div></div>
+ <div class="fld" style="align-items:flex-start"><span class="fx c2 muted" style="line-height:1.4">Catatan untuk keluarga (opsional)…</span></div>
+ <div class="btn" style="background:#16A34A;color:#fff"><svg class="i"><use href="#msg"/></svg>WhatsApp Budi</div>
+ <div class="t1" style="font-size:10.5px;color:var(--n500);text-align:center">Penerima lain: Ps. Andreas · Lina · 14 anggota homecell</div>
+</div></div></div></div><div class="col"><div class="cap">6 · Anggota homecell<small>Kartu di halaman Homecell + notifikasi. Hanya bisa "Saya mendoakan" — tanpa lokasi detail bila tidak relevan.</small></div><div class="ph"><div class="sc"><div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div><div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">HC Kebon Jeruk 3</b><div class="t1" style="font-size:11px;color:var(--n500)">Homecell saya</div></div></div>
+<div class="body" style="gap:10px">
+ <div class="sl">Kabar keluarga homecell</div>
+ <div class="card" style="border-color:var(--b200)">
+  <div style="display:flex;gap:10px;align-items:center"><span class="gt" style="width:38px;height:38px;border-radius:12px"><svg class="i"><use href="#bed"/></svg></span><div class="fx"><div class="t1" style="font-size:13px;font-weight:800">Keluarga Budi Santoso</div><div class="t1" style="font-size:11px;color:var(--n500)">Oma Theresia sakit · sejak 16 Des</div></div></div>
+  <div class="bubble">Oma dirawat karena demam berdarah, kondisi mulai stabil. Mohon dukungan doa.</div>
+  <div style="display:flex;align-items:center;gap:8px;margin-top:9px"><div class="avs"><span>YT</span><span>MS</span><span>+7</span></div><span class="fx t1" style="font-size:11px;color:var(--n500)">9 orang mendoakan</span></div>
+  <div class="btn p" style="height:40px;margin-top:9px;font-size:12px"><svg class="i"><use href="#hand"/></svg>Saya mendoakan</div>
+ </div>
+ <div class="card" style="border-color:var(--b200)">
+  <div style="display:flex;gap:10px;align-items:center"><span class="gt" style="width:38px;height:38px;border-radius:12px"><svg class="i"><use href="#baby2"/></svg></span><div class="fx"><div class="t1" style="font-size:13px;font-weight:800">Keluarga Kevin &amp; Debora</div><div class="t1" style="font-size:11px;color:var(--n500)">Melahirkan · 14 Des</div></div><span class="stat done">✓ Didoakan</span></div>
+ </div>
+ <div class="sl">Jadwal pertemuan</div>
+ <div class="fm"><span class="gt" style="width:34px;height:34px;border-radius:11px"><svg class="i"><use href="#cal"/></svg></span><div class="fx"><div class="n t1">Pertemuan Jumat</div><div class="s t1">Jum, 18 Des · 19.00</div></div></div>
+</div></div></div></div><div class="col"><div class="cap">7 · Belum punya homecell<small>Kabar dikirim ke admin cabang (Portal → Kabar Jemaat). Anggota homecell tidak ada.</small></div><div class="ph"><div class="sc"><div class="sb d"><span>09:41</span><span class="isl"></span><span class="bt"><i></i><b></b></span></div><div class="ah"><svg class="i"><use href="#back"/></svg><div class="fx"><b class="t1" style="display:block">Kabarkan ke gereja</b><div class="t1" style="font-size:11px;color:var(--n500)">Langkah 2 dari 2</div></div></div>
+<div class="body" style="gap:10px">
+ <div class="card" style="padding:8px 12px">
+  <div class="sec" style="margin-bottom:2px">Kabar dikirim ke</div>
+  <div class="rcp"><span class="gt" style="width:34px;height:34px;border-radius:17px"><svg class="i"><use href="#inbox"/></svg></span><div class="fx"><div class="t1" style="font-weight:700">Admin ECC Jakarta</div><div class="s c2">Anda belum tergabung di homecell — admin cabang akan meneruskan ke pastor.</div></div><span class="ck"><svg class="i" style="width:11px;height:11px;stroke-width:3"><use href="#check"/></svg></span></div>
+ </div>
+ <div class="card" style="display:flex;gap:10px;align-items:center;padding:10px 12px"><span class="gt" style="width:34px;height:34px;border-radius:11px"><svg class="i"><use href="#house"/></svg></span><div class="fx"><div class="t1" style="font-size:12.5px;font-weight:800">Ingin punya keluarga rohani?</div><div class="c2" style="font-size:11px;color:var(--n500)">Cari homecell terdekat supaya ada yang mendampingi.</div></div><svg class="i muted"><use href="#chev"/></svg></div>
+ <div class="card" style="display:flex;gap:9px;align-items:flex-start;padding:10px 12px"><span class="ck" style="margin-top:1px"><svg class="i" style="width:11px;height:11px;stroke-width:3"><use href="#check"/></svg></span><span style="font-size:11.5px;color:var(--n700);line-height:1.45">Saya setuju kabar ini dibagikan kepada admin cabang &amp; pastor yang ditugaskan.</span></div>
+ <div class="btn p" style="margin-top:auto"><svg class="i"><use href="#send"/></svg>Kirim kabar</div>
+</div></div></div></div></div>
+<h2 style="font-size:18px;margin-top:36px">Portal — People → Kabar Jemaat</h2>
+
+<div class="br"><div class="bar"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i><span class="url">portal.eccchurch.global/dashboard/kabar-jemaat</span></div>
+<div class="papp"><div class="side"><div class="lg">ECC Portal</div><div class="gr">PEOPLE</div><div class="it"><svg class="i"><use href="#users"/></svg>Jemaat</div><div class="it on"><svg class="i"><use href="#megaphone"/></svg>Kabar Jemaat</div><div class="it"><svg class="i"><use href="#hand"/></svg>Prayer Request</div><div class="it"><svg class="i"><use href="#msg"/></svg>Konseling</div></div>
+<div class="pmain"><h3>Kabar Jemaat</h3>
+<div class="kpis"><div class="kpi"><b>3</b><span>Baru — belum ditindaklanjuti</span></div><div class="kpi"><b>7</b><span>Dibuka</span></div><div class="kpi"><b>2</b><span>Tanpa homecell (ke admin)</span></div><div class="kpi"><b>41</b><span>Ditutup bulan ini</span></div></div>
+<div class="ptab"><div class="on">Dibuka</div><div>Tanpa homecell</div><div>Ditutup</div></div>
+<table><thead><tr><th>Jemaat</th><th>Jenis</th><th>Untuk</th><th>Zona / homecell</th><th>Tindak lanjut</th><th>Masuk</th></tr></thead><tbody>
+<tr><td><b>Budi Santoso Wijaya</b></td><td>Sakit</td><td>Oma Theresia (Ibu)</td><td>Zona Barat 2 · HC Kebon Jeruk 3</td><td><span class="stat vis">Dikunjungi</span></td><td>16 Des</td></tr>
+<tr><td><b>Grace Natalia</b></td><td>Duka</td><td>Ayah</td><td><span class="stat new">Tanpa homecell</span></td><td><span class="stat new">Baru</span></td><td>18 Des</td></tr>
+<tr><td><b>Kevin &amp; Debora</b></td><td>Melahirkan</td><td>Diri sendiri</td><td>Zona Barat 2 · HC Kebon Jeruk 3</td><td><span class="stat done">Didoakan</span></td><td>14 Des</td></tr>
+</tbody></table>
+<div class="drw"><div style="display:flex;gap:8px;align-items:center"><div class="fx"><b style="font-size:14px">Grace Natalia</b><div style="font-size:11px;color:var(--n500)">ECC Jakarta · belum punya homecell</div></div><span class="stat new">Baru</span></div>
+<span class="kind" style="align-self:flex-start"><svg class="i" style="width:11px;height:11px"><use href="#flower"/></svg>Duka · Ayah · 18 Des</span>
+<div class="bubble" style="margin:0">Ayah kami dipanggil Tuhan tadi pagi. Kebaktian penghiburan di Rumah Duka Atmajaya, Jumat 19.00.</div>
+<div style="font-size:11px;font-weight:700;color:var(--n600)">Teruskan ke</div>
+<div class="fld"><span class="fx t1">Ps. Andreas Wijaya (Pastor Zona Barat 2)</span><svg class="i muted"><use href="#chevd"/></svg></div>
+<div style="display:flex;gap:8px"><div class="btn s fx" style="height:38px;font-size:12px">Sudah didoakan</div><div class="btn p fx" style="height:38px;font-size:12px">Sudah dikunjungi</div></div>
+<div class="fld"><span class="fx muted">Catatan untuk keluarga…</span></div>
+<div style="font-size:10.5px;color:var(--n500)">Hanya admin dengan Role Access menu Kabar Jemaat yang bisa melihat. Tidak tampil di laporan umum &amp; Elsa.</div>
+</div></div></div></div>
+<div class="row"><div class="note"><b>Catatan:</b> data contoh fiktif. Notifikasi ke anggota homecell hanya berisi jenis kabar &amp; nama keluarga (keterangan dibaca di app). Kabar ditutup oleh pelapor atau pastor; setelah ditutup hanya terlihat oleh pelapor, pastor/PIC/pemimpin, dan admin.</div></div>
+</body></html>

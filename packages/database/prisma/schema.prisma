@@ -299,6 +299,7 @@ model Jemaat {
   tamuDifollowup               Jemaat[]                      @relation("TamuFollowup")
   konselorProfil               KonselorProfil?
   keuAnggota                   KeuAnggota[]
+  kabarDilaporkan              KabarJemaat[]                 @relation("KabarPelapor")
   homecellScheduleCreator      HomecellSchedule[]            @relation("HomecellScheduleCreator")
   homecellAttendance           HomecellAttendance[]          @relation("HomecellAttendanceJemaat")
   homecellAttendanceScans      HomecellAttendance[]          @relation("HomecellAttendanceScanner")
@@ -2396,6 +2397,8 @@ enum InAppNotifType {
   KEUANGAN_INVITED
   // Catatan Keuangan: peringatan anggaran & tujuan tercapai (2.5.2)
   KEUANGAN_INFO
+  // Kabar jemaat (sakit / duka / melahirkan) ke pastor, zona & homecell (2.5.2)
+  KABAR_JEMAAT
 
   @@map("in_app_notif_type")
 }
@@ -5299,4 +5302,84 @@ model KeuTujuan {
 
   @@index([dompetId])
   @@map("keu_tujuan")
+}
+
+// ============================================================
+//  Kabar Jemaat (Els App 2.5.2) — sakit / duka / melahirkan / lainnya.
+//  Penerima di-snapshot saat dikirim: pastor zona, PIC zona, pemimpin
+//  (PIC + asisten) homecell, anggota homecell (bisa dimatikan pelapor);
+//  tanpa homecell → admin cabang (Portal → Kabar Jemaat). Keterangan & lokasi
+//  dienkripsi. Tidak masuk laporan umum / Elsa.
+// ============================================================
+model KabarJemaat {
+  id                 String          @id @default(uuid()) @db.Uuid
+  pelaporId          String          @map("pelapor_id") @db.Uuid
+  untukJemaatId      String?         @map("untuk_jemaat_id") @db.Uuid
+  // Relasi saat dikirim, mis. "Ibu" (null = diri sendiri).
+  untukRelasi        String?         @map("untuk_relasi") @db.VarChar(40)
+  // SAKIT | DUKA | MELAHIRKAN | LAINNYA
+  jenis              String          @db.VarChar(12)
+  sejak              DateTime        @db.Date
+  keterangan         String          @db.Text
+  bersediaDikunjungi Boolean         @default(false) @map("bersedia_dikunjungi")
+  lokasi             String?         @db.Text
+  infoHomecell       Boolean         @default(true) @map("info_homecell")
+  cabangId           String?         @map("cabang_id") @db.Uuid
+  homecellId         String?         @map("homecell_id") @db.Uuid
+  didoakanAt         DateTime?       @map("didoakan_at")
+  dikunjungiAt       DateTime?       @map("dikunjungi_at")
+  ditutupAt          DateTime?       @map("ditutup_at")
+  ditutupOlehId      String?         @map("ditutup_oleh_id") @db.Uuid
+  setujuAt           DateTime        @map("setuju_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+  pelapor            Jemaat          @relation("KabarPelapor", fields: [pelaporId], references: [id], onDelete: Cascade)
+  penerima           KabarPenerima[]
+  catatan            KabarCatatan[]
+  doa                KabarDoa[]
+
+  @@index([pelaporId, createdAt])
+  @@index([cabangId, ditutupAt])
+  @@index([homecellId, ditutupAt])
+  @@map("kabar_jemaat")
+}
+
+model KabarPenerima {
+  id        String      @id @default(uuid()) @db.Uuid
+  kabarId   String      @map("kabar_id") @db.Uuid
+  jemaatId  String      @map("jemaat_id") @db.Uuid
+  // PASTOR | PIC_ZONA | PEMIMPIN | ANGGOTA | DITERUSKAN
+  peran     String      @db.VarChar(12)
+  dibacaAt  DateTime?   @map("dibaca_at")
+  createdAt DateTime    @default(now()) @map("created_at")
+  kabar     KabarJemaat @relation(fields: [kabarId], references: [id], onDelete: Cascade)
+
+  @@unique([kabarId, jemaatId])
+  @@index([jemaatId])
+  @@map("kabar_penerima")
+}
+
+model KabarCatatan {
+  id        String      @id @default(uuid()) @db.Uuid
+  kabarId   String      @map("kabar_id") @db.Uuid
+  olehId    String?     @map("oleh_id") @db.Uuid
+  // DIDOAKAN | DIKUNJUNGI | CATATAN | DITERUSKAN | DITUTUP
+  jenis     String      @db.VarChar(12)
+  // Terenkripsi.
+  isi       String?     @db.Text
+  createdAt DateTime    @default(now()) @map("created_at")
+  kabar     KabarJemaat @relation(fields: [kabarId], references: [id], onDelete: Cascade)
+
+  @@index([kabarId, createdAt])
+  @@map("kabar_catatan")
+}
+
+model KabarDoa {
+  kabarId   String      @map("kabar_id") @db.Uuid
+  jemaatId  String      @map("jemaat_id") @db.Uuid
+  createdAt DateTime    @default(now()) @map("created_at")
+  kabar     KabarJemaat @relation(fields: [kabarId], references: [id], onDelete: Cascade)
+
+  @@id([kabarId, jemaatId])
+  @@map("kabar_doa")
 }

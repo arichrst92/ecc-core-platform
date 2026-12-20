@@ -44,12 +44,19 @@ diagnosticsRouter.post('/error', diagnosticsErrorLimiter, async (req, res) => {
     return res.json({ success: true, data: { received: true, disabled: true } });
   }
 
+  // Gangguan dari luar app (web): skrip bawaan browser aplikasi lain, ekstensi / Google Translate,
+  // browser lama — bukan bug Els App → dibuang supaya Diagnostics hanya berisi error sungguhan (2026-12).
+  const noise = externalNoise(input.device.platform, input.message, input.name ?? null);
+  if (noise === 'drop') return res.json({ success: true, data: { received: true, dropped: true } });
+  // Koneksi jemaat putus saat memuat (web) → dicatat sebagai peringatan, bukan error.
+  const type = noise === 'message' ? 'message' : input.type;
+
   // Insert async — tidak await pada response (true fire-and-forget). Kalau
   // insert gagal di-log tapi mobile sudah dapat 200.
   prisma.diagnosticsErrorEvent
     .create({
       data: {
-        type: input.type,
+        type,
         release: input.release,
         platform: input.device.platform,
         osVersion: input.device.osVersion ?? null,
@@ -77,3 +84,19 @@ diagnosticsRouter.post('/error', diagnosticsErrorLimiter, async (req, res) => {
 
   res.json({ success: true, data: { received: true } });
 });
+
+/** Pola error web yang berasal dari luar Els App (lihat Portal → Diagnostics). */
+const WEB_NOISE: RegExp[] = [
+  /WebViewJavascriptBridge/i, // browser bawaan aplikasi lain (mis. aplikasi chat) yang membuka elsapp
+  /^Script error\.?$/i, // skrip lintas domain (ekstensi) — tanpa detail
+  /Failed to execute 'insertRule' on 'CSSStyleSheet'/i, // browser lama
+  /Failed to execute 'removeChild' on 'Node'/i, // Google Translate / ekstensi mengubah halaman
+  /Failed to execute 'insertBefore' on 'Node'/i,
+  /ResizeObserver loop/i,
+];
+function externalNoise(platform: string, message: string, name: string | null): 'drop' | 'message' | null {
+  if (platform !== 'web') return null;
+  if (WEB_NOISE.some((re) => re.test(message))) return 'drop';
+  if (name === 'NetworkError' || /^A network error occurred\.?$/i.test(message) || /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?)$/i.test(message)) return 'message';
+  return null;
+}

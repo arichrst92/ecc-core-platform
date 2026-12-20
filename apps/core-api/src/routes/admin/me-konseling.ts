@@ -70,8 +70,8 @@ meKonselingRouter.get('/konselor', async (req, res) => {
   const cabangId = (await prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { cabangId: true } }))?.cabangId ?? null;
   const rows = await prisma.jemaat.findMany({
     where: {
+      // Konselor yang membuka halaman tetap melihat dirinya (dulu dikecualikan → daftar tampak kosong saat diuji).
       isActive: true,
-      id: { not: jemaatId },
       jemaatPelayanan: { some: w },
       konselorProfil: {
         tampilDiApp: true,

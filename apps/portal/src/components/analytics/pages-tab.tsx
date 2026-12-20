@@ -2,11 +2,11 @@
 
 /** Tab "Halaman": halaman paling sering dibuka, durasi, dan retensi per halaman. */
 import { useMemo, useState } from 'react';
-import { ArrowDown, ChevronRight, Clock, Eye, RotateCcw, Users } from 'lucide-react';
-import { LineChart } from '@/components/charts/simple-charts';
+import { ArrowDown, ChevronDown, ChevronRight, Clock, Eye, Layers, PieChart, RotateCcw, Users } from 'lucide-react';
+import { DonutChart, LineChart } from '@/components/charts/simple-charts';
 import { usePageDetail, usePageSummary, usePages } from '@/lib/analytics/use-analytics';
 import type { AnalyticsFilter, PageRow } from '@/lib/analytics/types';
-import { pageLabel } from '@/lib/analytics/labels';
+import { pageGroup, pageLabel } from '@/lib/analytics/labels';
 import { Card, Kpi, Loading, PlatformBar, fmtDur, fmtNum, pctOrDash, retentionClass } from './ui';
 import { PrimeHourCard } from './prime-hour';
 import { PageHourModal } from './page-hour-modal';
@@ -44,6 +44,17 @@ export function PagesTab({ filter }: { filter: AnalyticsFilter }) {
   }, [pages.data, sort]);
   const route = selected ?? rows[0]?.route ?? null;
   const opened = openRoute ? (rows.find((r) => r.route === openRoute) ?? null) : null;
+  // Grup per fitur (2026-12): baris grup = gabungan halaman-halamannya; klik untuk membuka rinciannya.
+  const groups = useMemo(() => groupRows(rows, sort), [rows, sort]);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = (k: string) =>
+    setExpanded((cur) => {
+      const n = new Set(cur);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const allOpen = groups.filter((g) => g.children.length > 1).every((g) => expanded.has(g.key));
 
   const s = summary.data;
   return (
@@ -80,7 +91,24 @@ export function PagesTab({ filter }: { filter: AnalyticsFilter }) {
         </>
       )}
 
-      <Card title="Halaman" sub="Klik judul kolom untuk mengurutkan · klik baris untuk melihat kapan halaman itu ramai / sepi">
+      {/* Proporsi halaman yang sering dibuka (selain Beranda) */}
+      {rows.length ? <ProporsiCard groups={groups} /> : null}
+
+      <Card
+        title="Halaman"
+        sub="Dikelompokkan per fitur — klik grup untuk melihat halamannya · klik judul kolom untuk mengurutkan · klik halaman untuk melihat kapan ramai / sepi"
+        right={
+          groups.some((g) => g.children.length > 1) ? (
+            <button
+              type="button"
+              onClick={() => setExpanded(allOpen ? new Set() : new Set(groups.filter((g) => g.children.length > 1).map((g) => g.key)))}
+              className="text-xs font-medium text-brand-600 hover:underline whitespace-nowrap"
+            >
+              {allOpen ? 'Tutup semua' : 'Buka semua'}
+            </button>
+          ) : undefined
+        }
+      >
         {pages.isPending ? (
           <Loading />
         ) : rows.length === 0 ? (
@@ -103,17 +131,31 @@ export function PagesTab({ filter }: { filter: AnalyticsFilter }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <PageTr
-                    key={r.route}
-                    r={r}
-                    active={r.route === route}
-                    onClick={() => {
-                      setSelected(r.route);
-                      setOpenRoute(r.route);
-                    }}
-                  />
-                ))}
+                {groups.map((g) =>
+                  g.children.length === 1 ? (
+                    <PageTr
+                      key={g.key}
+                      r={g.children[0]!}
+                      active={g.children[0]!.route === route}
+                      onClick={() => {
+                        setSelected(g.children[0]!.route);
+                        setOpenRoute(g.children[0]!.route);
+                      }}
+                    />
+                  ) : (
+                    <GroupRows
+                      key={g.key}
+                      g={g}
+                      open={expanded.has(g.key)}
+                      onToggle={() => toggle(g.key)}
+                      activeRoute={route}
+                      onOpen={(rt) => {
+                        setSelected(rt);
+                        setOpenRoute(rt);
+                      }}
+                    />
+                  ),
+                )}
               </tbody>
             </table>
           </div>
@@ -121,7 +163,7 @@ export function PagesTab({ filter }: { filter: AnalyticsFilter }) {
         <p className="text-[11px] text-neutral-400 mt-2">
           Retensi: <span className="text-green-700">hijau ≥ 50%</span> · <span className="text-amber-700">kuning 30–49%</span> ·{' '}
           <span className="text-red-600">merah &lt; 30%</span> · “—” = belum cukup data (butuh ≥ 7 / 30 hari). Halaman dengan ID (mis. detail
-          event) digabung jadi satu baris.
+          event) digabung jadi satu baris. Baris grup: Dibuka & Aktif = jumlah; Pengunjung = halaman dengan pengunjung terbanyak (satu orang bisa membuka beberapa halaman); Durasi & Kembali = rata-rata tertimbang.
         </p>
       </Card>
 
@@ -162,12 +204,13 @@ function Th({
   );
 }
 
-function PageTr({ r, active, onClick }: { r: PageRow; active: boolean; onClick: () => void }) {
+function PageTr({ r, active, onClick, indent, share }: { r: PageRow; active: boolean; onClick: () => void; indent?: boolean; share?: number | null }) {
   return (
     <tr onClick={onClick} title="Lihat jam ramai / sepi halaman ini" className={`group border-t border-neutral-100 cursor-pointer ${active ? 'bg-brand-50' : 'hover:bg-neutral-50'}`}>
-      <td className="px-4 py-2">
-        <div className="font-medium text-neutral-900 inline-flex items-center gap-1 group-hover:text-brand-700">
+      <td className={`py-2 ${indent ? 'pl-11 pr-4' : 'px-4'}`}>
+        <div className={`${indent ? 'font-normal text-neutral-800' : 'font-medium text-neutral-900'} inline-flex items-center gap-1 group-hover:text-brand-700`}>
           {pageLabel(r.route)}
+          {share != null ? <span className="text-[10px] text-neutral-400 tabular-nums">· {Math.round(share * 100)}%</span> : null}
           <ChevronRight className="w-3.5 h-3.5 text-neutral-300 group-hover:text-brand-600" />
         </div>
         <div className="text-[11px] text-neutral-400 font-mono">{r.route}</div>
@@ -268,6 +311,173 @@ function PageDetailCard({ row, filter }: { row: PageRow; filter: AnalyticsFilter
           </div>
         </div>
       )}
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------------ grup halaman
+
+type Group = { key: string; label: string; children: PageRow[]; agg: PageRow };
+
+function groupRows(rows: PageRow[], sort: SortKey): Group[] {
+  const map = new Map<string, Group>();
+  for (const r of rows) {
+    const { key, label } = pageGroup(r.route);
+    const g = map.get(key) ?? { key, label, children: [], agg: r };
+    g.children.push(r);
+    map.set(key, g);
+  }
+  const list = [...map.values()].map((g) => {
+    const views = g.children.reduce((a, c) => a + c.views, 0);
+    const vis = g.children.reduce((a, c) => a + c.visitors, 0);
+    const w = (pick: (c: PageRow) => number | null, by: (c: PageRow) => number) => {
+      let num = 0;
+      let den = 0;
+      for (const c of g.children) {
+        const v = pick(c);
+        if (v == null) continue;
+        num += v * by(c);
+        den += by(c);
+      }
+      return den ? num / den : null;
+    };
+    const top = [...g.children].sort((a, b) => b.views - a.views)[0]!;
+    const agg: PageRow = {
+      route: `grup:${g.key}`,
+      views,
+      visitors: Math.max(...g.children.map((c) => c.visitors)),
+      avgDurationSec: Math.round(w((c) => c.avgDurationSec, (c) => c.views) ?? 0),
+      return7: w((c) => c.return7, (c) => c.visitors) == null ? null : Math.round(w((c) => c.return7, (c) => c.visitors)! * 10) / 10,
+      return30: w((c) => c.return30, (c) => c.visitors) == null ? null : Math.round(w((c) => c.return30, (c) => c.visitors)! * 10) / 10,
+      activeNow: g.children.reduce((a, c) => a + c.activeNow, 0),
+      peakHour: top.peakHour ?? null,
+    };
+    void vis;
+    return { ...g, agg };
+  });
+  // Urutan grup mengikuti kolom yang dipilih (halaman di dalamnya sudah terurut).
+  list.sort((a, b) =>
+    sort === 'route'
+      ? a.label.localeCompare(b.label)
+      : sort === 'peakHour'
+        ? (a.agg.peakHour?.jam ?? 99) - (b.agg.peakHour?.jam ?? 99)
+        : ((b.agg[sort] as number | null) ?? -1) - ((a.agg[sort] as number | null) ?? -1),
+  );
+  return list;
+}
+
+function GroupRows({
+  g,
+  open,
+  onToggle,
+  activeRoute,
+  onOpen,
+}: {
+  g: Group;
+  open: boolean;
+  onToggle: () => void;
+  activeRoute: string | null;
+  onOpen: (route: string) => void;
+}) {
+  const r = g.agg;
+  return (
+    <>
+      <tr onClick={onToggle} className={`border-t border-neutral-100 cursor-pointer ${open ? 'bg-neutral-50' : 'hover:bg-neutral-50'}`}>
+        <td className="px-4 py-2">
+          <div className="font-semibold text-neutral-900 inline-flex items-center gap-1.5">
+            {open ? <ChevronDown className="w-4 h-4 text-brand-600" /> : <ChevronRight className="w-4 h-4 text-neutral-400" />}
+            {g.label}
+            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
+              <Layers className="w-3 h-3" /> {g.children.length} halaman
+            </span>
+          </div>
+        </td>
+        <td className="px-4 py-2 text-right tabular-nums font-semibold">{fmtNum(r.views)}</td>
+        <td className="px-4 py-2 text-right tabular-nums" title="Pengunjung halaman terbanyak di grup ini (minimal)">
+          ≥ {fmtNum(r.visitors)}
+        </td>
+        <td className="px-4 py-2 text-right tabular-nums">{fmtDur(r.avgDurationSec)}</td>
+        <td className="px-4 py-2 text-right tabular-nums whitespace-nowrap text-neutral-600" title="Jam ramai halaman terbanyak di grup ini">
+          {r.peakHour ? `${String(r.peakHour.jam).padStart(2, '0')}.00–${String((r.peakHour.jam + 1) % 24).padStart(2, '0')}.00` : '—'}
+        </td>
+        <td className={`px-4 py-2 text-right tabular-nums font-semibold ${retentionClass(r.return7)}`}>{pctOrDash(r.return7, 0)}</td>
+        <td className={`px-4 py-2 text-right tabular-nums font-semibold ${retentionClass(r.return30)}`}>{pctOrDash(r.return30, 0)}</td>
+        <td className="px-4 py-2 text-right tabular-nums">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+            {r.activeNow}
+          </span>
+        </td>
+      </tr>
+      {open
+        ? g.children.map((c) => (
+            <PageTr key={c.route} r={c} active={c.route === activeRoute} onClick={() => onOpen(c.route)} indent share={g.agg.views ? c.views / g.agg.views : null} />
+          ))
+        : null}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ proporsi halaman
+
+const PALETTE = ['#f97316', '#2563eb', '#16a34a', '#8b5cf6', '#e11d48', '#0891b2', '#ca8a04', '#db2777', '#4f46e5'];
+
+function ProporsiCard({ groups }: { groups: Group[] }) {
+  const list = groups.filter((g) => g.key !== '/' && g.agg.views > 0).sort((a, b) => b.agg.views - a.agg.views);
+  const total = list.reduce((a, g) => a + g.agg.views, 0);
+  const beranda = groups.find((g) => g.key === '/')?.agg.views ?? 0;
+  if (!total) return null;
+  const TOP = 8;
+  const top = list.slice(0, TOP);
+  const sisa = list.slice(TOP);
+  const sisaViews = sisa.reduce((a, g) => a + g.agg.views, 0);
+  const donut = [
+    ...top.map((g, i) => ({ label: g.label, value: g.agg.views, color: PALETTE[i % PALETTE.length]! })),
+    ...(sisaViews ? [{ label: `Lainnya (${sisa.length} fitur)`, value: sisaViews, color: '#a3a3a3' }] : []),
+  ];
+  const pct = (v: number) => `${((v / total) * 100).toFixed(v / total < 0.1 ? 1 : 0).replace('.', ',')}%`;
+  return (
+    <Card
+      title="Proporsi halaman yang sering dibuka"
+      sub={`Selain Beranda (${fmtNum(beranda)} kali dibuka) · per fitur, dari ${fmtNum(total)} kunjungan halaman`}
+      right={<PieChart className="w-4 h-4 text-neutral-400" />}
+    >
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-start">
+        <DonutChart data={donut} size={170} thickness={26} centerLabel={fmtNum(total)} centerSublabel="dibuka" />
+        <div className="space-y-2.5">
+          {top.map((g, i) => {
+            const best = [...g.children].sort((a, b) => b.views - a.views)[0]!;
+            const share = g.agg.views / total;
+            return (
+              <div key={g.key} className="min-w-0">
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="font-medium text-neutral-800 truncate">
+                    <span className="text-neutral-400 tabular-nums mr-1.5">{i + 1}.</span>
+                    {g.label}
+                  </span>
+                  <span className="tabular-nums text-neutral-900 font-semibold shrink-0">
+                    {pct(g.agg.views)} <span className="text-neutral-400 font-normal text-xs">· {fmtNum(g.agg.views)}</span>
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-neutral-100 overflow-hidden mt-1">
+                  <div className="h-full rounded-full" style={{ width: `${Math.max(2, share * 100)}%`, background: PALETTE[i % PALETTE.length] }} />
+                </div>
+                {g.children.length > 1 ? (
+                  <div className="text-[11px] text-neutral-500 mt-0.5 truncate">
+                    Paling sering: {pageLabel(best.route)} ({Math.round((best.views / g.agg.views) * 100)}% dari {g.label})
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+          {sisa.length ? (
+            <p className="text-[11px] text-neutral-500">
+              + {sisa.length} fitur lain ({pct(sisaViews)}): {sisa.slice(0, 6).map((g) => g.label).join(', ')}
+              {sisa.length > 6 ? ', …' : ''}
+            </p>
+          ) : null}
+        </div>
+      </div>
     </Card>
   );
 }

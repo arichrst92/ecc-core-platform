@@ -976,6 +976,7 @@ export const SECTIONS: Section[] = [
           'Spiritual Journey → Request: saringan cabang.',
           'Message Provider → Saluran notifikasi: atur per jenis notifikasi In-app / WhatsApp / Email / Email bila tanpa WA. Gateway & OTP: statistik OTP & versi app aktif.',
           'Analitik App: rute penghubung tidak dihitung dobel, kiriman ulang dari app tidak dobel, kiriman analitik tidak masuk "total request"; nama halaman lengkap.',
+          'Analitik App → tab Halaman: tabel dikelompokkan per fitur (mis. Catatan = Catatan saya + tulis + detail) — klik grup untuk melihat halamannya, atau "Buka semua". Kartu "Proporsi halaman yang sering dibuka" (selain Beranda): donat per fitur + peringkat dengan persentase dan halaman yang paling sering dibuka di tiap fitur.',
           'Pelayanan → Pendaftaran per cabang: status bawaan kini "Belum dibuka" (lihat Service).',
           'Istilah "donasi" diganti "pemberian sukarela" di Portal, app, dan website.',
           'Role Access penuh: Fulltimer tidak lagi otomatis mengelola group, homecell, katalog hadiah, atau mencari jemaat untuk check-in; approval mengikuti level Write menu masing-masing.',

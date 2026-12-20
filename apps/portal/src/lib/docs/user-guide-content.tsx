@@ -1089,11 +1089,10 @@ export const SECTIONS: Section[] = [
         kind: 'bullet',
         title: 'Prayer Request — voice note & WhatsApp',
         items: [
-          'Jemaat bisa menyertakan voice note (rekaman suara) saat mengirim / mengubah prayer request di Els App versi terbaru. Tulisan tetap wajib; voice note pelengkap.',
-          'Durasi maksimal diatur di People → Prayer Request → Konfigurasi Petugas → bagian Voice note (30 detik – 10 menit, bawaan 2 menit; pilih "Matikan" untuk menonaktifkan).',
-          'Voice note bisa diputar oleh pengirim, petugas doa yang ditugaskan, dan admin di detail prayer request Portal (tanda "Voice note" di daftar). Rekaman ikut terhapus bila doa dihapus.',
+          'Voice note (rekaman suara) dikirim oleh PENDOA (petugas doa yang ditugaskan) untuk jemaat yang meminta doa — dari Els App 2.5.2: Doa → tugas doa → bagian "Voice note doa untuk jemaat" → rekam → Kirim. Bisa diganti atau dihapus. Tanpa batas durasi (ukuran file maks 20 MB ≈ 80 menit). Jemaat yang meminta doa tidak merekam voice note.',
+          'Jemaat mendapat notifikasi "Pendoa mengirim voice note untuk Anda" dan mendengarkannya di detail doanya (Els App 2.5.2). Jemaat dengan Els App lama melihat keterangan di catatan pendoa untuk memperbarui app.',
+          'Admin bisa memutar voice note pendoa di detail prayer request Portal (tanda "Voice note pendoa" di daftar). Voice note dari pengirim yang terlanjur direkam sebelum perubahan ini tetap bisa diputar admin (label "fitur lama"). Rekaman ikut terhapus bila doa dihapus.',
           'Tombol WhatsApp untuk chat langsung ke pengirim tampil di app petugas doa dan di Portal bila pengirim punya nomor HP — disembunyikan untuk doa anonim.',
-          'Petugas yang masih memakai Els App lama melihat keterangan "Ada voice note — perbarui Els App untuk mendengarkan".',
         ],
       },
       {

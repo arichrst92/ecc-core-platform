@@ -1,12 +1,14 @@
 /**
- * Prayer request — voice note pengirim (2026-12).
+ * Prayer request — voice note PENDOA untuk jemaat yang meminta doa (2026-12).
+ * (Dulu voice note pengirim — dihentikan; data lama hanya diputar admin Portal.)
  *
  *   File  → {PRAYER_VOICE_DIR}/{prayerId}-{ts}.{m4a|mp3}  (PRIVAT, bukan /uploads)
  *   Putar → GET /prayer-voice/{prayerId}?exp=…&sig=…  (HMAC, berumur pendek)
  *
  * Rekaman web (webm/ogg) diubah ke M4A (AAC) dengan ffmpeg supaya bisa
  * diputar di iPhone; kalau ffmpeg tidak ada, file asli disimpan apa adanya.
- * Durasi maksimal diatur di Portal (app_config.prayer_voice_max_detik).
+ * Tanpa batas durasi (keputusan pemilik); hanya batas ukuran file (Nginx API 20 MB ≈ 80 menit
+ * rekaman app 32 kbps).
  */
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -25,9 +27,8 @@ const execFileP = promisify(execFile);
 export const PRAYER_VOICE_DIR = path.resolve(process.env.PRAYER_VOICE_DIR ?? './private/prayer-voice');
 const SECRET = process.env.PRAYER_VOICE_SECRET ?? process.env.JWT_SECRET ?? 'dev-prayer-voice-secret';
 const PLAY_TTL_SEC = 6 * 60 * 60;
-export const PRAYER_VOICE_MAX_BYTES = 15 * 1024 * 1024;
-/** Batas durasi yang boleh diatur di Portal (detik). */
-export const PRAYER_VOICE_LIMIT = { min: 0, max: 600, default: 120 } as const;
+// Batas ukuran mengikuti client_max_body_size Nginx API (20 MB) — bukan batas durasi.
+export const PRAYER_VOICE_MAX_BYTES = 20 * 1024 * 1024;
 
 const MIME_EXT: Record<string, string> = {
   'audio/mp4': 'm4a',
@@ -57,12 +58,7 @@ function extOf(mime: string, name: string): string | null {
 const mimeOfExt = (ext: string) =>
   ext === 'mp3' ? 'audio/mpeg' : ext === 'webm' ? 'audio/webm' : ext === 'ogg' ? 'audio/ogg' : ext === 'wav' ? 'audio/wav' : ext === '3gp' ? 'audio/3gpp' : 'audio/mp4';
 
-export async function prayerVoiceMaxDetik(): Promise<number> {
-  const row = await prisma.appConfig.findUnique({ where: { id: 'global' }, select: { prayerVoiceMaxDetik: true } });
-  return row?.prayerVoiceMaxDetik ?? PRAYER_VOICE_LIMIT.default;
-}
-
-/** Multer: 1 file audio (field bebas) ≤ 15 MB. */
+/** Multer: 1 file audio (field bebas) ≤ 20 MB. */
 export function voiceUpload(): RequestHandler {
   const m = multer({
     storage: multer.memoryStorage(),
@@ -80,7 +76,7 @@ export function voiceUpload(): RequestHandler {
         return next();
       }
       const e = err as { code?: string; message?: string };
-      if (e.code === 'LIMIT_FILE_SIZE') return next(BadRequest('Rekaman terlalu besar (maks 15 MB).'));
+      if (e.code === 'LIMIT_FILE_SIZE') return next(BadRequest('Rekaman terlalu besar (maks 20 MB, sekitar 80 menit).'));
       return next(BadRequest(e.message ?? 'Unggah rekaman gagal.'));
     });
 }
@@ -88,8 +84,9 @@ export function voiceUpload(): RequestHandler {
 export async function toM4a(src: string): Promise<string | null> {
   const out = src.replace(/\.[a-z0-9]+$/i, '') + '.m4a';
   try {
-    await execFileP(process.env.FFMPEG_BIN ?? 'ffmpeg', ['-y', '-v', 'error', '-i', src, '-vn', '-c:a', 'aac', '-b:a', '64k', out], {
-      timeout: 60_000,
+    await execFileP(process.env.FFMPEG_BIN ?? 'ffmpeg', ['-y', '-v', 'error', '-i', src, '-vn', '-ac', '1', '-c:a', 'aac', '-b:a', '48k', out], {
+      // Rekaman panjang (tanpa batas durasi) → beri waktu cukup.
+      timeout: 10 * 60_000,
     });
     return out;
   } catch {
@@ -98,12 +95,12 @@ export async function toM4a(src: string): Promise<string | null> {
   }
 }
 
-/** Simpan rekaman; lempar BadRequest bila melebihi durasi maksimal. */
-export async function savePrayerVoice(prayerId: string, file: Express.Multer.File, maxDetik: number) {
+/** Simpan rekaman (tanpa batas durasi). Nama file diawali `prefix` (mis. "pendoa-<id>"). */
+export async function savePrayerVoice(prefix: string, file: Express.Multer.File) {
   const ext = extOf(file.mimetype, file.originalname);
   if (!ext) throw BadRequest('Format rekaman tidak didukung.');
   await ensureDir(PRAYER_VOICE_DIR);
-  const base = `${prayerId}-${Date.now()}`;
+  const base = `${prefix}-${Date.now()}`;
   let abs = path.join(PRAYER_VOICE_DIR, `${base}.${ext}`);
   await fs.writeFile(abs, file.buffer);
   let finalExt = ext;
@@ -116,17 +113,12 @@ export async function savePrayerVoice(prayerId: string, file: Express.Multer.Fil
     }
   }
   const durasi = await probeDuration(abs);
-  // Toleransi 3 detik (rekaman berhenti sedikit lewat batas).
-  if (durasi != null && durasi > maxDetik + 3) {
-    await fs.unlink(abs).catch(() => {});
-    throw BadRequest(`Voice note maksimal ${fmtDurasi(maxDetik)}.`);
-  }
   const stat = await fs.stat(abs);
   return {
-    voiceFile: path.basename(abs),
-    voiceMime: mimeOfExt(finalExt),
-    voiceDurasi: durasi != null ? Math.round(durasi) : null,
-    voiceSize: stat.size,
+    file: path.basename(abs),
+    mime: mimeOfExt(finalExt),
+    durasi: durasi != null ? Math.round(durasi) : null,
+    size: stat.size,
   };
 }
 

@@ -65,8 +65,11 @@ interface PrayerRow {
   petugas: Person | null;
   assignedBy: Person | null;
   didoakanBy: Person | null;
-  /** Voice note pengirim (URL bertanda tangan, berumur ±6 jam). */
+  /** Voice note dari PENDOA untuk jemaat (2026-12; URL bertanda tangan ±6 jam). */
   voiceNote: { url: string; mime: string; durasi: number | null } | null;
+  voiceNoteAt?: string | null;
+  /** Voice note pengirim (fitur lama, dihentikan) — hanya data lama. */
+  voiceNotePengirim?: { url: string; mime: string; durasi: number | null } | null;
   /** Nomor WhatsApp pengirim (digit) — null bila anonim / tanpa nomor. */
   waNumber: string | null;
 }
@@ -259,8 +262,8 @@ export default function PrayerRequestPage() {
                         </span>
                       ) : null}
                       {r.voiceNote ? (
-                        <span className="text-[11px] text-brand-700 flex items-center gap-1" title="Ada voice note">
-                          <Mic className="w-3 h-3" /> Voice note
+                        <span className="text-[11px] text-brand-700 flex items-center gap-1" title="Pendoa sudah mengirim voice note ke jemaat">
+                          <Mic className="w-3 h-3" /> Voice note pendoa
                         </span>
                       ) : null}
                       <span className={`ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full ${STATUS_CLS[r.displayStatus]}`}>
@@ -454,10 +457,19 @@ function PrayerDetail({ id, onDeleted }: { id: string; onDeleted: () => void }) 
             <span>Untuk: {untukText(p)}</span>
           </div>
           <p className="text-sm text-neutral-800 whitespace-pre-line">{p.isi}</p>
-          {p.voiceNote ? (
+          {p.voiceNotePengirim ? (
             <div className="mt-3 rounded-lg bg-white border border-neutral-200 p-3">
               <div className="text-xs font-semibold text-neutral-700 flex items-center gap-1 mb-2">
-                <Mic className="w-3.5 h-3.5 text-brand-600" /> Voice note
+                <Mic className="w-3.5 h-3.5 text-neutral-500" /> Voice note dari pengirim (fitur lama)
+                {p.voiceNotePengirim.durasi ? <span className="font-normal text-neutral-500">· {fmtDur(p.voiceNotePengirim.durasi)}</span> : null}
+              </div>
+              <audio key={p.voiceNotePengirim.url} controls preload="none" src={p.voiceNotePengirim.url} className="w-full h-10" />
+            </div>
+          ) : null}
+          {p.voiceNote ? (
+            <div className="mt-3 rounded-lg bg-white border border-brand-200 p-3">
+              <div className="text-xs font-semibold text-neutral-700 flex flex-wrap items-center gap-1 mb-2">
+                <Mic className="w-3.5 h-3.5 text-brand-600" /> Voice note dari pendoa{p.petugas ? ` (${p.petugas.namaLengkap})` : ''} untuk jemaat
                 {p.voiceNote.durasi ? <span className="font-normal text-neutral-500">· {fmtDur(p.voiceNote.durasi)}</span> : null}
               </div>
               <audio key={p.voiceNote.url} controls preload="none" src={p.voiceNote.url} className="w-full h-10" />
@@ -718,7 +730,7 @@ function ConfigModal({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
-            <VoiceConfig />
+            <VoiceInfo />
             <div className="text-xs font-semibold text-neutral-500 uppercase tracking-wider">Role</div>
             {items === null ? (
               <div className="flex justify-center py-4">
@@ -857,65 +869,18 @@ function ConfigModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ── Durasi maksimal voice note ─────────────────────────────
-const VOICE_OPTS = [
-  { v: 0, label: 'Matikan voice note' },
-  { v: 30, label: '30 detik' },
-  { v: 60, label: '1 menit' },
-  { v: 120, label: '2 menit' },
-  { v: 180, label: '3 menit' },
-  { v: 300, label: '5 menit' },
-  { v: 600, label: '10 menit' },
-];
-
-function VoiceConfig() {
-  const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ['prayer-request', 'voice-config'],
-    queryFn: async () => (await apiClient.get<{ data: { maxDetik: number } }>('/admin/prayer-request/voice-config')).data.data,
-  });
-  const [val, setVal] = useState<number | null>(null);
-  useEffect(() => {
-    if (q.data && val === null) setVal(q.data.maxDetik);
-  }, [q.data, val]);
-  const save = useMutation({
-    mutationFn: async () => (await apiClient.put('/admin/prayer-request/voice-config', { maxDetik: val })).data,
-    onSuccess: () => {
-      toast.success('Durasi voice note disimpan');
-      qc.invalidateQueries({ queryKey: ['prayer-request', 'voice-config'] });
-    },
-    onError: (e: any) => toast.error(e?.response?.data?.error?.message ?? 'Gagal menyimpan'),
-  });
-  const opts = VOICE_OPTS.some((o) => o.v === val) || val === null ? VOICE_OPTS : [...VOICE_OPTS, { v: val, label: `${val} detik` }];
+// ── Voice note (info) ─────────────────────────────────────
+// 2026-12: voice note hanya dari pendoa untuk jemaat yang meminta doa, tanpa batas durasi.
+function VoiceInfo() {
   return (
     <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 mb-2">
       <div className="text-xs font-semibold text-neutral-500 uppercase tracking-wider flex flex-wrap items-center gap-1">
         <Mic className="w-3.5 h-3.5" /> Voice note <AppVersionBadge className="normal-case tracking-normal ml-1" />
       </div>
       <p className="text-xs text-neutral-500 mt-1">
-        Jemaat bisa menyertakan rekaman suara di prayer request (tulisan tetap wajib). Durasi maksimal:
+        Pendoa yang ditugaskan bisa mengirim rekaman suara doa untuk jemaat yang meminta doa (dari Els App, menu Doa → tugas
+        doa). Tanpa batas durasi (ukuran file maks 20 MB ≈ 80 menit). Jemaat yang meminta doa tidak merekam voice note.
       </p>
-      <div className="flex gap-2 mt-2">
-        <select
-          value={val ?? ''}
-          onChange={(e) => setVal(Number(e.target.value))}
-          disabled={val === null}
-          className="h-9 px-2 text-sm border border-neutral-300 rounded-lg bg-white flex-1"
-        >
-          {opts.map((o) => (
-            <option key={o.v} value={o.v}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <button
-          onClick={() => save.mutate()}
-          disabled={val === null || val === q.data?.maxDetik || save.isPending}
-          className="h-9 px-3 text-sm font-medium border border-brand-500 text-brand-600 rounded-lg hover:bg-brand-50 disabled:opacity-40"
-        >
-          {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Simpan'}
-        </button>
-      </div>
     </div>
   );
 }

@@ -11,11 +11,12 @@
  *   PATCH  /:id                 → ubah (selama BARU/DITUGASKAN & belum terjawab)
  *   DELETE /:id                 → hapus (soft delete)
  *   POST   /:id/answered        → { answered, kesaksian? } tandai/batalkan terjawab
- *   POST   /:id/voice           → (multipart) unggah / ganti voice note (selama masih bisa diubah)
- *   DELETE /:id/voice           → hapus voice note
+ *   POST   /assigned/:id/voice  → (pendoa, multipart) kirim / ganti voice note untuk jemaat — tanpa batas durasi
+ *   DELETE /assigned/:id/voice  → (pendoa) hapus voice note
+ *   POST/DELETE /:id/voice      → DITOLAK (2026-12: pengirim tidak lagi mengirim voice note)
  *
- * Voice note (2026-12): app yang bisa memutar mengirim `?vn=1`. Klien mobile
- * tanpa `vn=1` (Els App ≤ 2.5.1) → keterangan "Ada voice note…" ditambahkan di `isi`.
+ * Voice note (2026-12) = dari PENDOA untuk jemaat yang meminta doa. App yang bisa memutar
+ * mengirim `?vn=1`. Klien mobile tanpa `vn=1` (Els App ≤ 2.5.1) → keterangan di `catatanPetugas`.
  */
 import { Router, type Request } from 'express';
 import { prisma, type Prisma } from '@ecc/database';
@@ -25,17 +26,13 @@ import { familyOf } from '../../lib/family.js';
 import { audit } from '../../lib/audit.js';
 import { isMobileClient } from '../../lib/client-kind.js';
 import { apiBase } from '../../lib/worship.js';
-import {
-  deletePrayerVoiceFile,
-  prayerVoiceMaxDetik,
-  savePrayerVoice,
-  voiceUpload,
-} from '../../lib/prayer-voice.js';
+import { deletePrayerVoiceFile, savePrayerVoice, voiceUpload } from '../../lib/prayer-voice.js';
 import {
   UUID_RE,
   assignedSelect,
   isPetugasDoa,
   mineSelect,
+  notifyPendoaVoice,
   notifyPrayed,
   serializeAssigned,
   serializeMine,
@@ -101,15 +98,17 @@ mePrayerRouter.get('/', async (req, res) => {
 
 mePrayerRouter.get('/summary', async (req, res) => {
   const u = me(req);
-  const [isPetugas, assignedPending, aktif, terjawab, voiceMaxDetik] = await Promise.all([
+  const [isPetugas, assignedPending, aktif, terjawab] = await Promise.all([
     isPetugasDoa(u.jemaatId),
     prisma.prayerRequest.count({
       where: { petugasId: u.jemaatId, deletedAt: null, status: 'DITUGASKAN', terjawabAt: null },
     }),
     prisma.prayerRequest.count({ where: { jemaatId: u.jemaatId, deletedAt: null, terjawabAt: null } }),
     prisma.prayerRequest.count({ where: { jemaatId: u.jemaatId, deletedAt: null, terjawabAt: { not: null } } }),
-    prayerVoiceMaxDetik(),
   ]);
+  // voiceMaxDetik = 0 → perekam di form pengirim (build 2.5.2 awal) tidak tampil; voice note
+  // sekarang hanya dari pendoa (tanpa batas durasi).
+  const voiceMaxDetik = 0;
   // Tetap tampilkan tab petugas kalau masih ada tugas walau role sudah dicabut.
   res.json({ success: true, data: { isPetugas: isPetugas || assignedPending > 0, assignedPending, aktif, terjawab, voiceMaxDetik } });
 });
@@ -204,6 +203,50 @@ mePrayerRouter.post('/assigned/:id/prayed', async (req, res) => {
   res.json({ success: true, data: assigned(req)(updated), message: 'Ditandai sudah didoakan.' });
 });
 
+// ── Voice note pendoa → jemaat (tanpa batas durasi) ────────
+mePrayerRouter.post('/assigned/:id/voice', voiceUpload(), async (req, res) => {
+  const { u, row } = await loadAssigned(req);
+  const file = (req as unknown as { file?: Express.Multer.File }).file;
+  if (!file) throw BadRequest('Rekaman belum dipilih.');
+  const saved = await savePrayerVoice(`pendoa-${row.id}`, file);
+  const old = await prisma.prayerRequest.findUnique({ where: { id: row.id }, select: { pendoaVoiceFile: true } });
+  const updated = await prisma.prayerRequest.update({
+    where: { id: row.id },
+    data: {
+      pendoaVoiceFile: saved.file,
+      pendoaVoiceMime: saved.mime,
+      pendoaVoiceDurasi: saved.durasi,
+      pendoaVoiceSize: saved.size,
+      pendoaVoiceAt: new Date(),
+      pendoaVoiceById: u.jemaatId,
+    },
+    select: assignedSelect,
+  });
+  if (old?.pendoaVoiceFile && old.pendoaVoiceFile !== saved.file) await deletePrayerVoiceFile(old.pendoaVoiceFile);
+  void notifyPendoaVoice(row.id, !!old?.pendoaVoiceFile);
+  audit(req, {
+    action: 'UPDATE',
+    resource: 'prayer_request',
+    resourceId: row.id,
+    resourceLabel: old?.pendoaVoiceFile ? 'Voice note pendoa diganti' : 'Voice note pendoa dikirim',
+    metadata: { kind: 'prayer-pendoa-voice', durasi: saved.durasi },
+  });
+  res.json({ success: true, data: assigned(req)(updated), message: 'Voice note terkirim ke jemaat.' });
+});
+
+mePrayerRouter.delete('/assigned/:id/voice', async (req, res) => {
+  const { row } = await loadAssigned(req);
+  const old = await prisma.prayerRequest.findUnique({ where: { id: row.id }, select: { pendoaVoiceFile: true } });
+  const updated = await prisma.prayerRequest.update({
+    where: { id: row.id },
+    data: { pendoaVoiceFile: null, pendoaVoiceMime: null, pendoaVoiceDurasi: null, pendoaVoiceSize: null, pendoaVoiceAt: null },
+    select: assignedSelect,
+  });
+  await deletePrayerVoiceFile(old?.pendoaVoiceFile);
+  audit(req, { action: 'UPDATE', resource: 'prayer_request', resourceId: row.id, resourceLabel: 'Voice note pendoa dihapus', metadata: { kind: 'prayer-pendoa-voice-delete' } });
+  res.json({ success: true, data: assigned(req)(updated) });
+});
+
 // ── Milik saya ─────────────────────────────────────────────
 mePrayerRouter.get('/:id', async (req, res) => {
   const { row } = await loadMine(req);
@@ -232,12 +275,23 @@ mePrayerRouter.patch('/:id', async (req, res) => {
 
 mePrayerRouter.delete('/:id', async (req, res) => {
   const { row } = await loadMine(req);
-  const old = await prisma.prayerRequest.findUnique({ where: { id: row.id }, select: { voiceFile: true } });
+  const old = await prisma.prayerRequest.findUnique({ where: { id: row.id }, select: { voiceFile: true, pendoaVoiceFile: true } });
   await prisma.prayerRequest.update({
     where: { id: row.id },
-    data: { deletedAt: new Date(), voiceFile: null, voiceMime: null, voiceDurasi: null, voiceSize: null },
+    data: {
+      deletedAt: new Date(),
+      voiceFile: null,
+      voiceMime: null,
+      voiceDurasi: null,
+      voiceSize: null,
+      pendoaVoiceFile: null,
+      pendoaVoiceMime: null,
+      pendoaVoiceDurasi: null,
+      pendoaVoiceSize: null,
+    },
   });
   await deletePrayerVoiceFile(old?.voiceFile);
+  await deletePrayerVoiceFile(old?.pendoaVoiceFile);
   audit(req, { action: 'DELETE', resource: 'prayer_request', resourceId: row.id, resourceLabel: 'Pokok doa dihapus pemiliknya' });
   res.json({ success: true, message: 'Prayer request dihapus.' });
 });
@@ -266,38 +320,11 @@ mePrayerRouter.post('/:id/answered', async (req, res) => {
   });
 });
 
-// ── Voice note ─────────────────────────────────────────────
-mePrayerRouter.post('/:id/voice', voiceUpload(), async (req, res) => {
-  const { row } = await loadMine(req);
-  if (!mine(req)(row).canEdit) throw BadRequest('Prayer request yang sudah didoakan tidak bisa diubah.');
-  const file = (req as unknown as { file?: Express.Multer.File }).file;
-  if (!file) throw BadRequest('Rekaman belum dipilih.');
-  const max = await prayerVoiceMaxDetik();
-  if (max <= 0) throw BadRequest('Voice note sedang tidak tersedia.');
-  const saved = await savePrayerVoice(row.id, file, max);
-  const old = await prisma.prayerRequest.findUnique({ where: { id: row.id }, select: { voiceFile: true } });
-  const updated = await prisma.prayerRequest.update({ where: { id: row.id }, data: saved, select: mineSelect });
-  if (old?.voiceFile && old.voiceFile !== saved.voiceFile) await deletePrayerVoiceFile(old.voiceFile);
-  audit(req, {
-    action: 'UPDATE',
-    resource: 'prayer_request',
-    resourceId: row.id,
-    resourceLabel: 'Voice note pokok doa diunggah',
-    metadata: { kind: 'prayer-voice', durasi: saved.voiceDurasi },
-  });
-  res.json({ success: true, data: mine(req)(updated) });
+// ── Voice note pengirim: dihentikan (2026-12) ─────────────
+const PENGIRIM_VOICE_OFF = 'Voice note sekarang dikirim oleh pendoa untuk Anda, bukan dari pengirim doa.';
+mePrayerRouter.post('/:id/voice', async () => {
+  throw BadRequest(PENGIRIM_VOICE_OFF);
 });
-
-mePrayerRouter.delete('/:id/voice', async (req, res) => {
-  const { row } = await loadMine(req);
-  if (!mine(req)(row).canEdit) throw BadRequest('Prayer request yang sudah didoakan tidak bisa diubah.');
-  const old = await prisma.prayerRequest.findUnique({ where: { id: row.id }, select: { voiceFile: true } });
-  const updated = await prisma.prayerRequest.update({
-    where: { id: row.id },
-    data: { voiceFile: null, voiceMime: null, voiceDurasi: null, voiceSize: null },
-    select: mineSelect,
-  });
-  await deletePrayerVoiceFile(old?.voiceFile);
-  audit(req, { action: 'UPDATE', resource: 'prayer_request', resourceId: row.id, resourceLabel: 'Voice note pokok doa dihapus', metadata: { kind: 'prayer-voice-delete' } });
-  res.json({ success: true, data: mine(req)(updated) });
+mePrayerRouter.delete('/:id/voice', async () => {
+  throw BadRequest(PENGIRIM_VOICE_OFF);
 });

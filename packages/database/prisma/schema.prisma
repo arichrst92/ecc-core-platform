@@ -2602,7 +2602,8 @@ model AppConfig {
 
   // Forecast (2026-11): batas data minimal & perilaku bila data belum cukup. NULL = bawaan.
   forecastSettings           Json?    @map("forecast_settings")
-  // Prayer request: durasi maksimal voice note (detik). 0 = voice note dimatikan.
+  // Prayer request: durasi maksimal voice note (detik). TIDAK DIPAKAI lagi (2026-12: voice note
+  // pendoa tanpa batas durasi) — kolom dibiarkan untuk data lama.
   prayerVoiceMaxDetik        Int      @default(120) @map("prayer_voice_max_detik")
   // Chat (2.5.2): saklar darurat & batas ukuran file (MB).
   chatEnabled                Boolean  @default(true) @map("chat_enabled")
@@ -3919,6 +3920,15 @@ model PrayerRequest {
   voiceMime      String?      @map("voice_mime") @db.VarChar(50)
   voiceDurasi    Int?         @map("voice_durasi")
   voiceSize      Int?         @map("voice_size")
+  // ↑ Voice note PENGIRIM (2026-12, dihentikan): tidak lagi bisa diunggah & tidak dikirim ke app;
+  //   data lama hanya diputar admin Portal. Voice note sekarang dari PENDOA → jemaat (di bawah).
+  // Voice note pendoa untuk jemaat yang meminta doa (2026-12): tanpa batas durasi, file PRIVAT.
+  pendoaVoiceFile   String?   @map("pendoa_voice_file") @db.VarChar(200)
+  pendoaVoiceMime   String?   @map("pendoa_voice_mime") @db.VarChar(50)
+  pendoaVoiceDurasi Int?      @map("pendoa_voice_durasi")
+  pendoaVoiceSize   Int?      @map("pendoa_voice_size")
+  pendoaVoiceAt     DateTime? @map("pendoa_voice_at")
+  pendoaVoiceById   String?   @map("pendoa_voice_by_id") @db.Uuid
   deletedAt      DateTime?    @map("deleted_at")
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")

@@ -96,9 +96,10 @@ export const mineSelect = {
   catatanPetugas: true,
   terjawabAt: true,
   kesaksian: true,
-  voiceFile: true,
-  voiceMime: true,
-  voiceDurasi: true,
+  pendoaVoiceFile: true,
+  pendoaVoiceMime: true,
+  pendoaVoiceDurasi: true,
+  pendoaVoiceAt: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.PrayerRequestSelect;
@@ -106,19 +107,21 @@ export const mineSelect = {
 type MineRow = Prisma.PrayerRequestGetPayload<{ select: typeof mineSelect }>;
 
 /**
- * `base` = host API untuk URL putar voice note. `legacyVoiceNote` = klien
- * yang belum bisa memutar voice note (app ≤ 2.5.1) → keterangan di `isi`.
+ * `base` = host API untuk URL putar voice note. `legacyVoiceNote` = klien yang
+ * belum bisa memutar voice note (app ≤ 2.5.1) → keterangan di `catatanPetugas`
+ * (catatan pendoa yang sudah tampil ke jemaat di app lama).
+ * `voiceNote` = voice note PENDOA untuk jemaat (2026-12).
  */
 export function serializeMine(r: MineRow, base: string, legacyVoiceNote = false) {
   const status = displayStatus(r);
-  const { voiceFile, voiceMime, voiceDurasi, ...rest } = r;
+  const { pendoaVoiceFile, pendoaVoiceMime, pendoaVoiceDurasi, pendoaVoiceAt, ...rest } = r;
+  const legacyHint = '[Pendoa mengirim voice note untuk Anda — perbarui Els App untuk mendengarkan]';
   return {
     ...rest,
-    isi:
-      legacyVoiceNote && voiceFile
-        ? `${r.isi}\n\n[Ada voice note — perbarui Els App untuk mendengarkan]`
-        : r.isi,
-    voiceNote: voiceNoteOf({ id: r.id, voiceFile, voiceMime, voiceDurasi }, base),
+    catatanPetugas:
+      legacyVoiceNote && pendoaVoiceFile ? [r.catatanPetugas, legacyHint].filter(Boolean).join('\n\n') : r.catatanPetugas,
+    voiceNote: voiceNoteOf({ id: r.id, voiceFile: pendoaVoiceFile, voiceMime: pendoaVoiceMime, voiceDurasi: pendoaVoiceDurasi }, base),
+    voiceNoteAt: pendoaVoiceAt,
     untukNama: r.untukNama ?? r.untukJemaat?.namaLengkap ?? null,
     displayStatus: status,
     canEdit: !r.terjawabAt && (r.status === 'BARU' || r.status === 'DITUGASKAN'),
@@ -139,7 +142,8 @@ export function serializeAssigned(r: AssignedRow, base: string, legacyVoiceNote 
   const { jemaat, ...rest } = r;
   const { noHp, noHpKontak, ...person } = jemaat;
   return {
-    ...serializeMine(rest, base, legacyVoiceNote),
+    // Keterangan app lama ditujukan ke jemaat peminta, bukan pendoa.
+    ...serializeMine(rest, base, false && legacyVoiceNote),
     canEdit: false,
     // Anonim → identitas & nomor WA tidak dikirim ke petugas.
     pengirim: r.isAnonim ? null : person,
@@ -165,7 +169,6 @@ export async function notifyAssigned(prayerId: string) {
       kategori: true,
       isi: true,
       isAnonim: true,
-      voiceFile: true,
       jemaat: { select: { namaLengkap: true } },
       petugas: { select: { id: true, namaLengkap: true, noHp: true } },
     },
@@ -177,7 +180,7 @@ export async function notifyAssigned(prayerId: string) {
     jemaatId: p.petugas.id,
     type: 'PRAYER_ASSIGNED',
     title: 'Prayer request baru untuk Anda',
-    body: `${pengirim} · ${kategori}${p.voiceFile ? ' · ada voice note' : ''}: ${p.isi.slice(0, 160)}`,
+    body: `${pengirim} · ${kategori}: ${p.isi.slice(0, 160)}`,
     actionUrl: `/doa/assigned/${p.id}`,
     metadata: { prayerId: p.id },
   });
@@ -185,7 +188,7 @@ export async function notifyAssigned(prayerId: string) {
     nama: p.petugas.namaLengkap,
     pengirim,
     kategori,
-    isi: (p.isi.length > 300 ? `${p.isi.slice(0, 300)}…` : p.isi) + (p.voiceFile ? ' (ada voice note, dengarkan di Els App)' : ''),
+    isi: p.isi.length > 300 ? `${p.isi.slice(0, 300)}…` : p.isi,
   });
 }
 
@@ -215,5 +218,22 @@ export async function notifyPrayed(prayerId: string) {
     nama: p.jemaat.namaLengkap,
     kategori,
     catatan: p.catatanPetugas ? `\n\nCatatan: "${p.catatanPetugas}"` : '',
+  });
+}
+
+/** Notif in-app ke pengirim saat pendoa mengirim / mengganti voice note (tipe lama → app lama bisa membuka). */
+export async function notifyPendoaVoice(prayerId: string, ganti: boolean) {
+  const p = await prisma.prayerRequest.findUnique({
+    where: { id: prayerId },
+    select: { id: true, kategori: true, deletedAt: true, jemaat: { select: { id: true } } },
+  });
+  if (!p || p.deletedAt) return;
+  void createNotification({
+    jemaatId: p.jemaat.id,
+    type: 'PRAYER_PRAYED',
+    title: ganti ? 'Voice note doa diperbarui' : 'Pendoa mengirim voice note untuk Anda',
+    body: `Dengarkan voice note doa untuk pokok doa Anda (${kategoriLabel(p.kategori)}) di Els App.`,
+    actionUrl: `/doa/${p.id}`,
+    metadata: { prayerId: p.id, kind: 'pendoa-voice' },
   });
 }

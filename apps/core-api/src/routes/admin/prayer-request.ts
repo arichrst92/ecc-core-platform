@@ -12,8 +12,7 @@
  *   PATCH  /:id/assign        → { petugasId | null } → notif in-app + WA ke petugas
  *   POST   /:id/prayed        → { catatan? } tandai sudah didoakan (atas nama admin)
  *   DELETE /:id               → hapus (soft)
- *   GET    /voice-config      → { maxDetik } durasi maksimal voice note
- *   PUT    /voice-config      → { maxDetik } (0 = voice note dimatikan)
+ *   (voice-config dihapus 2026-12 — voice note pendoa tanpa batas durasi)
  */
 import { Router, type Request } from 'express';
 import { prisma, type Prisma } from '@ecc/database';
@@ -23,7 +22,7 @@ import { audit } from '../../lib/audit.js';
 import { requireMenu } from '../../middleware/require-menu.js';
 import { z } from 'zod';
 import { apiBase } from '../../lib/worship.js';
-import { PRAYER_VOICE_LIMIT, deletePrayerVoiceFile, prayerVoiceMaxDetik, voiceNoteOf } from '../../lib/prayer-voice.js';
+import { deletePrayerVoiceFile, voiceNoteOf } from '../../lib/prayer-voice.js';
 import {
   UUID_RE,
   displayStatus,
@@ -56,6 +55,10 @@ const adminSelect = {
   voiceFile: true,
   voiceMime: true,
   voiceDurasi: true,
+  pendoaVoiceFile: true,
+  pendoaVoiceMime: true,
+  pendoaVoiceDurasi: true,
+  pendoaVoiceAt: true,
   createdAt: true,
   updatedAt: true,
   jemaat: { select: { ...prayerPersonSelect, kode: true, noHp: true, noHpKontak: true } },
@@ -68,12 +71,16 @@ const adminSelect = {
 type AdminRow = Prisma.PrayerRequestGetPayload<{ select: typeof adminSelect }>;
 
 function serialize(r: AdminRow, base: string) {
-  const { voiceFile, voiceMime, voiceDurasi, ...rest } = r;
+  const { voiceFile, voiceMime, voiceDurasi, pendoaVoiceFile, pendoaVoiceMime, pendoaVoiceDurasi, pendoaVoiceAt, ...rest } = r;
   return {
     ...rest,
     untukNama: r.untukNama ?? r.untukJemaat?.namaLengkap ?? null,
     displayStatus: displayStatus(r),
-    voiceNote: voiceNoteOf({ id: r.id, voiceFile, voiceMime, voiceDurasi }, base),
+    // Voice note dari pendoa untuk jemaat (2026-12).
+    voiceNote: voiceNoteOf({ id: r.id, voiceFile: pendoaVoiceFile, voiceMime: pendoaVoiceMime, voiceDurasi: pendoaVoiceDurasi }, base),
+    voiceNoteAt: pendoaVoiceAt,
+    // Voice note pengirim (fitur lama, dihentikan) — hanya untuk data lama.
+    voiceNotePengirim: voiceNoteOf({ id: r.id, voiceFile, voiceMime, voiceDurasi }, base),
     // Tombol WhatsApp di Portal — disembunyikan untuk doa anonim.
     waNumber: r.isAnonim ? null : waDigits(r.jemaat.noHp ?? r.jemaat.noHpKontak),
   };
@@ -287,31 +294,6 @@ prayerRequestRouter.get('/petugas-options', requireMenu(MENU), async (req, res) 
   });
 });
 
-// ── Voice note: durasi maksimal ───────────────────────────
-prayerRequestRouter.get('/voice-config', requireMenu(MENU), async (_req, res) => {
-  res.json({ success: true, data: { maxDetik: await prayerVoiceMaxDetik(), limit: PRAYER_VOICE_LIMIT } });
-});
-
-prayerRequestRouter.put('/voice-config', requireMenu(MENU, 'write'), async (req, res) => {
-  const { maxDetik } = z
-    .object({ maxDetik: z.coerce.number().int().min(PRAYER_VOICE_LIMIT.min).max(PRAYER_VOICE_LIMIT.max) })
-    .parse(req.body ?? {});
-  const before = await prayerVoiceMaxDetik();
-  await prisma.appConfig.upsert({
-    where: { id: 'global' },
-    update: { prayerVoiceMaxDetik: maxDetik, updatedByUserId: req.user?.sub ?? null },
-    create: { id: 'global', prayerVoiceMaxDetik: maxDetik },
-  });
-  audit(req, {
-    action: 'UPDATE',
-    resource: 'prayer-request-config',
-    resourceLabel: 'Durasi maksimal voice note',
-    before: { maxDetik: before },
-    after: { maxDetik },
-  });
-  res.json({ success: true, data: { maxDetik, limit: PRAYER_VOICE_LIMIT } });
-});
-
 // ── Per item ───────────────────────────────────────────────
 async function loadOne(id: string | undefined = "") {
   if (!UUID_RE.test(id)) throw NotFound('Prayer request tidak ditemukan');
@@ -388,9 +370,20 @@ prayerRequestRouter.delete('/:id', requireMenu(MENU, 'delete'), async (req, res)
   const row = await loadOne(req.params.id);
   await prisma.prayerRequest.update({
     where: { id: row.id },
-    data: { deletedAt: new Date(), voiceFile: null, voiceMime: null, voiceDurasi: null, voiceSize: null },
+    data: {
+      deletedAt: new Date(),
+      voiceFile: null,
+      voiceMime: null,
+      voiceDurasi: null,
+      voiceSize: null,
+      pendoaVoiceFile: null,
+      pendoaVoiceMime: null,
+      pendoaVoiceDurasi: null,
+      pendoaVoiceSize: null,
+    },
   });
   await deletePrayerVoiceFile(row.voiceFile);
+  await deletePrayerVoiceFile(row.pendoaVoiceFile);
   audit(req, {
     action: 'DELETE',
     resource: 'prayer-request',

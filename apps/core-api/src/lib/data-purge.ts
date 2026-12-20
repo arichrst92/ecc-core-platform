@@ -54,8 +54,8 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
   const now = new Date();
   let ufFiles: { storageName: string }[] = [];
   const voiceFiles = await prisma.prayerRequest.findMany({
-    where: { jemaatId: j.id, voiceFile: { not: null } },
-    select: { voiceFile: true },
+    where: { jemaatId: j.id, OR: [{ voiceFile: { not: null } }, { pendoaVoiceFile: { not: null } }] },
+    select: { voiceFile: true, pendoaVoiceFile: true },
   });
   await prisma.$transaction(async (tx) => {
     await tx.jemaat.update({
@@ -120,6 +120,10 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
         voiceMime: null,
         voiceDurasi: null,
         voiceSize: null,
+        pendoaVoiceFile: null,
+        pendoaVoiceMime: null,
+        pendoaVoiceDurasi: null,
+        pendoaVoiceSize: null,
       },
     });
     await tx.feedback.updateMany({ where: { jemaatId: j.id }, data: { isi: '[dihapus]' } });
@@ -179,7 +183,7 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
     for (const d of p.donations) if (d.buktiTransferUrl) files.push(deleteEventDonationBukti(d.id));
   }
   for (const f of ufFiles) files.push(deleteUfFile(f.storageName));
-  for (const v of voiceFiles) files.push(deletePrayerVoiceFile(v.voiceFile));
+  for (const v of voiceFiles) files.push(deletePrayerVoiceFile(v.voiceFile), deletePrayerVoiceFile(v.pendoaVoiceFile));
   const results = await Promise.allSettled(files);
   const fileErrors = results.filter((r) => r.status === 'rejected').length;
   if (fileErrors) logger.warn({ jemaatId: j.id, fileErrors }, 'purge: sebagian file gagal dihapus');

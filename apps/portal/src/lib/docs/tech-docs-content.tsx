@@ -789,7 +789,7 @@ node -r dotenv/config dist/scripts/backfill-pelayan-hadir.js dotenv_config_path=
           ['Kabar Jemaat', 'lib/kabar.ts, routes/admin/me-kabar.ts, routes/admin/kabar-jemaat.ts (menu kabar-jemaat)', 'Sakit / duka / melahirkan → pastor & PIC zona, pemimpin + anggota homecell; tanpa homecell → Portal. Terenkripsi, tanpa Elsa, Simulasi ditolak'],
           ['Catatan Keuangan', 'routes/admin/me-keuangan.ts, lib/keuangan.ts, lib/keuangan-plus.ts', 'Data pribadi: tanpa route Portal, admin / Elsa tidak bisa membaca, Simulasi ditolak (KEUANGAN_PRIVAT)'],
           ['Konseling', 'routes/admin/konseling.ts /bidang*, /konselor, PUT /konselor/:jemaatId/profil', 'Profil konselor: nama bergelar, profesi, bidang keahlian'],
-          ['Prayer request', 'lib/prayer-voice.ts, routes/prayer-voice.ts, me-prayer.ts POST/DELETE /:id/voice', 'Voice note privat (app_config.prayer_voice_max_detik), waNumber petugas; app ≤ 2.5.1 tanpa ?vn=1 mendapat keterangan di isi'],
+          ['Prayer request', 'lib/prayer-voice.ts, routes/prayer-voice.ts, me-prayer.ts POST/DELETE /assigned/:id/voice', 'Voice note PENDOA → jemaat (kolom pendoa_voice_*, tanpa batas durasi, maks 20 MB, migrasi 20261228220000); unggah pengirim ditolak; waNumber petugas; app ≤ 2.5.1 (tanpa ?vn=1) mendapat keterangan di catatanPetugas'],
           ['Koordinator', 'routes/admin/ministry.ts GET /koordinator?ibadahId|eventId, GET /:id/jadwal?tanggal|eventId', 'Kartu "Anda koordinator" di detail ibadah / event (atur petugas yang sudah ditugaskan admin)'],
           ['Tamu', 'lib/tamu-status.ts TIDAK_TERGABUNG (statusAsli)', 'Jangan kirim TIDAK_TERGABUNG di field status (app ≤ 2.5.1 error)'],
           ['Server Health', 'routes/admin/server-health.ts realtime', 'Kartu Chat realtime & Push: status chat, jemaat tersambung, ruang, pesan 7 hari, laporan baru, ukuran file chat, token Expo, HP terdaftar per platform'],
@@ -801,6 +801,7 @@ node -r dotenv/config dist/scripts/backfill-pelayan-hadir.js dotenv_config_path=
         lang: 'text',
         content: `Migrasi (urut):
 20261228100000_prayer_voice_note
+20261228220000_prayer_pendoa_voice
 20261228110000_konselor_profil
 20261228120000_keuangan · 20261228120100_keuangan_notif
 20261228130000_keuangan_anggaran_tujuan · 20261228130100_keuangan_info_notif

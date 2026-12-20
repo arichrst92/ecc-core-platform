@@ -10,7 +10,7 @@ import { logger } from './logger.js';
 import { pushImageUrl, sendPush } from './push.js';
 import { audienceWhere as announcementAudienceWhere, type AudienceInput } from './announcement.js';
 
-export const PUSH_TUJUAN = ['BERANDA', 'ANNOUNCEMENT', 'IBADAH', 'EVENT', 'NEWS', 'TAUTAN'] as const;
+export const PUSH_TUJUAN = ['BERANDA', 'ANNOUNCEMENT', 'IBADAH', 'EVENT', 'NEWS', 'RENUNGAN', 'TAUTAN'] as const;
 export type PushTujuan = (typeof PUSH_TUJUAN)[number];
 /** Penerima push = sama persis dengan Announcement (tanpa tamu — tamu tidak memakai Els App). */
 export type PushAudience = Pick<AudienceInput, 'audienceMode' | 'combine' | 'cabangIds' | 'areaIds' | 'homecellIds' | 'jemaatIds'>;
@@ -64,6 +64,11 @@ export async function resolveTujuan(jenis: PushTujuan, id: string | null, url: s
       const k = id ? await prisma.konten.findUnique({ where: { id }, select: { id: true, judul: true, slug: true, heroImageUrl: true } }) : null;
       if (!k) throw new Error('News tidak ditemukan');
       return { actionUrl: `/news/${k.slug ?? k.id}`, label: k.judul, image: k.heroImageUrl, url: null };
+    }
+    case 'RENUNGAN': {
+      const k = id ? await prisma.konten.findUnique({ where: { id }, select: { id: true, judul: true, slug: true, heroImageUrl: true } }) : null;
+      if (!k) throw new Error('Renungan tidak ditemukan');
+      return { actionUrl: `/renungan/${k.slug ?? k.id}`, label: k.judul, image: k.heroImageUrl, url: null };
     }
     case 'IBADAH': {
       const i = id ? await prisma.ibadah.findUnique({ where: { id }, select: { id: true, nama: true, cabang: { select: { nama: true } } } }) : null;
@@ -270,5 +275,51 @@ export async function pushEventPublished(eventId: string, olehJemaatId: string |
     },
   });
   void sendBroadcast(row.id);
+  return row.id;
+}
+
+/**
+ * Renungan / News terbit dengan centang "Kirim push" (2.5.2): broadcast ke pemakai Els App di
+ * cabang konten (cabang → cabang itu; sinode → cabang-cabang sinode; tanpa keduanya → semua).
+ * Dijadwalkan 2 menit lagi supaya gambar hero yang diunggah sesudah simpan ikut tampil
+ * (terbit otomatis tengah malam → `notBefore` 06.00 zona cabang).
+ * Flag `kirimPush` direset supaya tidak terkirim dua kali.
+ */
+export async function pushKontenPublished(kontenId: string, olehJemaatId: string | null, notBefore?: Date): Promise<string | null> {
+  const k = await prisma.konten.findUnique({
+    where: { id: kontenId },
+    select: { id: true, tipe: true, judul: true, ringkasan: true, ayatAlkitab: true, cabangId: true, sinodeId: true, isPublished: true, kirimPush: true, cabang: { select: { nama: true } } },
+  });
+  if (!k?.isPublished || !k.kirimPush) return null;
+  const claim = await prisma.konten.updateMany({ where: { id: k.id, kirimPush: true }, data: { kirimPush: false } });
+  if (claim.count !== 1) return null;
+  const cabangIds: string[] = k.cabangId
+    ? [k.cabangId]
+    : k.sinodeId
+      ? (await prisma.cabangGereja.findMany({ where: { sinodeId: k.sinodeId, isActive: true }, select: { id: true } })).map((c) => c.id)
+      : [];
+  const audience: PushAudience = { audienceMode: cabangIds.length ? 'FILTER' : 'ALL', combine: 'OR', cabangIds, areaIds: [], homecellIds: [], jemaatIds: [] };
+  const renungan = k.tipe === 'RENUNGAN';
+  const isi = (k.ringkasan?.trim() || (renungan && k.ayatAlkitab ? k.ayatAlkitab : '') || 'Ketuk untuk membaca.').replace(/\s+/g, ' ');
+  const oleh = olehJemaatId ? await prisma.jemaat.findUnique({ where: { id: olehJemaatId }, select: { namaLengkap: true } }) : null;
+  const est = await estimateAudience(audience);
+  const row = await prisma.pushBroadcast.create({
+    data: {
+      judul: `${renungan ? 'Renungan' : 'News'}: ${k.judul}`.slice(0, 60),
+      isi: isi.slice(0, 180),
+      tujuanJenis: renungan ? 'RENUNGAN' : 'NEWS',
+      tujuanId: k.id,
+      tujuanLabel: k.judul.slice(0, 200),
+      gambarMode: 'AUTO',
+      ...audience,
+      jadwalAt: new Date(Math.max(Date.now() + 2 * 60_000, notBefore?.getTime() ?? 0)),
+      status: 'TERJADWAL',
+      jumlahJemaat: est.jemaat,
+      jumlahHp: est.hp,
+      sumber: 'KONTEN',
+      dibuatOlehId: null,
+      dibuatOlehNama: oleh?.namaLengkap ?? null,
+    },
+  });
   return row.id;
 }

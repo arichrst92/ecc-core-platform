@@ -17,6 +17,7 @@ import { saveContentHero, deleteContentHero, type ContentKind } from '../../lib/
 import { idOrSlugWhere } from '../../lib/id-or-slug.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
 import { kontenDue, kontenTz } from '../../lib/konten-publish.js';
+import { pushKontenPublished } from '../../lib/push-broadcast.js';
 
 // Upload pakai flexImageUpload() dari lib — field name fleksibel + accept
 // HEIC/HEIF dari iOS. Tidak perlu config multer lokal.
@@ -153,9 +154,12 @@ export function createKontenRouter(tipe: 'NEWS' | 'RENUNGAN'): Router {
         isPublished,
         publishedAt: isPublished ? new Date() : null,
         autoPublish,
+        // Push saat terbit (2.5.2): sekarang bila langsung terbit, atau nanti oleh job terbit otomatis.
+        kirimPush: req.body?.kirimPush === true && (isPublished || autoPublish),
         authorId: req.user.sub,
       },
     });
+    if (created.isPublished && created.kirimPush) void pushKontenPublished(created.id, req.user.jemaatId ?? null).catch(() => {});
     audit(req, {
       action: 'CREATE',
       resource: `konten.${tipe.toLowerCase()}`,
@@ -231,7 +235,11 @@ export function createKontenRouter(tipe: 'NEWS' | 'RENUNGAN'): Router {
       }
     }
 
+    // Push saat terbit (2.5.2): hanya untuk konten yang belum terbit (centang di Portal).
+    if (req.body?.kirimPush === true && !before.isPublished) data.kirimPush = true;
+    if (req.body?.kirimPush === false) data.kirimPush = false;
     const updated = await prisma.konten.update({ where: { id: req.params.id }, data });
+    if (!before.isPublished && updated.isPublished && updated.kirimPush) void pushKontenPublished(updated.id, req.user?.jemaatId ?? null).catch(() => {});
     audit(req, {
       action: 'UPDATE',
       resource: `konten.${tipe.toLowerCase()}`,

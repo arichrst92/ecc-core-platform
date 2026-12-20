@@ -19,6 +19,7 @@ import { awardKidsCheckinPoint } from './reservasi.js';
 import { occupancyPct } from '../../lib/attendance-report.js';
 import { occurrenceStart, reservasiClosesAt } from '../../lib/reservasi-window.js';
 import { cabangKota, todayInTz, tzOr } from '../../lib/tz.js';
+import { createNotificationBatch, resolveGuardianJemaatIds } from '../../lib/notification.js';
 import { checkinRuleInfo, selfCheckinClosesAt, selfCheckinOpensAt } from '../../lib/self-checkin.js';
 import { assertWalkInOpen, ibadahScanWindow, ibadahScanWindowCached } from '../../lib/scan-window.js';
 import { inviterNames, scanWindowInfo } from '../../lib/scanner-info.js';
@@ -606,6 +607,7 @@ ibadahRouter.post('/:id/occurrence/:tanggal/cancel', async (req, res) => {
   const userId = (req as any).user?.id as string | undefined;
 
   // Transaction: upsert occurrence status + auto-cancel reservasi aktif
+  let affectedRows: { id: string; jemaatId: string; invitedByJemaatId: string | null; jemaat: { onboardedAt: Date | null } }[] = [];
   const { occurrence, cancelledReservations } = await prisma.$transaction(async (tx) => {
     const occurrence = await tx.ibadahOccurrenceStatus.upsert({
       where: {
@@ -626,11 +628,14 @@ ibadahRouter.post('/:id/occurrence/:tanggal/cancel', async (req, res) => {
 
     // Auto-cancel reservasi yang masih RESERVE / JOIN pada tanggal ini.
     // Catatan tetap mencantumkan alasan supaya jemaat tahu kalau dikomunikasikan.
+    const affected = await tx.reservasi.findMany({
+      where: { ibadahId: ibadah.id, tanggalIbadah: tanggalDate, status: { in: ['RESERVE', 'JOIN'] } },
+      select: { id: true, jemaatId: true, invitedByJemaatId: true, jemaat: { select: { onboardedAt: true } } },
+    });
+    affectedRows = affected;
     const updated = await tx.reservasi.updateMany({
       where: {
-        ibadahId: ibadah.id,
-        tanggalIbadah: tanggalDate,
-        status: { in: ['RESERVE', 'JOIN'] },
+        id: { in: affected.map((r) => r.id) },
       },
       data: {
         status: 'CANCEL',
@@ -651,9 +656,25 @@ ibadahRouter.post('/:id/occurrence/:tanggal/cancel', async (req, res) => {
     after: occurrence,
   });
 
-  // TODO(notif): trigger notifikasi ke jemaat yang reservasi-nya di-cancel.
-  // Sistem notif belum ada; perlu epic terpisah. Untuk sekarang admin perlu
-  // umumkan manual lewat channel lain.
+  // Beri tahu (lonceng + push, 2.5.2): pemilik reservasi, pengajak tamu, dan orang tua / wali
+  // untuk anak / anggota tanpa akun. Satu notifikasi per orang walau mereservasi beberapa anggota.
+  void (async () => {
+    const to = new Set<string>();
+    for (const r of affectedRows) {
+      to.add(r.jemaatId);
+      if (r.invitedByJemaatId) to.add(r.invitedByJemaatId);
+      if (!r.jemaat.onboardedAt) for (const g of await resolveGuardianJemaatIds(r.jemaatId)) to.add(g);
+    }
+    if (!to.size) return;
+    const tgl = tanggalDate.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+    await createNotificationBatch([...to], {
+      type: 'IBADAH_CANCELLED',
+      title: `Ibadah ditiadakan: ${ibadah.nama}`,
+      body: `${ibadah.nama} ${tgl} ditiadakan${input.catatan ? ` — ${input.catatan}` : ''}. Reservasi Anda untuk tanggal ini otomatis dibatalkan.`,
+      actionUrl: '/my-reservasi',
+      metadata: { ibadahId: ibadah.id, tanggal: req.params.tanggal },
+    });
+  })().catch(() => {});
   res.json({
     success: true,
     data: occurrence,

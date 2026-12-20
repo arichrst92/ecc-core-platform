@@ -39,6 +39,7 @@ import { samplePresence } from './telemetry.js';
 import { autoCancelNoShowEvent, autoCancelNoShowReservasi } from './auto-cancel.js';
 import { runBerulangJob } from './keuangan-plus.js';
 import { runKabarAutoTutupJob } from './kabar.js';
+import { runPushReminders } from './push-reminders.js';
 import { autoHadirPelayanEvent, autoHadirPelayanIbadah, reconcilePelayanEvent, reconcilePelayanIbadah } from './pelayan-autohadir.js';
 import { dispatchHomecellMaterialNotifications } from './homecell-material.js';
 import { publishDueKonten } from './konten-publish.js';
@@ -601,7 +602,13 @@ export function startScheduledJobs() {
   const kj0 = setTimeout(() => void kabarJob(), STARTUP_DELAY_MS + 120_000);
   kj0.unref?.();
   const h23 = setInterval(() => void kabarJob(), 60 * 60_000);
-  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23]) {
+  // Pengingat tambahan (audit push 2.5.2): pelayan H-1, pertemuan homecell H-1, konseling ±24 jam,
+  // acara online dibuka — tiap 15 menit.
+  const remJob = wrap('push-reminders', () => withJobLock('push-reminders', () => runPushReminders()));
+  const rj0 = setTimeout(() => void remJob(), STARTUP_DELAY_MS + 150_000);
+  rj0.unref?.();
+  const h24 = setInterval(() => void remJob(), 15 * 60_000);
+  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24]) {
     h.unref?.();
     intervalHandles.push(h);
   }

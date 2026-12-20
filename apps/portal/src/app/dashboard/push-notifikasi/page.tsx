@@ -18,7 +18,7 @@ import { ChipSelect, useJemaatSearch, useTargets } from '@/components/announceme
 
 const TARGET_BASE = '/admin/push-notifikasi';
 
-type Tujuan = 'BERANDA' | 'ANNOUNCEMENT' | 'IBADAH' | 'EVENT' | 'NEWS' | 'TAUTAN';
+type Tujuan = 'BERANDA' | 'ANNOUNCEMENT' | 'IBADAH' | 'EVENT' | 'NEWS' | 'RENUNGAN' | 'TAUTAN';
 type Audience = { audienceMode: 'ALL' | 'FILTER'; combine: 'OR' | 'AND'; cabangIds: string[]; areaIds: string[]; homecellIds: string[]; jemaatIds: string[] };
 const EMPTY_AUD: Audience = { audienceMode: 'ALL', combine: 'OR', cabangIds: [], areaIds: [], homecellIds: [], jemaatIds: [] };
 type Row = {
@@ -34,7 +34,7 @@ type Row = {
   jumlahHp: number;
   terkirim: number;
   dibuka: number;
-  sumber: 'PORTAL' | 'ANNOUNCEMENT' | 'EVENT';
+  sumber: 'PORTAL' | 'ANNOUNCEMENT' | 'EVENT' | 'KONTEN';
   dibuatOlehNama: string | null;
   createdAt: string;
   sentAt: string | null;
@@ -405,7 +405,7 @@ export default function PushNotifikasiPage() {
                   <td className="px-3 py-2.5 max-w-[300px]">
                     <div className="font-semibold text-neutral-900 truncate">{r.judul}</div>
                     <div className="text-xs text-neutral-500 truncate">
-                      {r.sumber === 'ANNOUNCEMENT' ? 'dari Announcement' : r.sumber === 'EVENT' ? `event dipublish${r.dibuatOlehNama ? ` oleh ${r.dibuatOlehNama}` : ''}` : r.dibuatOlehNama ? `oleh ${r.dibuatOlehNama}` : 'Portal'} ·{' '}
+                      {r.sumber === 'ANNOUNCEMENT' ? 'dari Announcement' : r.sumber === 'EVENT' ? `event dipublish${r.dibuatOlehNama ? ` oleh ${r.dibuatOlehNama}` : ''}` : r.sumber === 'KONTEN' ? `renungan / news terbit${r.dibuatOlehNama ? ` oleh ${r.dibuatOlehNama}` : ''}` : r.dibuatOlehNama ? `oleh ${r.dibuatOlehNama}` : 'Portal'} ·{' '}
                       {r.status === 'TERJADWAL' && r.jadwalAt ? `dijadwalkan ${fmt(r.jadwalAt)}` : fmt(r.sentAt ?? r.createdAt)}
                     </div>
                   </td>
@@ -413,7 +413,7 @@ export default function PushNotifikasiPage() {
                     <div className="truncate">{r.sumber === 'ANNOUNCEMENT' ? 'Penerima announcement' : r.penerimaLabel}</div>
                   </td>
                   <td className="px-3 py-2.5 text-xs max-w-[200px]">
-                    <div className="truncate">{TUJUAN.find((t) => t.k === r.tujuanJenis)?.label}</div>
+                    <div className="truncate">{TUJUAN.find((t) => t.k === r.tujuanJenis)?.label ?? (r.tujuanJenis === 'RENUNGAN' ? 'Renungan' : r.tujuanJenis)}</div>
                     {r.tujuanLabel && r.tujuanJenis !== 'BERANDA' ? <div className="text-neutral-500 truncate">{r.tujuanLabel}</div> : null}
                   </td>
                   <td className="px-3 py-2.5 text-center">{r.status === 'TERKIRIM' ? r.terkirim.toLocaleString('id-ID') : `±${r.jumlahHp.toLocaleString('id-ID')}`}</td>

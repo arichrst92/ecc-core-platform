@@ -45,12 +45,23 @@ export const NOTIF_CATALOG: NotifCatalogItem[] = [
   { key: 'IBADAH_REMINDER_H1', label: 'Pengingat ibadah H-1', group: 'reminder', inAppType: 'IBADAH_REMINDER', waType: 'IBADAH_REMINDER_H1', inAppDefault: false, pushDefault: true },
   { key: 'EVENT_REMINDER_H1', label: 'Pengingat event H-1', group: 'reminder', inAppType: 'EVENT_REMINDER', waType: 'EVENT_REMINDER_H1', inAppDefault: false, pushDefault: true },
   { key: 'BIRTHDAY_GREETING', label: 'Ucapan ulang tahun', group: 'reminder', inAppType: 'BIRTHDAY_GREETING', waType: 'BIRTHDAY_GREETING', inAppDefault: false },
+  // Pengingat baru (2.5.2) — tercatat di lonceng & push
+  I('MINISTRY_DUTY_REMINDER', 'Pengingat tugas pelayanan H-1', 'reminder'),
+  I('HOMECELL_MEETING_REMINDER', 'Pengingat pertemuan homecell', 'reminder'),
+  I('KONSELING_REMINDER', 'Pengingat jadwal konseling H-1', 'reminder'),
   // Ibadah & event
   I('EVENT_REGISTERED', 'Pendaftaran event diterima', 'ibadah_event', true),
   I('EVENT_APPROVED', 'Pendaftaran event disetujui', 'ibadah_event', true),
   I('EVENT_CHECKED_IN', 'Check-in event', 'ibadah_event', true),
   I('BRANCH_CHANGE_APPROVED', 'Pindah cabang disetujui', 'ibadah_event', true),
   I('BRANCH_CHANGE_REJECTED', 'Pindah cabang ditolak', 'ibadah_event', true),
+  // Audit push (2.5.2): jenis yang dulu tidak terdaftar (push selalu terkirim & masuk "lainnya")
+  I('EVENT_PAYMENT_REJECTED', 'Bukti pembayaran / pemberian event ditolak', 'ibadah_event'),
+  I('EVENT_CANCELLED_BY_ADMIN', 'Pendaftaran event dibatalkan (admin / formulir)', 'ibadah_event'),
+  // Kejadian baru yang diberitahukan (2.5.2)
+  I('IBADAH_CANCELLED', 'Ibadah dibatalkan (reservasi ikut batal)', 'ibadah_event'),
+  I('EVENT_UPDATED', 'Jadwal / lokasi event berubah', 'ibadah_event'),
+  I('EVENT_ONLINE_OPEN', 'Acara online dibuka (link Gabung tersedia)', 'ibadah_event'),
   // Keluarga
   I('FAMILY_LINKED', 'Dihubungkan sebagai keluarga', 'family', true),
   I('FAMILY_LINK_REQUESTED', 'Permintaan hubungan keluarga', 'family'),
@@ -73,6 +84,7 @@ export const NOTIF_CATALOG: NotifCatalogItem[] = [
   I('HOMECELL_ANNOUNCEMENT', 'Pengumuman homecell', 'homecell'),
   I('HOMECELL_POLL_CREATED', 'Polling homecell baru', 'homecell'),
   I('HOMECELL_ASISTEN_ASSIGNED', 'Ditunjuk asisten homecell', 'homecell'),
+  I('HOMECELL_MATERIAL', 'Materi pertemuan homecell baru', 'homecell'),
   { key: 'HOMECELL_GUEST_APPROVED', label: 'Tamu homecell disetujui', group: 'homecell', inAppType: null, waType: 'HOMECELL_GUEST_APPROVED', inAppDefault: false },
   // Ministry
   I('MINISTRY_JOIN_REQUESTED', 'Permintaan bergabung ministry', 'ministry', true),
@@ -117,7 +129,7 @@ export const NOTIF_CATALOG: NotifCatalogItem[] = [
 ];
 
 /** Jenis sensitif — isi push dibuat umum di layar kunci (lihat lib/push.ts GENERIC). */
-const PUSH_PRIVATE = new Set(['KABAR_JEMAAT', 'KONSELING_ASSIGNED', 'KONSELING_SCHEDULED', 'KONSELING_UPDATED', 'KEUANGAN_INVITED', 'KEUANGAN_INFO', 'PRAYER_ASSIGNED', 'PRAYER_PRAYED', 'TAMU_FOLLOWUP_ASSIGNED']);
+const PUSH_PRIVATE = new Set(['KABAR_JEMAAT', 'KONSELING_REMINDER', 'KONSELING_ASSIGNED', 'KONSELING_SCHEDULED', 'KONSELING_UPDATED', 'KEUANGAN_INVITED', 'KEUANGAN_INFO', 'PRAYER_ASSIGNED', 'PRAYER_PRAYED', 'TAMU_FOLLOWUP_ASSIGNED']);
 
 const byKey = new Map(NOTIF_CATALOG.map((c) => [c.key, c]));
 const byInApp = new Map(NOTIF_CATALOG.filter((c) => c.inAppType).map((c) => [c.inAppType!, c]));

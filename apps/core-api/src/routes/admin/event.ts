@@ -16,7 +16,7 @@ import { afterPetugasChanged } from '../../lib/pelayan-autohadir.js';
 import { grantRegisterRoles } from '../../lib/onboarding-roles.js';
 import { isPortalFulltimer } from '../../lib/scan-access.js';
 import { pendingPaymentByEvent } from '../../lib/event-payment-pending.js';
-import { DEFAULT_TZ, cabangKota, calendarDateOf, eventDateLabel, instantInTzLabel, todayInTz, tzOr } from '../../lib/tz.js';
+import { DEFAULT_TZ, cabangKota, calendarDateOf, eventDateLabel, instantInTzLabel, jamWithZone, todayInTz, tzOr } from '../../lib/tz.js';
 import { myEventStatusMap } from '../../lib/event-attendance.js';
 import { audienceLabel, eventAudienceInclude, eventAudienceStatus, eventAudienceVisibleWhereFull, saveEventAudience } from '../../lib/event-audience.js';
 import { Router, type Request } from 'express';
@@ -62,7 +62,7 @@ import { lockEventParam } from '../../lib/event-lock.js';
 import { awardEventKidsPoint } from '../../lib/event-kids-point.js';
 import { GIVING_HIDDEN_NOTE, PAY_MENU_SUKARELA, PAY_MENU_TETAP, hideGivingFor, maskGivingRow, payMenuFor } from '../../lib/giving-privacy.js';
 import { paymentOkForCheckin, paymentStatusOf, selfCancelBlockedReason } from '../../lib/event-payment.js';
-import { createNotification } from '../../lib/notification.js';
+import { createNotification, createNotificationBatch, resolveGuardianJemaatIds } from '../../lib/notification.js';
 import { sendWaIfEnabled } from '../../lib/wa-notif.js';
 import { assertWalkInOpen, eventScanWindow } from '../../lib/scan-window.js';
 import { inviterNames, scanWindowInfo } from '../../lib/scanner-info.js';
@@ -1136,8 +1136,53 @@ eventRouter.patch('/:id', W(), async (req, res) => {
   });
   // Push (2.5.2): event baru dipublish (sebelumnya belum) + centang "Kirim push notifikasi".
   if (!before.isPublished && updated.isPublished && req.body?.kirimPush === true) void pushEventPublished(updated.id, req.user?.jemaatId ?? null).catch(() => {});
+  // Jadwal / lokasi berubah pada event yang sudah tayang → peserta terdaftar diberi tahu (2.5.2).
+  if (before.isPublished && updated.isPublished) void notifyEventUpdated(before, updated).catch(() => {});
   res.json({ success: true, data: updated });
 });
+
+type EventTimePlace = { id: string; slug: string | null; judul: string; tanggalMulai: Date; tanggalSelesai: Date | null; jamMulai: string | null; jamSelesai: string | null; lokasi: string | null };
+/**
+ * Event berubah tanggal / jam / lokasi (2.5.2, lonceng + push EVENT_UPDATED): peserta aktif
+ * (bukan BATAL) & orang tua / wali peserta tanpa akun. Event yang sudah lewat tidak diberi tahu.
+ */
+async function notifyEventUpdated(before: EventTimePlace, after: EventTimePlace): Promise<void> {
+  const t = (d: Date | null) => (d ? d.getTime() : null);
+  const waktu =
+    t(before.tanggalMulai) !== t(after.tanggalMulai) ||
+    t(before.tanggalSelesai) !== t(after.tanggalSelesai) ||
+    (before.jamMulai ?? '') !== (after.jamMulai ?? '') ||
+    (before.jamSelesai ?? '') !== (after.jamSelesai ?? '');
+  const tempat = (before.lokasi ?? '').trim() !== (after.lokasi ?? '').trim();
+  if (!waktu && !tempat) return;
+  const ev = await prisma.event.findUnique({ where: { id: after.id }, select: { cabang: { select: { timezone: true, nama: true, kota: true } } } });
+  const tz = ev?.cabang?.timezone ?? DEFAULT_TZ;
+  const end = calendarDateOf(after.tanggalSelesai ?? after.tanggalMulai, tzOr(tz));
+  if (end.getTime() < todayInTz(tz).getTime()) return;
+  const parts = await prisma.eventParticipation.findMany({
+    where: { eventId: after.id, status: { not: 'BATAL' } },
+    select: { jemaatId: true, jemaat: { select: { onboardedAt: true } } },
+    take: 5000,
+  });
+  const to = new Set<string>();
+  for (const p of parts) {
+    to.add(p.jemaatId);
+    if (!p.jemaat.onboardedAt) for (const g of await resolveGuardianJemaatIds(p.jemaatId)) to.add(g);
+  }
+  if (!to.size) return;
+  const tgl = calendarDateOf(after.tanggalMulai, tzOr(tz)).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const lines = [
+    waktu ? `Jadwal: ${tgl}, ${jamWithZone(after.jamMulai, after.jamSelesai, tz, ev?.cabang ?? undefined)}` : null,
+    tempat ? `Lokasi: ${after.lokasi?.trim() || '-'}` : null,
+  ].filter(Boolean);
+  await createNotificationBatch([...to], {
+    type: 'EVENT_UPDATED',
+    title: `${waktu && tempat ? 'Jadwal & lokasi' : waktu ? 'Jadwal' : 'Lokasi'} event berubah: ${after.judul}`,
+    body: `${lines.join(' · ')}.`,
+    actionUrl: `/event/${after.slug || after.id}`,
+    metadata: { eventId: after.id },
+  });
+}
 
 eventRouter.delete('/:id', W('delete'), async (req, res) => {
   const before = await prisma.event.findUnique({ where: { id: req.params.id } });
@@ -2894,6 +2939,9 @@ eventRouter.patch('/:id/donations/:donationId', W(), async (req, res) => {
     before,
     after: updated,
   });
+  if (input.status && input.status !== before.status && (input.status === 'BAYAR' || input.status === 'BATAL')) {
+    void notifyDonationStatus(before.participationId, input.status === 'BAYAR' ? 'confirmed' : 'cancelled', input.catatan ?? null).catch(() => {});
+  }
   res.json({ success: true, data: hideNominal ? maskGivingRow(updated) : updated });
 });
 
@@ -2956,6 +3004,37 @@ eventRouter.post(
   },
 );
 
+/**
+ * Beri tahu pemberi (2.5.2, lonceng + push): pemberian / pembayaran tambahan (EventDonation)
+ * diterima atau dibatalkan oleh pengelola. Pemilik tanpa akun (anak / tamu) → orang tua / wali.
+ * Memakai tipe lama EVENT_APPROVED / EVENT_PAYMENT_REJECTED supaya app lama tetap bisa membuka event.
+ */
+async function notifyDonationStatus(
+  participationId: string,
+  kind: 'confirmed' | 'cancelled',
+  alasan?: string | null,
+): Promise<void> {
+  const p = await prisma.eventParticipation.findUnique({
+    where: { id: participationId },
+    select: { jemaatId: true, eventId: true, jemaat: { select: { onboardedAt: true } }, event: { select: { judul: true, slug: true, tipeBayar: true } } },
+  });
+  if (!p) return;
+  const to = new Set<string>([p.jemaatId]);
+  if (!p.jemaat.onboardedAt) for (const g of await resolveGuardianJemaatIds(p.jemaatId)) to.add(g);
+  const sukarela = p.event.tipeBayar === 'NOMINAL_BEBAS';
+  const what = sukarela ? 'Pemberian' : 'Pembayaran';
+  await createNotificationBatch([...to], {
+    type: kind === 'confirmed' ? 'EVENT_APPROVED' : 'EVENT_PAYMENT_REJECTED',
+    title: kind === 'confirmed' ? `${what} diterima: ${p.event.judul}` : `${what} dibatalkan: ${p.event.judul}`,
+    body:
+      kind === 'confirmed'
+        ? `${what} Anda untuk ${p.event.judul} sudah diverifikasi panitia. Terima kasih.`
+        : `${what} Anda untuk ${p.event.judul} dibatalkan panitia${alasan ? ` — ${alasan}` : ''}. Hubungi panitia bila ada pertanyaan.`,
+    actionUrl: `/event/${p.event.slug || p.eventId}`,
+    metadata: { eventId: p.eventId, participationId, kind: `donation-${kind}` },
+  });
+}
+
 /** Respons baris pembayaran setelah approve/tolak/batal — disembunyikan untuk event sukarela tanpa akses nominal. */
 async function givingResponse<T extends { nominalBayar?: unknown; buktiTransferUrl?: string | null }>(
   req: import('express').Request,
@@ -3013,6 +3092,7 @@ eventRouter.post('/:id/donations/:donationId/approve', PAY, async (req, res) => 
     after: updated,
     metadata: { kind: 'event-donation-approve' },
   });
+  if (before.status !== 'BAYAR') void notifyDonationStatus(before.participationId, 'confirmed').catch(() => {});
   res.json({ success: true, data: await givingResponse(req, String(req.params.id), updated) });
 });
 
@@ -3068,6 +3148,11 @@ eventRouter.delete('/:id/donations/:donationId', async (req, res) => {
     after: updated,
     metadata: { kind: 'event-donation-cancel', previousStatus: before.status },
   });
+  // Dibatalkan pengelola (bukan pemiliknya / keluarganya) → pemberi diberi tahu.
+  void (async () => {
+    const fam = await getFamilyJemaatIds(req.user!.jemaatId);
+    if (!fam.has(before.participation.jemaatId)) await notifyDonationStatus(before.participationId, 'cancelled');
+  })().catch(() => {});
 
   res.json({ success: true, data: updated });
 });

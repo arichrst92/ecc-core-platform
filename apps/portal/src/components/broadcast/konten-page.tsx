@@ -27,6 +27,7 @@ import { useDebounce } from '@/lib/use-debounce';
 import { dateLocal } from '@/lib/resources/render-helpers';
 import { UploadHint } from '@/components/upload/upload-hint';
 import { MarkdownEditor, type MarkdownTool } from '@/components/announcement/markdown-editor';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 
 // Els App 2.5.0 menampilkan renungan/news dengan renderer sederhana: judul, tebal,
 // miring, daftar & kutipan. Coret, daftar bernomor & link baru dikenal 2.5.1 —
@@ -37,6 +38,7 @@ export type KontenTipe = 'news' | 'renungan';
 
 interface KontenItem {
   id: string;
+  kirimPush?: boolean;
   judul: string;
   slug: string;
   ringkasan: string | null;
@@ -402,6 +404,9 @@ function KontenFormModal({
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   })();
   const autoNeedsDate = publishMode === 'auto' && !tanggal;
+  // Push saat terbit (2.5.2) — hanya untuk konten yang belum pernah terbit.
+  const [kirimPush, setKirimPush] = useState(!!existing?.kirimPush);
+  const canPush = !existing?.isPublished && publishMode !== 'draft';
   const [heroPreview, setHeroPreview] = useState<string | null>(existing?.heroImageUrl ?? null);
 
   const sinodeQ = useQuery({
@@ -446,6 +451,7 @@ function KontenFormModal({
           .filter(Boolean),
         isPublished: publishMode === 'now',
         autoPublish: publishMode === 'auto',
+        kirimPush: canPush ? kirimPush : false,
       };
       const saved =
         isEdit && existing
@@ -755,6 +761,20 @@ function KontenFormModal({
               {publishMode === 'auto' && tanggal && tanggal <= todayYmd && (
                 <p className="text-xs text-amber-700 mt-2">Tanggalnya hari ini / sudah lewat — akan langsung terbit saat disimpan.</p>
               )}
+              {canPush ? (
+                <label className="flex items-start gap-2 cursor-pointer mt-3 pt-3 border-t border-neutral-100">
+                  <input type="checkbox" checked={kirimPush} onChange={(e) => setKirimPush(e.target.checked)} className="w-4 h-4 mt-0.5 accent-brand-500" />
+                  <span className="text-sm text-neutral-700">
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      Kirim push notifikasi saat terbit <AppVersionBadge compact />
+                    </span>
+                    <span className="block text-xs text-neutral-500">
+                      Ke HP jemaat di cabang {tipe === 'renungan' ? 'renungan' : 'news'} ini (global = semua cabang), juga tercatat di lonceng app.
+                      {publishMode === 'auto' ? ' Terbit otomatis → push dikirim mulai pukul 06.00 waktu cabang.' : ''} Riwayatnya di Broadcast → Push Notifikasi.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
             </fieldset>
           </div>
 

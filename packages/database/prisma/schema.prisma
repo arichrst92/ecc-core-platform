@@ -1210,6 +1210,8 @@ model Konten {
   // saat `tanggal` tiba (00:00 zona cabang; global = WIB). Job menyetel
   // isPublished=true lalu autoPublish=false (unpublish manual tidak terbit ulang).
   autoPublish Boolean   @default(false) @map("auto_publish")
+  // Push saat terbit (2.5.2, centang "Kirim push" di Portal) — direset false setelah dikirim.
+  kirimPush   Boolean   @default(false) @map("kirim_push")
 
   // Stats
   viewCount Int @default(0) @map("view_count")
@@ -2448,6 +2450,13 @@ enum InAppNotifType {
   // Kabar jemaat (sakit / duka / melahirkan) ke pastor, zona & homecell (2.5.2)
   KABAR_JEMAAT
   CHAT_PERINGATAN
+  // Audit push notifikasi (2.5.2, migrasi 20261228250000)
+  IBADAH_CANCELLED
+  EVENT_UPDATED
+  EVENT_ONLINE_OPEN
+  MINISTRY_DUTY_REMINDER
+  HOMECELL_MEETING_REMINDER
+  KONSELING_REMINDER
 
   @@map("in_app_notif_type")
 }

@@ -10,7 +10,8 @@
  * tidak ada perubahan di app (semua versi).
  */
 import { prisma } from '@ecc/database';
-import { todayInTz, tzOr } from './tz.js';
+import { todayInTz, tzOr, wallToInstant } from './tz.js';
+import { pushKontenPublished } from './push-broadcast.js';
 import { logger } from './logger.js';
 
 /** Zona konten: zona cabang tujuan, selain itu WIB. */
@@ -45,6 +46,9 @@ export async function publishDueKonten(now: Date = new Date()): Promise<{ publis
     });
     if (res.count) {
       published += 1;
+      // Centang "Kirim push" (2.5.2): dikirim mulai 06.00 zona cabang, bukan tengah malam.
+      const tz = tzOr(r.cabang?.timezone);
+      void pushKontenPublished(r.id, null, wallToInstant(todayInTz(tz, now), 6 * 60, tz)).catch(() => {});
       logger.info({ job: 'konten-auto-publish', id: r.id, tipe: r.tipe, judul: r.judul }, '📰 konten terbit otomatis');
     }
   }

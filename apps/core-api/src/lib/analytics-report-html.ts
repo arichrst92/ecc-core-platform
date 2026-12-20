@@ -7,7 +7,7 @@
 import { ideaLogoSvg } from './idea-logo.js';
 import { esc, fmtTgl } from './print-report.js';
 import { REPORT_CSS, barRow, donut, lineChart, n } from './cabang-report-html.js';
-import { pageLabel } from './page-labels.js';
+import { pageGroup, pageLabel } from './page-labels.js';
 
 // ------------------------------------------------------------------ bentuk data
 
@@ -49,6 +49,36 @@ export interface AnalyticsReportInput {
 }
 
 // ------------------------------------------------------------------ helper
+
+type PageRow = AnalyticsReportInput['pages'][number];
+type FiturGroup = { key: string; label: string; views: number; visitorsMax: number; children: PageRow[]; return7: number | null; avgDurationSec: number };
+
+/** Kelompokkan halaman per fitur (sama dengan tabel Analitik App di Portal). */
+function groupPages(pages: PageRow[]): FiturGroup[] {
+  const map = new Map<string, FiturGroup>();
+  for (const p of pages) {
+    const g0 = pageGroup(p.route);
+    const g = map.get(g0.key) ?? { key: g0.key, label: g0.label, views: 0, visitorsMax: 0, children: [], return7: null, avgDurationSec: 0 };
+    g.children.push(p);
+    map.set(g0.key, g);
+  }
+  return [...map.values()]
+    .map((g) => {
+      const views = g.children.reduce((a, c) => a + c.views, 0);
+      const r7 = g.children.filter((c) => c.return7 != null);
+      const r7den = r7.reduce((a, c) => a + c.visitors, 0);
+      return {
+        ...g,
+        views,
+        visitorsMax: Math.max(0, ...g.children.map((c) => c.visitors)),
+        children: [...g.children].sort((a, b) => b.views - a.views),
+        return7: r7den ? Math.round((r7.reduce((a, c) => a + (c.return7 ?? 0) * c.visitors, 0) / r7den) * 10) / 10 : null,
+        avgDurationSec: views ? g.children.reduce((a, c) => a + c.avgDurationSec * c.views, 0) / views : 0,
+      };
+    })
+    .sort((a, b) => b.views - a.views);
+}
+const FITUR_COLORS = ['#f97316', '#2563eb', '#16a34a', '#8b5cf6', '#e11d48', '#0891b2', '#ca8a04', '#db2777'];
 
 const ICONS: Record<string, string> = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -137,8 +167,9 @@ function insights(d: AnalyticsReportInput): { icon: string; color: string; text:
     color: '#2563eb',
     text: `Selama ${esc(d.periodeLabel)}, Els App dibuka oleh <b>${n(s.activeUsers)} perangkat</b> (HP atau browser)${delta}. Totalnya ada <b>${n(s.views)} kali halaman dibuka</b>.`,
   });
-  const top = d.pages.slice(0, 3).map((p) => `<b>${esc(pageLabel(p.route))}</b>`);
-  if (top.length) out.push({ icon: 'eye', color: '#f97316', text: `Halaman yang paling sering dibuka: ${top.join(', ')}.` });
+  // Fitur (grup halaman) terbanyak selain Beranda (2026-12).
+  const top = groupPages(d.pages).filter((g) => g.key !== '/').slice(0, 3).map((g) => `<b>${esc(g.label)}</b>`);
+  if (top.length) out.push({ icon: 'eye', color: '#f97316', text: `Fitur yang paling sering dibuka (selain Beranda): ${top.join(', ')}.` });
   if (s.return7 != null) {
     const verdict =
       s.return7 >= 50
@@ -264,37 +295,79 @@ export function renderAnalyticsReportHtml(d: AnalyticsReportInput): string {
     ),
   );
 
-  const topPages = d.pages.slice(0, 10);
-  const maxViews = Math.max(1, ...topPages.map((p) => p.views));
-  const topCard = card(
+  // Per fitur (2026-12): proporsi halaman selain Beranda + tabel fitur dengan rincian halaman.
+  const groups = groupPages(d.pages);
+  const beranda = groups.find((g) => g.key === '/')?.views ?? 0;
+  const fitur = groups.filter((g) => g.key !== '/' && g.views > 0);
+  const totalFitur = fitur.reduce((a, g) => a + g.views, 0);
+  const topF = fitur.slice(0, 7);
+  const sisa = fitur.slice(7);
+  const sisaViews = sisa.reduce((a, g) => a + g.views, 0);
+  const pctOf = (v: number) => (totalFitur ? `${((v / totalFitur) * 100).toLocaleString('id-ID', { maximumFractionDigits: v / totalFitur < 0.1 ? 1 : 0 })}%` : '—');
+  const proporsiCard = card(
     'list',
     '#f97316',
-    '10 halaman paling sering dibuka',
-    'Panjang batang = jumlah kali dibuka',
-    topPages.length
-      ? topPages
-          .map((p, i) =>
-            barRow(`${i + 1}. ${pageLabel(p.route)}`, n(p.views), (p.views / maxViews) * 100, '#f97316', ` <span class="muted">· ${n(p.visitors)} orang</span>`),
-          )
-          .join('')
+    'Fitur yang paling sering dibuka',
+    `Selain Beranda (${n(beranda)} kali dibuka) · dari ${n(totalFitur)} kunjungan halaman`,
+    fitur.length
+      ? `${donut(
+          [
+            ...topF.map((g, i) => ({ label: g.label, value: g.views, color: FITUR_COLORS[i % FITUR_COLORS.length]! })),
+            ...(sisaViews ? [{ label: `Lainnya (${sisa.length} fitur)`, value: sisaViews, color: '#a3a3a3' }] : []),
+          ],
+          n(totalFitur),
+          'dibuka',
+        )}
+        <div style="margin-top:10px">${topF
+          .map((g, i) => {
+            const best = g.children[0]!;
+            return barRow(
+              `${i + 1}. ${g.label}`,
+              pctOf(g.views),
+              totalFitur ? (g.views / totalFitur) * 100 : 0,
+              FITUR_COLORS[i % FITUR_COLORS.length]!,
+              ` <span class="muted">· ${n(g.views)}</span>${
+                g.children.length > 1
+                  ? `<div class="small muted" style="margin-top:2px">Paling sering: ${esc(pageLabel(best.route))} (${Math.round((best.views / Math.max(1, g.views)) * 100)}%)</div>`
+                  : ''
+              }`,
+            );
+          })
+          .join('')}</div>`
       : '<p class="muted">Belum ada data.</p>',
   );
+  const topCard = proporsiCard;
 
-  const table = topPages.length
+  const table = groups.length
     ? card(
         'eye',
         '#8b5cf6',
-        'Detail halaman',
-        'Seberapa lama dibuka & apakah orang kembali lagi',
-        `<table><thead><tr><th>Halaman</th><th class="r">Dibuka</th><th class="r">Orang</th><th class="r">Lama rata-rata</th><th class="c">Kembali dalam 7 hari</th></tr></thead><tbody>${d.pages
-          .slice(0, 20)
-          .map(
-            (p, i) =>
-              `<tr><td><span class="rank">${i + 1}</span>${esc(pageLabel(p.route))}</td><td class="r">${n(p.views)}</td><td class="r">${n(p.visitors)}</td><td class="r">${dur(
-                p.avgDurationSec,
-              )}</td><td class="c">${p.return7 == null ? chip('kosong', 'Belum cukup data') : chip(retLevel(p.return7), `${p.return7}% · ${LEVEL[retLevel(p.return7)].label}`)}</td></tr>`,
-          )
-          .join('')}</tbody></table>`,
+        'Detail per fitur',
+        'Fitur dan halaman di dalamnya · lama dibuka & apakah orang kembali lagi',
+        `<table><thead><tr><th>Fitur / halaman</th><th class="r">Dibuka</th><th class="r">Orang</th><th class="r">Lama rata-rata</th><th class="c">Kembali dalam 7 hari</th></tr></thead><tbody>${groups
+          .slice(0, 14)
+          .map((g, i) => {
+            const head = `<tr style="background:#fafafa"><td><span class="rank">${i + 1}</span><b>${esc(g.label)}</b>${
+              g.children.length > 1 ? ` <span class="muted small">· ${g.children.length} halaman</span>` : ''
+            }</td><td class="r"><b>${n(g.views)}</b></td><td class="r">${g.children.length > 1 ? '≥ ' : ''}${n(g.visitorsMax)}</td><td class="r">${dur(g.avgDurationSec)}</td><td class="c">${
+              g.return7 == null ? chip('kosong', 'Belum cukup data') : chip(retLevel(g.return7), `${g.return7}% · ${LEVEL[retLevel(g.return7)].label}`)
+            }</td></tr>`;
+            const subs =
+              g.children.length > 1
+                ? g.children
+                    .slice(0, 4)
+                    .map(
+                      (p) =>
+                        `<tr><td style="padding-left:30px" class="small">${esc(pageLabel(p.route))}</td><td class="r small">${n(p.views)}</td><td class="r small">${n(p.visitors)}</td><td class="r small">${dur(
+                          p.avgDurationSec,
+                        )}</td><td class="c small">${p.return7 == null ? '—' : `${p.return7}%`}</td></tr>`,
+                    )
+                    .join('') + (g.children.length > 4 ? `<tr><td colspan="5" class="small muted" style="padding-left:30px">+ ${g.children.length - 4} halaman lain</td></tr>` : '')
+                : '';
+            return head + subs;
+          })
+          .join('')}</tbody></table>
+        <p class="small muted">Baris fitur: Dibuka = jumlah semua halamannya; Orang = halaman dengan pengunjung terbanyak (satu orang bisa membuka beberapa halaman); Lama & Kembali = rata-rata tertimbang.</p>`,
       )
     : '';
 
@@ -335,6 +408,7 @@ export function renderAnalyticsReportHtml(d: AnalyticsReportInput): string {
     `<div class="gl">
       <b>Pengguna aktif</b><span>Jumlah HP / browser berbeda yang membuka Els App. Satu orang dengan HP dan laptop terhitung dua.</span>
       <b>Halaman dibuka</b><span>Berapa kali sebuah layar di Els App dibuka (mis. Beranda, Tiket, Bible 365).</span>
+      <b>Fitur</b><span>Kelompok halaman yang sejenis, mis. Catatan = Catatan saya + tulis + detail; Chat = kotak chat + ruang percakapan.</span>
       <b>Kembali dalam 7 hari</b><span>Dari orang yang membuka sebuah halaman, berapa persen yang membukanya lagi dalam seminggu. Semakin tinggi semakin baik.</span>
       <b>Waktu pakai per hari</b><span>Rata-rata lama Els App dibuka dalam satu hari oleh satu orang.</span>
       <b>Keberhasilan sistem</b><span>Persentase permintaan yang diproses server tanpa gangguan.</span>

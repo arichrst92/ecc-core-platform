@@ -1,4 +1,7 @@
-/** Nama halaman Els App yang mudah dibaca (sama dengan portal lib/analytics/labels.ts). */
+/**
+ * Nama halaman & grup fitur Els App (salinan portal lib/analytics/labels.ts — samakan bila mengubah).
+ * Dipakai laporan PDF Analitik App (analytics-report-html.ts).
+ */
 const LABELS: Record<string, string> = {
   '/': 'Beranda',
   '/event': 'Event',
@@ -122,9 +125,117 @@ const LABELS: Record<string, string> = {
   '/signup/success': 'Daftar — selesai',
   '/visit/[id]': 'Visit — detail',
   '/visit/scan': 'Visit — scan QR',
+  // 2.5.1
+  '/auth/simulasi': 'Simulasi (Els App web)',
+  '/form/[formId]': 'Formulir — isi',
+  '/form/response/[id]': 'Formulir — jawaban saya',
+  '/homecell-material': 'Materi homecell',
+  '/homecell/explore': 'Homecell — lihat homecell di ECC',
+  '/konseling': 'Konseling',
+  '/konseling/[id]': 'Konseling — detail',
+  '/konseling/new': 'Konseling — ajukan',
+  '/media': 'Media',
+  '/media/kategori/[id]': 'Media — kategori video',
+  '/media/search': 'Media — cari video',
+  '/media/video/[id]': 'Media — putar video',
+  // 2.5.2
+  '/chat': 'Chat — kotak chat',
+  '/chat/[id]': 'Chat — ruang / percakapan',
+  '/chat/keluarga-baru': 'Chat keluarga — buat',
+  '/chat/keluarga-anggota': 'Chat keluarga — anggota',
+  '/kabar': 'Kabar Jemaat',
+  '/kabar/[id]': 'Kabar Jemaat — detail',
+  '/kabar/baru': 'Kabar Jemaat — kirim kabar',
+  '/keuangan': 'Catatan Keuangan',
+  '/keuangan/anggaran': 'Catatan Keuangan — anggaran',
+  '/keuangan/berulang': 'Catatan Keuangan — transaksi berulang',
+  '/keuangan/catat': 'Catatan Keuangan — catat transaksi',
+  '/keuangan/dompet-baru': 'Catatan Keuangan — dompet baru',
+  '/keuangan/dompet/[id]': 'Catatan Keuangan — pengaturan dompet',
+  '/keuangan/kategori': 'Catatan Keuangan — kategori',
+  '/keuangan/laporan': 'Catatan Keuangan — laporan',
+  '/keuangan/transaksi': 'Catatan Keuangan — semua transaksi',
+  '/keuangan/tujuan': 'Catatan Keuangan — tujuan menabung',
+  '/keuangan/tujuan/[id]': 'Catatan Keuangan — detail tujuan',
+  '/settings/notifications': 'Pengaturan — notifikasi push',
 };
 
 export function pageLabel(route: string): string {
   if (route === '*') return 'Lainnya';
   return LABELS[route] ?? route;
+}
+
+// ------------------------------------------------------------------ grup halaman (2026-12)
+// Tabel Analitik dikelompokkan per fitur: /catatan, /catatan/[id], /catatan/edit → "Catatan".
+// Kunci grup = segmen pertama route; beberapa route digabung manual (konten, login, pengaturan, …).
+
+const GROUP_OVERRIDE: Record<string, string> = {
+  '/news/[id]': 'content',
+  '/renungan/[id]': 'content',
+  '/welcome': 'auth',
+  '/login': 'auth',
+  '/signup': 'auth',
+  '/onboarding': 'auth',
+  '/auth': 'auth',
+  '/legal': 'settings',
+  '/branch-list': 'settings',
+  '/resolusi': 'resolution',
+  '/local-market': 'market',
+  '/giving-done': 'persembahan',
+  '/payment-done': 'event',
+  '/homecell-material': 'homecell',
+  '/area': 'homecell',
+  '/reservasi': 'tiket',
+  '/my-reservasi': 'tiket',
+  '/tiket': 'tiket',
+  '/qr-card': 'profile',
+  '/jemaat': 'profile',
+  '/spiritual-journey': 'profile',
+};
+
+const GROUP_LABEL: Record<string, string> = {
+  '/': 'Beranda',
+  '*': 'Lainnya',
+  event: 'Event',
+  tiket: 'Tiket & reservasi',
+  ibadah: 'Jadwal ibadah',
+  ckids: 'CKids',
+  profile: 'Profil',
+  bible: 'Alkitab',
+  bible365: 'Bible 365',
+  content: 'Konten (berita & renungan)',
+  doa: 'Prayer Request',
+  worship: 'ECC Worship',
+  homecell: 'Homecell & zona',
+  group: 'Group',
+  ministry: 'Pelayanan',
+  family: 'Keluarga',
+  scanner: 'Scanner',
+  notifications: 'Notifikasi',
+  market: 'Local Market',
+  visit: 'Visit',
+  calendar: 'Kalender',
+  persembahan: 'Persembahan',
+  auth: 'Login & daftar',
+  feedback: 'Kritik & Saran',
+  settings: 'Pengaturan',
+  resolution: 'Resolusi tahunan',
+  announcement: 'Pengumuman',
+  catatan: 'Catatan',
+  form: 'Formulir',
+  konseling: 'Konseling',
+  media: 'Media',
+  chat: 'Chat',
+  kabar: 'Kabar Jemaat',
+  keuangan: 'Catatan Keuangan',
+};
+
+/** Grup fitur sebuah route → { key, label }. */
+export function pageGroup(route: string): { key: string; label: string } {
+  if (route === '/' || route === '*') return { key: route, label: GROUP_LABEL[route]! };
+  const seg = route.split('/')[1] ?? '';
+  const first = `/${seg}`;
+  const key = GROUP_OVERRIDE[route] ?? GROUP_OVERRIDE[first] ?? seg;
+  const fallback = pageLabel(first).split(' — ')[0]!.replace(/^\//, '') || seg;
+  return { key, label: GROUP_LABEL[key] ?? fallback };
 }

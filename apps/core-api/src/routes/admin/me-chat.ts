@@ -218,6 +218,8 @@ meChatRouter.get('/room-for', async (req, res) => {
     case 'TANYA_PIC': {
       const h = await prisma.homecell.findUnique({ where: { id: q.refId }, select: { picJemaatId: true } });
       if (h?.picJemaatId === jid) throw BadRequest('Anda pemimpin homecell ini.');
+      // Hanya ke pemimpin homecell; tanpa pemimpin → tidak ada yang bisa membalas.
+      if (!h?.picJemaatId) throw BadRequest('Homecell ini belum punya pemimpin. Coba homecell lain atau hubungi gereja.');
       def = await defTanyaPic(q.refId, jid);
       break;
     }

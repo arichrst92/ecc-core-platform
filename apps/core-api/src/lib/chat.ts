@@ -178,14 +178,15 @@ export async function defKabar(id: string): Promise<RoomDef | null> {
 export async function defTanyaPic(homecellId: string, jemaatId: string): Promise<RoomDef | null> {
   const h = await prisma.homecell.findUnique({ where: { id: homecellId }, select: { nama: true, isActive: true, picJemaatId: true } });
   if (!h?.isActive) return null;
-  const asisten = await prisma.homecellMember.findMany({ where: { homecellId, isActive: true, isAsisten: true }, select: { jemaatId: true } });
   const sudahAnggota = !!(await prisma.homecellMember.findFirst({ where: { homecellId, jemaatId, isActive: true }, select: { id: true } }));
   const room = await prisma.chatRoom.findUnique({ where: { kunci: `TP:${homecellId}:${jemaatId}` }, select: { lastMessageAt: true, createdAt: true } });
   const last = room?.lastMessageAt ?? room?.createdAt ?? null;
   const d: Desired = new Map();
   put(d, jemaatId, 'PEMOHON');
+  // Hanya pemimpin (PIC) homecell — asisten / anggota tidak ikut (2026-12). Ruang lama yang
+  // sempat berisi asisten dirapikan saat dibuka / sinkron 30 menit (upsertRoom → leftAt).
+  // PIC berganti → PIC baru masuk, PIC lama keluar dari ruang.
   put(d, h.picJemaatId, 'PETUGAS');
-  for (const a of asisten) put(d, a.jemaatId, 'PETUGAS');
   return {
     kunci: `TP:${homecellId}:${jemaatId}`,
     jenis: 'TANYA_PIC',

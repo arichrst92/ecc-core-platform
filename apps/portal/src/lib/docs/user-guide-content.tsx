@@ -1037,7 +1037,7 @@ export const SECTIONS: Section[] = [
         kind: 'bullet',
         title: 'Chat (Broadcast → Chat)',
         items: [
-          'Ruang chat otomatis untuk homecell, pelayanan (per cabang + Semua cabang), dan group; chat dengan petugas untuk konseling, prayer request (termasuk pengirim anonim), Kabar Jemaat, Tanya PIC homecell, dan Kritik & saran. Jemaat memakai Els App 2.5.2 (ikon Chat di sebelah lonceng). Tanpa pesan pribadi antar-jemaat; anak < 13 tahun & tamu tidak ikut.',
+          'Ruang chat otomatis untuk homecell, pelayanan (per cabang + Semua cabang), dan group; chat dengan petugas untuk konseling, prayer request (termasuk pengirim anonim), Kabar Jemaat, Tanya PIC homecell (hanya jemaat yang bertanya & pemimpin homecell, tanpa asisten), dan Kritik & saran. Jemaat memakai Els App 2.5.2 (ikon Chat di sebelah lonceng). Tanpa pesan pribadi antar-jemaat; anak < 13 tahun & tamu tidak ikut.',
           'Di Portal: buka percakapan Anda, balas Kritik & saran / Kabar Jemaat tanpa homecell sebagai "Admin ECC", buat Ruang admin (+ Ruang) dan pesan ke admin lain (Admin). Kirim teks, gambar, voice note.',
           'Tab Laporan (Role Access "Chat — Laporan & Pengaturan"): pesan yang dilaporkan + 10 pesan sekitarnya → Hapus pesan / Peringatkan / Keluarkan dari ruang / Abaikan. Tab Pengaturan: saklar darurat (matikan chat tanpa update app) & batas ukuran gambar / voice note.',
           'Ubah pesan: pesan teks sendiri bisa diubah kapan saja (app: tekan lama → Ubah pesan; Portal: tombol Ubah, Enter simpan, Esc batal). Penerima melihat tanda "diedit" beserta jamnya; isi lama tidak disimpan. Gambar & voice note tidak bisa diubah — hapus lalu kirim ulang. Hapus: pesan sendiri, moderator semua pesan.',

@@ -36,6 +36,17 @@ export async function familyOf(jemaatId: string): Promise<Map<string, string>> {
   return out;
 }
 
+/**
+ * Label relasi untuk ditampilkan di app (2026-12): relasi "Tamu" diberi
+ * kategori → "Tamu · Visitor" / "Tamu · New Comer" (kosong = Visitor).
+ * Peta `familyOf` sendiri tetap "Tamu" (dipakai untuk perbandingan).
+ */
+export function relasiTampil(rel: string | null | undefined, tamuKategori: string | null | undefined): string | null {
+  if (!rel) return null;
+  if (rel !== 'Tamu') return rel;
+  return `Tamu · ${tamuKategori === 'NEW_COMER' ? 'New Comer' : 'Visitor'}`;
+}
+
 
 /**
  * Anggota keluarga (bukan tamu) untuk tab per anggota di halaman Homecell &

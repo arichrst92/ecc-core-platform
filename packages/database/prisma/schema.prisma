@@ -5588,6 +5588,9 @@ model ChatMember {
   lastReadAt DateTime? @map("last_read_at")
   leftAt     DateTime? @map("left_at")
   joinedAt   DateTime  @default(now()) @map("joined_at")
+  /// "Hapus chat" (2026-12, hanya percakapan pribadi): pesan sebelum waktu ini disembunyikan untuk
+  /// anggota ini saja; percakapan hilang dari daftar sampai ada pesan baru.
+  clearedAt  DateTime? @map("cleared_at")
 
   room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
 

@@ -107,18 +107,24 @@ meChatRouter.get('/rooms', async (req, res) => {
     if (ensureAt.size > 20_000) ensureAt = new Map();
     await ensureMyRooms(jid).catch(() => {});
   }
-  const mine = await prisma.chatMember.findMany({ where: { jemaatId: jid, leftAt: null, peran: { not: 'DIKELUARKAN' } }, select: { roomId: true, mutedUntil: true } });
+  const mine = await prisma.chatMember.findMany({ where: { jemaatId: jid, leftAt: null, peran: { not: 'DIKELUARKAN' } }, select: { roomId: true, mutedUntil: true, clearedAt: true } });
   const roomIds = new Set(mine.map((m) => m.roomId));
   const muted = new Map(mine.map((m) => [m.roomId, m.mutedUntil]));
+  // "Hapus chat" pribadi: tersembunyi sampai ada pesan baru setelah dihapus.
+  const clearedBy = new Map(mine.filter((m) => m.clearedAt).map((m) => [m.roomId, m.clearedAt!]));
   const poolMenus: string[] = [];
   if (portal) for (const menu of ['feedback', 'kabar-jemaat']) if (await hasMenuAccessFor({ jemaatId: jid }, menu, 'read')) poolMenus.push(menu);
-  const rooms = await prisma.chatRoom.findMany({
+  const roomsAll = await prisma.chatRoom.findMany({
     where: {
       OR: [{ id: { in: [...roomIds] } }, ...(poolMenus.length ? [{ portalMenu: { in: poolMenus }, lastMessageAt: { not: null } }] : [])],
       ...(scope === 'ruang' ? { jenis: { in: [...GROUP_JENIS] } } : scope === 'pribadi' ? { jenis: { notIn: [...GROUP_JENIS] } } : {}),
     },
     orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
     take: 200,
+  });
+  const rooms = roomsAll.filter((r) => {
+    const c = clearedBy.get(r.id);
+    return !c || (!!r.lastMessageAt && r.lastMessageAt > c);
   });
   const ids = rooms.map((r) => r.id);
   const [lasts, unread, members] = await Promise.all([
@@ -162,6 +168,15 @@ meChatRouter.get('/rooms', async (req, res) => {
         id: r.id,
         jenis: r.jenis,
         title: roomTitle(r, jid, memBy.get(r.id) ?? [], people),
+        // Foto lawan chat untuk percakapan pribadi (2.5.2): 1 pihak lain yang tidak anonim; selain itu null (ikon).
+        avatar: (() => {
+          if ((GROUP_JENIS as readonly string[]).includes(r.jenis) || !isMember) return null;
+          const others = (memBy.get(r.id) ?? []).filter((m) => m.jemaatId !== jid && !m.leftAt && m.peran !== 'DIKELUARKAN');
+          if (others.length !== 1 || others[0]!.anonim) return null;
+          const p = people.get(others[0]!.jemaatId);
+          return p ? { nama: p.nama, fotoUrl: p.fotoUrl ?? null } : null;
+        })(),
+        bisaHapus: isMember && !(GROUP_JENIS as readonly string[]).includes(r.jenis),
         ruang: (GROUP_JENIS as readonly string[]).includes(r.jenis),
         lastMessage: l ? { preview: preview({ jenis: l.jenis, isi: l.isi, deletedAt: l.deleted_at }), senderName, at: l.created_at.toISOString() } : null,
         unread: isMember ? (u?.n ?? 0) : l && !l.via_portal && l.sender_id !== jid ? 1 : 0,
@@ -242,7 +257,7 @@ meChatRouter.get('/rooms/:id', async (req, res) => {
   const a = await roomAccess(String(req.params.id), jid);
   const [ms, pins] = await Promise.all([
     prisma.chatMember.findMany({ where: { roomId: a.room.id }, select: { jemaatId: true, peran: true, anonim: true, leftAt: true, lastReadAt: true } }),
-    prisma.chatMessage.findMany({ where: { roomId: a.room.id, pinnedAt: { not: null }, deletedAt: null }, orderBy: { pinnedAt: 'desc' }, take: MAX_PINS }),
+    prisma.chatMessage.findMany({ where: { roomId: a.room.id, pinnedAt: { not: null }, deletedAt: null, ...(a.member?.clearedAt ? { createdAt: { gt: a.member.clearedAt } } : {}) }, orderBy: { pinnedAt: 'desc' }, take: MAX_PINS }),
   ]);
   const active = ms.filter((m) => !m.leftAt && m.peran !== 'DIKELUARKAN');
   const people = await peopleOf(active.map((m) => m.jemaatId));
@@ -293,8 +308,11 @@ meChatRouter.get('/rooms/:id/messages', async (req, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 40, 1), 100);
   const before = typeof req.query.before === 'string' && !Number.isNaN(Date.parse(req.query.before)) ? new Date(req.query.before) : null;
   const after = typeof req.query.after === 'string' && !Number.isNaN(Date.parse(req.query.after)) ? new Date(req.query.after) : null;
+  // Pesan sebelum "Hapus chat" disembunyikan untuk anggota ini.
+  const cleared = a.member?.clearedAt ?? null;
+  const range = before ? { lt: before } : after ? { gt: after } : {};
   const rows = await prisma.chatMessage.findMany({
-    where: { roomId: a.room.id, ...(before ? { createdAt: { lt: before } } : after ? { createdAt: { gt: after } } : {}) },
+    where: { roomId: a.room.id, ...(cleared || before || after ? { createdAt: { ...range, ...(cleared ? { gt: after && after > cleared ? after : cleared } : {}) } } : {}) },
     orderBy: { createdAt: after ? 'asc' : 'desc' },
     take: limit,
   });
@@ -357,6 +375,21 @@ meChatRouter.post('/rooms/:id/mute', async (req, res) => {
   const until = sampai === '8j' ? new Date(Date.now() + 8 * 3600_000) : sampai === '1m' ? new Date(Date.now() + 7 * 86_400_000) : sampai === 'selalu' ? new Date('9999-12-31T00:00:00Z') : null;
   await prisma.chatMember.update({ where: { id: a.member.id }, data: { mutedUntil: until } });
   res.json({ success: true, data: { mutedUntil: until?.toISOString() ?? null } });
+});
+
+// "Hapus chat" (2026-12): hanya percakapan pribadi & hanya untuk saya — pesan lama disembunyikan,
+// percakapan hilang dari daftar sampai ada pesan baru. Pihak lain tetap melihat riwayatnya.
+meChatRouter.post('/rooms/:id/clear', async (req, res) => {
+  const jid = me(req);
+  const a = await roomAccess(String(req.params.id), jid);
+  if (!a.member) throw BadRequest('Hanya anggota percakapan yang bisa menghapus chat.');
+  if ((GROUP_JENIS as readonly string[]).includes(a.room.jenis)) throw BadRequest('Chat ruang kelompok tidak bisa dihapus. Bisukan bila tidak ingin diganggu.');
+  const at = new Date();
+  await prisma.chatMember.update({ where: { id: a.member.id }, data: { clearedAt: at, lastReadAt: at } });
+  scheduleBadgeSync(jid);
+  // Isi chat tidak dicatat (pribadi) — hanya kejadiannya.
+  audit(req, { action: 'UPDATE', resource: 'chat_room', resourceId: a.room.id, resourceLabel: `Hapus chat (untuk diri sendiri) · ${a.room.jenis}`, metadata: { kind: 'chat-clear' } });
+  res.json({ success: true, data: { ok: true } });
 });
 
 // ------------------------------------------------------------------ tindakan per pesan

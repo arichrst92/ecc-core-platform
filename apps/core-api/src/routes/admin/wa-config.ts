@@ -38,7 +38,7 @@ import { appVersionStats } from '../../lib/app-version-stats.js';
 import { pushSecured } from '../../lib/push.js';
 import { catalogByKey, listNotifChannels, saveNotifChannel } from '../../lib/notif-channels.js';
 import { notifEmailQueueSize } from '../../lib/notif-email.js';
-import { effectiveSender, emailHealth, loadEmailRuntime, saveEmailRuntime, senderVerified, sendgridStatus } from '../../lib/email-runtime.js';
+import { effectiveSender, emailHealth, loadEmailRuntime, saveEmailRuntime, senderVerified, sendgridStatus, sendgridSuppressions } from '../../lib/email-runtime.js';
 import { sendEmail } from '../../lib/sendgrid.js';
 
 export const waConfigRouter = Router();
@@ -186,6 +186,23 @@ async function emailView() {
 
 waConfigRouter.get('/email', async (_req, res) => {
   res.json({ success: true, data: await emailView() });
+});
+
+// Email pental / diblokir / dilaporkan spam / tidak valid (SendGrid) + nama jemaat pemilik alamat.
+waConfigRouter.get('/email/suppressions', async (_req, res) => {
+  const r = await sendgridSuppressions();
+  const emails = [...new Set(Object.values(r.lists).flatMap((l) => l.rows.map((x) => x.email)))].filter(Boolean);
+  const owners = emails.length
+    ? await prisma.jemaat.findMany({
+        where: { email: { in: emails, mode: 'insensitive' } },
+        select: { id: true, namaLengkap: true, email: true, cabang: { select: { nama: true } } },
+      })
+    : [];
+  const by = new Map(owners.map((o) => [String(o.email).toLowerCase(), { id: o.id, nama: o.namaLengkap, cabang: o.cabang?.nama ?? null }]));
+  const lists = Object.fromEntries(
+    Object.entries(r.lists).map(([k, l]) => [k, { ...l, rows: l.rows.map((x) => ({ ...x, jemaat: by.get(x.email) ?? null })) }]),
+  );
+  res.json({ success: true, data: { ok: r.ok, error: r.error ?? null, lists } });
 });
 
 const emailSettingsSchema = z

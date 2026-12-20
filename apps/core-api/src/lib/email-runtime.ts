@@ -151,3 +151,47 @@ export async function sendgridStatus() {
       : null,
   };
 }
+
+// ------------------------------------------------------------------ daftar tekan (suppression)
+export type SuppressionKind = 'bounces' | 'blocks' | 'spam_reports' | 'invalid_emails';
+export type SuppressionRow = { email: string; at: string; reason: string | null; status: string | null; ip: string | null };
+
+/**
+ * Email yang tidak dikirimi lagi oleh SendGrid (2026-12): pental (bounce), diblokir penerima,
+ * dilaporkan spam, alamat tidak valid — lengkap dengan pesan dari server penerima.
+ * Butuh izin kunci API "Suppressions: read". Maks 500 terbaru per jenis.
+ */
+export async function sendgridSuppressions(): Promise<{
+  ok: boolean;
+  error?: string;
+  lists: Record<SuppressionKind, { ok: boolean; error?: string; rows: SuppressionRow[] }>;
+}> {
+  const kinds: SuppressionKind[] = ['bounces', 'blocks', 'spam_reports', 'invalid_emails'];
+  const res = await Promise.all(
+    kinds.map((k) => sg<{ email: string; created: number; reason?: string; status?: string; ip?: string }[]>(`/suppression/${k}?limit=500`)),
+  );
+  const lists = {} as Record<SuppressionKind, { ok: boolean; error?: string; rows: SuppressionRow[] }>;
+  kinds.forEach((k, i) => {
+    const r = res[i]!;
+    lists[k] = r.ok
+      ? {
+          ok: true,
+          rows: (Array.isArray(r.data) ? r.data : [])
+            .map((x) => ({
+              email: String(x.email ?? '').toLowerCase(),
+              at: new Date((Number(x.created) || 0) * 1000).toISOString(),
+              reason: x.reason ?? null,
+              status: x.status ?? null,
+              ip: x.ip ?? null,
+            }))
+            .sort((a, b) => b.at.localeCompare(a.at)),
+        }
+      : {
+          ok: false,
+          error: r.status === 401 || r.status === 403 ? 'Kunci API belum diberi izin "Suppressions: read" di SendGrid.' : r.message,
+          rows: [],
+        };
+  });
+  const allFail = kinds.every((k) => !lists[k].ok);
+  return { ok: !allFail, error: allFail ? lists.bounces.error : undefined, lists };
+}

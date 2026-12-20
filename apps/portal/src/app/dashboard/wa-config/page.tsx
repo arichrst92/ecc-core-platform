@@ -25,6 +25,7 @@ import { apiClient } from '@/lib/api-client';
 import { GatewaySettings } from '@/components/wa/gateway-settings';
 import { NotificationChannels } from '@/components/wa/notification-channels';
 import { EmailSettings } from '@/components/wa/email-settings';
+import { EmailSuppressions } from '@/components/wa/email-suppressions';
 
 interface WaConfig {
   id: string;
@@ -120,7 +121,10 @@ export default function WaConfigPage() {
           <GatewaySettings />
         </>
       ) : tab === 'email' ? (
-        <EmailSettings />
+        <>
+          <EmailSettings />
+          <EmailSuppressions />
+        </>
       ) : tab === 'push' ? (
         <PushStatus />
       ) : tab === 'saluran' ? (

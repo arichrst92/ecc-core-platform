@@ -16,7 +16,7 @@ import { BadRequest, NotFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { requireMenu } from '../../middleware/require-menu.js';
 import { encryptText } from '../../lib/crypto-at-rest.js';
-import { KABAR_JENIS_LABEL, UUID_RE, dec, kabarDetail, notify, statusOf } from '../../lib/kabar.js';
+import { KABAR_JENIS_LABEL, UUID_RE, aktivitasBaru, dec, kabarDetail, notify, statusOf } from '../../lib/kabar.js';
 
 export const kabarJemaatRouter = Router();
 const MENU = 'kabar-jemaat';
@@ -138,6 +138,7 @@ kabarJemaatRouter.post('/:id/teruskan', W, async (req, res) => {
     create: { kabarId: k.id, jemaatId, peran: 'DITERUSKAN' },
     update: { peran: 'DITERUSKAN' },
   });
+  if (!k.ditutupAt) await prisma.kabarJemaat.update({ where: { id: k.id }, data: aktivitasBaru() });
   await prisma.kabarCatatan.create({ data: { kabarId: k.id, olehId: req.user?.jemaatId ?? null, jenis: 'DITERUSKAN', isi: (encryptText(`Diteruskan ke ${j.namaLengkap}`) as string) ?? null } });
   const jl = KABAR_JENIS_LABEL[k.jenis as keyof typeof KABAR_JENIS_LABEL] ?? k.jenis;
   notify([jemaatId], `Kabar jemaat untuk Anda dampingi: ${jl}`, 'Admin gereja meneruskan kabar jemaat kepada Anda. Buka untuk detail & tindak lanjut.', k.id);
@@ -153,8 +154,10 @@ kabarJemaatRouter.post('/:id/tindak', W, async (req, res) => {
   const now = new Date();
   await prisma.$transaction([
     prisma.kabarCatatan.create({ data: { kabarId: k.id, olehId: req.user?.jemaatId ?? null, jenis: aksi, isi: catatan ? ((encryptText(catatan) as string) ?? catatan) : null } }),
-    ...(aksi === 'DIDOAKAN' ? [prisma.kabarJemaat.update({ where: { id: k.id }, data: { didoakanAt: now } })] : []),
-    ...(aksi === 'DIKUNJUNGI' ? [prisma.kabarJemaat.update({ where: { id: k.id }, data: { dikunjungiAt: now, didoakanAt: now } })] : []),
+    prisma.kabarJemaat.update({
+      where: { id: k.id },
+      data: { ...aktivitasBaru(), ...(aksi === 'DIDOAKAN' ? { didoakanAt: now } : aksi === 'DIKUNJUNGI' ? { dikunjungiAt: now, didoakanAt: now } : {}) },
+    }),
   ]);
   const t = aksi === 'DIDOAKAN' ? 'Tim gereja sudah mendoakan.' : aksi === 'DIKUNJUNGI' ? 'Tim gereja sudah berkunjung.' : 'Ada catatan dari tim gereja.';
   notify([k.pelaporId], 'Kabar Anda ditindaklanjuti', `${t}${catatan ? ` "${catatan.slice(0, 120)}"` : ''}`, k.id);
@@ -171,5 +174,17 @@ kabarJemaatRouter.post('/:id/tutup', W, async (req, res) => {
     prisma.kabarCatatan.create({ data: { kabarId: k.id, olehId: req.user?.jemaatId ?? null, jenis: 'DITUTUP', isi: catatan ? ((encryptText(catatan) as string) ?? catatan) : null } }),
   ]);
   audit(req, { action: 'UPDATE', resource: 'kabar_jemaat', resourceId: k.id, resourceLabel: 'Kabar jemaat ditutup (Portal)' });
+  res.json({ success: true, data: await kabarDetail(k.id, null, 'ADMIN') });
+});
+
+// Perpanjang (2026-12): hitungan tutup otomatis mulai lagi.
+kabarJemaatRouter.post('/:id/perpanjang', W, async (req, res) => {
+  const k = await load(req);
+  if (k.ditutupAt) throw BadRequest('Kabar sudah ditutup.');
+  await prisma.$transaction([
+    prisma.kabarJemaat.update({ where: { id: k.id }, data: aktivitasBaru() }),
+    prisma.kabarCatatan.create({ data: { kabarId: k.id, olehId: req.user?.jemaatId ?? null, jenis: 'DIPERPANJANG', isi: null } }),
+  ]);
+  audit(req, { action: 'UPDATE', resource: 'kabar_jemaat', resourceId: k.id, resourceLabel: 'Kabar jemaat diperpanjang (Portal)' });
   res.json({ success: true, data: await kabarDetail(k.id, null, 'ADMIN') });
 });

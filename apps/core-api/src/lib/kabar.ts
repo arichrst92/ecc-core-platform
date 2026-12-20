@@ -8,7 +8,7 @@
  * Keterangan, lokasi & catatan dienkripsi; tidak masuk laporan umum / Elsa.
  */
 import { prisma } from '@ecc/database';
-import { decryptText } from './crypto-at-rest.js';
+import { decryptText, encryptText } from './crypto-at-rest.js';
 import { createNotification } from './notification.js';
 
 export const KABAR_JENIS = ['SAKIT', 'DUKA', 'MELAHIRKAN', 'LAINNYA'] as const;
@@ -27,6 +27,69 @@ export const PERAN_LABEL: Record<string, string> = {
   ANGGOTA: 'Anggota homecell',
   DITERUSKAN: 'Pendamping',
 };
+// ------------------------------------------------------------------ tutup otomatis (2026-12)
+/** Kabar terbuka ditutup otomatis N hari sesudah aktivitas terakhir (kirim / tindak lanjut / perpanjang). */
+export const KABAR_AUTO_TUTUP_HARI: Record<KabarJenis, number> = { SAKIT: 30, DUKA: 14, MELAHIRKAN: 30, LAINNYA: 30 };
+/** Pengingat "masih perlu didoakan?" dikirim N hari sebelum ditutup; tidak pernah ditutup tanpa pengingat. */
+export const KABAR_PENGINGAT_HARI = 3;
+const DAY = 86_400_000;
+
+export const autoTutupHari = (jenis: string) => KABAR_AUTO_TUTUP_HARI[jenis as KabarJenis] ?? 30;
+
+/** Kapan kabar terbuka akan ditutup otomatis (min. 3 hari sesudah pengingat terkirim). */
+export function autoTutupAt(k: { jenis: string; aktifAt: Date; pengingatAt: Date | null; ditutupAt: Date | null }): Date | null {
+  if (k.ditutupAt) return null;
+  const deadline = k.aktifAt.getTime() + autoTutupHari(k.jenis) * DAY;
+  const afterReminder = k.pengingatAt ? k.pengingatAt.getTime() + KABAR_PENGINGAT_HARI * DAY : deadline;
+  return new Date(Math.max(deadline, afterReminder));
+}
+
+/** Data yang diperbarui saat ada aktivitas (tindak lanjut / perpanjang) → hitungan mulai lagi. */
+export const aktivitasBaru = () => ({ aktifAt: new Date(), pengingatAt: null });
+
+const fmtTgl = (d: Date) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+
+/**
+ * Job (tiap jam): kirim pengingat 3 hari sebelum batas, lalu tutup kabar yang lewat batas.
+ * Pengingat → pelapor + pendamping (bukan anggota homecell). Ditutup → pelapor & pendamping diberi tahu.
+ */
+export async function runKabarAutoTutupJob() {
+  const now = Date.now();
+  const open = await prisma.kabarJemaat.findMany({
+    where: { ditutupAt: null },
+    select: { id: true, jenis: true, pelaporId: true, aktifAt: true, pengingatAt: true, ditutupAt: true, penerima: { where: { peran: { not: 'ANGGOTA' } }, select: { jemaatId: true } } },
+    take: 2000,
+  });
+  let diingatkan = 0;
+  let ditutup = 0;
+  for (const k of open) {
+    const hari = autoTutupHari(k.jenis);
+    const deadline = k.aktifAt.getTime() + hari * DAY;
+    const label = (KABAR_JENIS_LABEL[k.jenis as KabarJenis] ?? 'kabar').toLowerCase();
+    const pendamping = k.penerima.map((p) => p.jemaatId);
+    if (!k.pengingatAt && now >= deadline - KABAR_PENGINGAT_HARI * DAY) {
+      const when = new Date(Math.max(deadline, now + KABAR_PENGINGAT_HARI * DAY));
+      await prisma.kabarJemaat.update({ where: { id: k.id }, data: { pengingatAt: new Date(now) } });
+      notify([k.pelaporId], 'Masih perlu didoakan?', `Kabar ${label} Anda akan ditutup otomatis ${fmtTgl(when)}. Buka kabar & tekan Perpanjang bila masih perlu didampingi.`, k.id);
+      notify(pendamping, 'Kabar jemaat akan ditutup', `Kabar ${label} yang Anda dampingi ditutup otomatis ${fmtTgl(when)} bila tidak ada tindak lanjut. Tekan Perpanjang bila masih perlu.`, k.id);
+      diingatkan++;
+      continue;
+    }
+    const at = autoTutupAt(k);
+    if (k.pengingatAt && at && now >= at.getTime()) {
+      const isi = `Ditutup otomatis — ${hari} hari tanpa tindak lanjut.`;
+      await prisma.$transaction([
+        prisma.kabarJemaat.update({ where: { id: k.id }, data: { ditutupAt: new Date(now), ditutupOtomatis: true, ditutupOlehId: null } }),
+        prisma.kabarCatatan.create({ data: { kabarId: k.id, olehId: null, jenis: 'DITUTUP', isi: (encryptText(isi) as string) ?? isi } }),
+      ]);
+      notify([k.pelaporId], 'Kabar Anda ditutup otomatis', `Kabar ${label} ditutup otomatis karena ${hari} hari tanpa tindak lanjut. Kirim kabar baru bila masih perlu didoakan. Tuhan memberkati keluarga Anda.`, k.id);
+      notify(pendamping, 'Kabar jemaat ditutup otomatis', `Kabar ${label} yang Anda dampingi ditutup otomatis (${hari} hari tanpa tindak lanjut).`, k.id);
+      ditutup++;
+    }
+  }
+  return { diingatkan, ditutup };
+}
+
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const dec = (v: string | null | undefined): string | null => {
@@ -175,13 +238,24 @@ export async function kabarDetail(id: string, viewerId: string | null, peran: st
     tanpaHomecell: !k.homecellId,
     createdAt: k.createdAt,
     ditutupAt: k.ditutupAt,
+    // Tutup otomatis (2026-12): tanggal ditutup otomatis bila tanpa tindak lanjut / perpanjang.
+    autoTutupAt: autoTutupAt(k),
+    autoTutupHari: autoTutupHari(k.jenis),
+    ditutupOtomatis: k.ditutupOtomatis,
     peranSaya: peran,
     penerima: full
       ? pemimpinPenerima.map((p) => ({ jemaatId: p.jemaatId, nama: people.get(p.jemaatId)?.namaLengkap ?? '—', peran: p.peran, peranLabel: PERAN_LABEL[p.peran] ?? p.peran, dibaca: !!p.dibacaAt }))
       : [],
     anggotaDiberitahu: k.penerima.filter((p) => p.peran === 'ANGGOTA').length,
     timeline: full
-      ? k.catatan.map((c) => ({ id: c.id, jenis: c.jenis, isi: dec(c.isi), oleh: c.olehId ? people.get(c.olehId)?.namaLengkap ?? null : 'Admin', at: c.createdAt }))
+      ? k.catatan.map((c) => ({
+          id: c.id,
+          jenis: c.jenis,
+          isi: dec(c.isi),
+          // Penutupan otomatis tanpa pelaku → "Sistem", selain itu tanpa pelaku = admin.
+          oleh: c.olehId ? people.get(c.olehId)?.namaLengkap ?? null : c.jenis === 'DITUTUP' && k.ditutupOtomatis ? 'Sistem' : 'Admin',
+          at: c.createdAt,
+        }))
       : [],
     doa: {
       jumlah: k.doa.length,
@@ -191,6 +265,7 @@ export async function kabarDetail(id: string, viewerId: string | null, peran: st
     bisa: {
       tindak: !k.ditutupAt && (isPemimpin(peran) || peran === 'ADMIN'),
       tutup: !k.ditutupAt && (peran === 'PELAPOR' || isPemimpin(peran) || peran === 'ADMIN'),
+      perpanjang: !k.ditutupAt && (peran === 'PELAPOR' || isPemimpin(peran) || peran === 'ADMIN'),
       doa: !k.ditutupAt && peran !== 'PELAPOR' && peran !== 'ADMIN',
     },
   };

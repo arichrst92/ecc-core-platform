@@ -38,6 +38,7 @@ import { flushApiMetrics } from './api-metrics.js';
 import { samplePresence } from './telemetry.js';
 import { autoCancelNoShowEvent, autoCancelNoShowReservasi } from './auto-cancel.js';
 import { runBerulangJob } from './keuangan-plus.js';
+import { runKabarAutoTutupJob } from './kabar.js';
 import { autoHadirPelayanEvent, autoHadirPelayanIbadah, reconcilePelayanEvent, reconcilePelayanIbadah } from './pelayan-autohadir.js';
 import { dispatchHomecellMaterialNotifications } from './homecell-material.js';
 import { publishDueKonten } from './konten-publish.js';
@@ -595,7 +596,12 @@ export function startScheduledJobs() {
   const c0 = setTimeout(() => void chatJob(), STARTUP_DELAY_MS + 90_000);
   c0.unref?.();
   const h22 = setInterval(() => void chatJob(), 30 * 60_000);
-  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22]) {
+  // Kabar Jemaat (2.5.2): pengingat 3 hari sebelum & tutup otomatis kabar tanpa tindak lanjut (tiap jam).
+  const kabarJob = wrap('kabar-auto-tutup', () => withJobLock('kabar-auto-tutup', runKabarAutoTutupJob));
+  const kj0 = setTimeout(() => void kabarJob(), STARTUP_DELAY_MS + 120_000);
+  kj0.unref?.();
+  const h23 = setInterval(() => void kabarJob(), 60 * 60_000);
+  for (const h of [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23]) {
     h.unref?.();
     intervalHandles.push(h);
   }

@@ -1072,6 +1072,7 @@ export const SECTIONS: Section[] = [
         items: [
           'Jemaat mengabarkan sakit, duka, atau melahirkan dari Els App versi terbaru (Profil → Keluarga → Kabarkan ke gereja). Kabar otomatis sampai ke pastor zona, PIC zona, pemimpin & anggota homecell (anggota bisa dimatikan oleh jemaat untuk kabar sensitif).',
           'Jemaat yang belum punya homecell: kabar masuk ke halaman ini (tab Tanpa homecell, badge di menu). Buka kabar → Teruskan ke pastor / PIC zona (cari nama), lalu tandai Sudah didoakan / Sudah dikunjungi, kirim catatan untuk keluarga, atau Tutup kabar.',
+          'Kabar Jemaat ditutup otomatis bila tanpa kegiatan: Sakit / Melahirkan / Lainnya 30 hari, Duka 14 hari sejak kegiatan terakhir (kirim, didoakan / dikunjungi / catatan, diteruskan, diperpanjang). Pelapor & pendamping diingatkan 3 hari sebelumnya; tombol Perpanjang di detail kabar (app & Portal) memulai hitungan lagi.',
           'Data sensitif: hanya admin dengan Role Access menu Kabar Jemaat (atur di Role Access — menu baru). Tidak tampil di laporan umum maupun Elsa.',
         ],
       },

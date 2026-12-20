@@ -49,6 +49,10 @@ type Detail = {
   cabang: string | null;
   tanpaHomecell: boolean;
   createdAt: string;
+  /** Tutup otomatis (2026-12). */
+  autoTutupAt?: string | null;
+  autoTutupHari?: number;
+  ditutupOtomatis?: boolean;
   penerima: { jemaatId: string; nama: string; peranLabel: string; dibaca: boolean }[];
   anggotaDiberitahu: number;
   timeline: { id: string; jenis: string; isi: string | null; oleh: string | null; at: string }[];
@@ -63,7 +67,7 @@ const STATUS: Record<Status, { label: string; cls: string }> = {
   DITUTUP: { label: 'Ditutup', cls: 'bg-neutral-100 text-neutral-500' },
 };
 const JENIS_ICON: Record<string, typeof BedDouble> = { SAKIT: BedDouble, DUKA: Flower2, MELAHIRKAN: Baby, LAINNYA: MessageCircle };
-const TL_LABEL: Record<string, string> = { DIDOAKAN: 'Didoakan', DIKUNJUNGI: 'Dikunjungi', CATATAN: 'Catatan', DITERUSKAN: 'Diteruskan', DITUTUP: 'Ditutup' };
+const TL_LABEL: Record<string, string> = { DIDOAKAN: 'Didoakan', DIKUNJUNGI: 'Dikunjungi', CATATAN: 'Catatan', DITERUSKAN: 'Diteruskan', DITUTUP: 'Ditutup', DIPERPANJANG: 'Diperpanjang' };
 const fmt = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const fmtTgl = (ymd: string) => new Date(`${ymd}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const errMsg = (e: unknown) => (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? 'Gagal';
@@ -212,6 +216,11 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     onSuccess: () => done('Kabar ditutup'),
     onError: (e) => toast.error(errMsg(e)),
   });
+  const perpanjang = useMutation({
+    mutationFn: () => apiClient.post(`/admin/kabar-jemaat/${id}/perpanjang`),
+    onSuccess: () => done('Kabar diperpanjang'),
+    onError: (e) => toast.error(errMsg(e)),
+  });
   const Icon = d ? JENIS_ICON[d.jenis] ?? MessageCircle : MessageCircle;
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
@@ -273,6 +282,22 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 {d.infoHomecell ? `${d.anggotaDiberitahu} anggota homecell diberi tahu` : 'Anggota homecell tidak diberi tahu (dipilih pelapor)'} · {d.doa.jumlah} mendoakan
               </p>
             </div>
+            {d.status !== 'DITUTUP' && d.autoTutupAt ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex flex-wrap items-center gap-2">
+                <span className="flex-1 min-w-[200px]">
+                  Ditutup otomatis <b>{fmt(d.autoTutupAt)}</b> bila tidak ada tindak lanjut ({d.autoTutupHari ?? 30} hari sejak kegiatan terakhir; pengingat ke keluarga &amp;
+                  pendamping 3 hari sebelumnya).
+                </span>
+                {canWrite ? (
+                  <button onClick={() => perpanjang.mutate()} disabled={perpanjang.isPending} className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-amber-800 font-semibold disabled:opacity-50">
+                    Perpanjang
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {d.status === 'DITUTUP' && d.ditutupOtomatis ? (
+              <p className="text-xs text-neutral-500">Ditutup otomatis — {d.autoTutupHari ?? 30} hari tanpa tindak lanjut.</p>
+            ) : null}
             <div>
               <div className="text-xs font-semibold text-neutral-500 mb-1">Linimasa</div>
               <ol className="space-y-2">

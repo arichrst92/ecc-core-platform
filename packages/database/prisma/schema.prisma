@@ -5399,6 +5399,12 @@ model KabarJemaat {
   dikunjungiAt       DateTime?       @map("dikunjungi_at")
   ditutupAt          DateTime?       @map("ditutup_at")
   ditutupOlehId      String?         @map("ditutup_oleh_id") @db.Uuid
+  // Tutup otomatis (2026-12): hitungan dari aktivitas terakhir (kirim, tindak lanjut pendamping,
+  // perpanjang). Lewat batas per jenis (lib/kabar.ts KABAR_AUTO_TUTUP_HARI) → ditutup otomatis;
+  // pengingat dikirim 3 hari sebelumnya (pengingatAt, direset saat ada aktivitas).
+  aktifAt            DateTime        @default(now()) @map("aktif_at")
+  pengingatAt        DateTime?       @map("pengingat_at")
+  ditutupOtomatis    Boolean         @default(false) @map("ditutup_otomatis")
   setujuAt           DateTime        @map("setuju_at")
   createdAt          DateTime        @default(now()) @map("created_at")
   updatedAt          DateTime        @updatedAt @map("updated_at")
@@ -5410,6 +5416,7 @@ model KabarJemaat {
   @@index([pelaporId, createdAt])
   @@index([cabangId, ditutupAt])
   @@index([homecellId, ditutupAt])
+  @@index([ditutupAt, aktifAt])
   @@map("kabar_jemaat")
 }
 
@@ -5432,7 +5439,7 @@ model KabarCatatan {
   id        String      @id @default(uuid()) @db.Uuid
   kabarId   String      @map("kabar_id") @db.Uuid
   olehId    String?     @map("oleh_id") @db.Uuid
-  // DIDOAKAN | DIKUNJUNGI | CATATAN | DITERUSKAN | DITUTUP
+  // DIDOAKAN | DIKUNJUNGI | CATATAN | DITERUSKAN | DITUTUP | DIPERPANJANG
   jenis     String      @db.VarChar(12)
   // Terenkripsi.
   isi       String?     @db.Text

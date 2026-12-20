@@ -2361,7 +2361,9 @@ meRouter.get('/children-points', async (req, res) => {
     lastUpdate: b.updatedAt,
   }));
 
-  res.setHeader('Cache-Control', 'private, max-age=60');
+  // Jangan disimpan HP: saldo berubah dari check-in / tukar hadiah di HP lain (dulu max-age=60 →
+  // iOS menampilkan angka lama walau app memuat ulang).
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ success: true, data });
 });
 
@@ -2406,6 +2408,61 @@ meRouter.get('/children-redeem-history', async (req, res) => {
     })),
   );
   res.json({ success: true, data });
+});
+
+/**
+ * GET /admin/me/children-point-history?jemaatId=<anakId>&cabangId=&before=<id>&limit=30   (Els App 2.5.2)
+ *
+ * Riwayat point satu anak: didapat (kehadiran ibadah / event anak), ditukar (hadiah), dikembalikan
+ * (penukaran dibatalkan), dan penyesuaian admin — dengan saldo sesudah tiap transaksi per cabang.
+ * Guard sama dengan riwayat penukaran (anak requester).
+ */
+const POINT_SOURCE_LABEL: Record<string, string> = {
+  KEHADIRAN_KIDS: 'Point kehadiran',
+  REDEEM: 'Tukar hadiah',
+  REDEEM_CANCEL: 'Point dikembalikan',
+  MANUAL_ADJUST: 'Penyesuaian admin',
+};
+meRouter.get('/children-point-history', async (req, res) => {
+  const parentId = assertJemaatId(req);
+  const anakId = typeof req.query.jemaatId === 'string' ? req.query.jemaatId : '';
+  if (!anakId) throw BadRequest('jemaatId required');
+  const anakIds = await getMyChildrenIds(parentId);
+  if (!anakIds.includes(anakId)) throw Forbidden('jemaatId bukan anak Anda');
+  const cabangId = typeof req.query.cabangId === 'string' && req.query.cabangId ? req.query.cabangId : undefined;
+  const before = typeof req.query.before === 'string' && req.query.before ? req.query.before : undefined;
+  const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 100);
+
+  // Semua transaksi anak (urut terbaru) → saldo berjalan per cabang dari saldo sekarang.
+  const [rows, balances] = await Promise.all([
+    prisma.pointTransaction.findMany({
+      where: { jemaatId: anakId, source: { not: 'STOCK_ADD' }, ...(cabangId ? { cabangId } : {}) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 3000,
+      select: { id: true, type: true, amount: true, source: true, note: true, createdAt: true, cabang: { select: { id: true, nama: true } } },
+    }),
+    prisma.jemaatPointBalance.findMany({ where: { jemaatId: anakId }, select: { cabangId: true, balance: true } }),
+  ]);
+  const saldo = new Map(balances.map((b) => [b.cabangId, b.balance]));
+  const all = rows.map((r) => {
+    const after = saldo.get(r.cabang.id) ?? 0;
+    saldo.set(r.cabang.id, after - r.amount);
+    return {
+      id: r.id,
+      jenis: r.amount >= 0 ? 'MASUK' : 'KELUAR',
+      sumber: r.source,
+      judul: POINT_SOURCE_LABEL[r.source] ?? 'Point',
+      keterangan: r.note,
+      amount: r.amount,
+      saldo: after,
+      cabang: r.cabang,
+      createdAt: r.createdAt.toISOString(),
+    };
+  });
+  const start = before ? all.findIndex((x) => x.id === before) + 1 : 0;
+  const page = all.slice(start, start + limit);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ success: true, data: page, meta: { hasMore: start + limit < all.length } });
 });
 
 // ============================================================

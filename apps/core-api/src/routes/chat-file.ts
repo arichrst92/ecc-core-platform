@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import { prisma } from '@ecc/database';
 import { Forbidden, NotFound } from '../lib/errors.js';
-import { UUID_RE, verifyFileSig } from '../lib/chat.js';
+import { UUID_RE, chatFileDisplayName, verifyFileSig } from '../lib/chat.js';
 import { chatFilePath } from '../lib/chat-files.js';
 
 export const chatFileRouter = Router();
@@ -23,6 +23,13 @@ chatFileRouter.get('/:id', async (req, res) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.type(v === 'thumb' ? 'image/webp' : (m.fileMime ?? 'application/octet-stream'));
+  // Dokumen (2.5.2): nama asli saat diunduh / dibuka; PDF & teks tetap bisa dilihat langsung di browser.
+  const docName = /^[0-9a-f-]{36}__/i.test(m.fileName) ? chatFileDisplayName(m.fileName) : null;
+  if (docName && v === 'full') {
+    const inline = /^(application\/pdf|text\/plain)/.test(m.fileMime ?? '');
+    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${docName.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(docName)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  }
   res.sendFile(chatFilePath(m.roomId, m.fileName, v === 'thumb'), { acceptRanges: true }, (err) => {
     if (err && !res.headersSent) res.status(404).end();
   });

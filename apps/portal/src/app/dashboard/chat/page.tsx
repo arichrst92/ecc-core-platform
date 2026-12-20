@@ -11,7 +11,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { BellOff, Check, Flag, ImagePlus, Loader2, Lock, MessageCircle, Mic, Pencil, Pin, Plus, Power, Search, Send, Square, Trash2, Users, X } from 'lucide-react';
+import { BellOff, Check, FileText, Flag, ImagePlus, Loader2, Paperclip, Lock, MessageCircle, Mic, Pencil, Pin, Plus, Power, Search, Send, Square, Trash2, Users, X } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth-store';
 import { useMenuAccess } from '@/lib/use-menu-access';
@@ -34,12 +34,12 @@ type RoomRow = {
 type Msg = {
   id: string;
   roomId: string;
-  jenis: 'TEKS' | 'GAMBAR' | 'VOICE' | 'SISTEM';
+  jenis: 'TEKS' | 'GAMBAR' | 'VOICE' | 'FILE' | 'SISTEM';
   isi: string | null;
   deleted: boolean;
   self: boolean;
   sender: { id: string | null; nama: string; fotoUrl: string | null; cabang: string | null; peran: string | null; anonim: boolean } | null;
-  file: { url: string; thumbUrl: string | null; mime: string | null; size: number | null; durasi: number | null } | null;
+  file: { url: string; thumbUrl: string | null; nama?: string | null; mime: string | null; size: number | null; durasi: number | null } | null;
   replyTo: { id: string; nama: string; cuplikan: string } | null;
   pinned: boolean;
   /** Diubah pengirim → "diedit <waktu>". */
@@ -286,9 +286,10 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const docRef = useRef<HTMLInputElement>(null);
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [recSec, setRecSec] = useState(0);
-  const cfg = useQuery({ queryKey: ['chat', 'config'], queryFn: async () => (await apiClient.get<{ data: { maxImageMb: number; maxVoiceMb: number } }>('/admin/me/chat/config')).data.data });
+  const cfg = useQuery({ queryKey: ['chat', 'config'], queryFn: async () => (await apiClient.get<{ data: { maxImageMb: number; maxVoiceMb: number; maxFileMb?: number } }>('/admin/me/chat/config')).data.data });
 
   const markRead = useCallback(() => void apiClient.post(`/admin/me/chat/rooms/${roomId}/read`).then(() => qc.invalidateQueries({ queryKey: ['chat', 'rooms'] })).catch(() => {}), [roomId, qc]);
   useEffect(() => {
@@ -357,7 +358,7 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
     onError: (e) => toast.error(errMsg(e)),
   });
   const upload = useMutation({
-    mutationFn: async ({ file, jenis }: { file: Blob; jenis: 'GAMBAR' | 'VOICE' }) => {
+    mutationFn: async ({ file, jenis }: { file: Blob; jenis: 'GAMBAR' | 'VOICE' | 'FILE' }) => {
       const fd = new FormData();
       fd.append('jenis', jenis);
       fd.append('file', file, (file as File).name ?? (jenis === 'VOICE' ? 'voice.webm' : 'gambar.jpg'));
@@ -385,6 +386,13 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
     const max = (cfg.data?.maxImageMb ?? 10) * 1024 * 1024;
     if (f.size > max) return toast.error(`${f.name} ${(f.size / 1048576).toFixed(1).replace('.', ',')} MB — melebihi batas ${cfg.data?.maxImageMb ?? 10} MB.`);
     upload.mutate({ file: f, jenis: 'GAMBAR' });
+  };
+  // Dokumen (2.5.2): PDF, Office, teks, CSV, ZIP — maks 20 MB.
+  const pickDoc = (f: File | undefined) => {
+    if (!f) return;
+    const max = (cfg.data?.maxFileMb ?? 20) * 1024 * 1024;
+    if (f.size > max) return toast.error(`${f.name} ${(f.size / 1048576).toFixed(1).replace('.', ',')} MB — melebihi batas ${cfg.data?.maxFileMb ?? 20} MB.`);
+    upload.mutate({ file: f, jenis: 'FILE' });
   };
   const startRec = async () => {
     try {
@@ -455,7 +463,7 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
             <div key={p.id} className="text-xs flex items-center gap-1.5">
               <Pin className="w-3 h-3 text-brand-700 shrink-0" />
               <span className="truncate flex-1">
-                <b>{p.sender?.nama}:</b> {p.isi ?? (p.jenis === 'GAMBAR' ? 'Gambar' : 'Voice note')}
+                <b>{p.sender?.nama}:</b> {p.isi ?? (p.jenis === 'GAMBAR' ? 'Gambar' : p.jenis === 'FILE' ? `File · ${p.file?.nama ?? ''}` : 'Voice note')}
               </span>
               {d.saya.moderator ? (
                 <button onClick={() => act.mutate({ id: p.id, what: 'unpin' })} className="text-brand-700 hover:underline">
@@ -527,6 +535,16 @@ function RoomView({ roomId, onBack }: { roomId: string; onBack: () => void }) {
               {upload.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <ImagePlus className="w-5 h-5" />}
             </button>
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => (pickImage(e.target.files?.[0]), (e.target.value = ''))} />
+            <button onClick={() => docRef.current?.click()} disabled={upload.isPending} title={`File / dokumen (maks. ${cfg.data?.maxFileMb ?? 20} MB)`} className="p-2 rounded-full hover:bg-neutral-100 text-neutral-600">
+              <Paperclip className="w-5 h-5" />
+            </button>
+            <input
+              ref={docRef}
+              type="file"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.zip"
+              className="hidden"
+              onChange={(e) => (pickDoc(e.target.files?.[0]), (e.target.value = ''))}
+            />
             {rec ? (
               <div className="flex-1 h-10 rounded-full bg-red-50 border border-red-100 text-red-700 text-sm flex items-center px-3 gap-2">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /> Merekam {Math.floor(recSec / 60)}:{String(recSec % 60).padStart(2, '0')} · maks. {cfg.data?.maxVoiceMb ?? 10} MB
@@ -625,6 +643,24 @@ function Bubble({
               </a>
             ) : null}
             {m.file && m.jenis === 'VOICE' ? <audio controls preload="none" src={absFile(m.file.url)} className="h-9 max-w-[240px]" /> : null}
+            {m.file && m.jenis === 'FILE' ? (
+              <a
+                href={absFile(m.file.url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 mb-1 max-w-[280px] ${m.self ? 'bg-white/15' : 'bg-neutral-50 border border-neutral-200'}`}
+              >
+                <span className={`w-9 h-9 rounded-lg inline-flex items-center justify-center shrink-0 ${m.self ? 'bg-white/25 text-white' : 'bg-gradient-to-br from-brand-500 to-brand-700 text-white'}`}>
+                  <FileText className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold truncate">{m.file.nama ?? 'Dokumen'}</span>
+                  <span className={`block text-[11px] ${m.self ? 'text-white/80' : 'text-neutral-500'}`}>
+                    {m.file.size ? `${(m.file.size / 1048576).toFixed(m.file.size < 10485760 ? 1 : 0).replace('.', ',')} MB` : ''} · buka / unduh
+                  </span>
+                </span>
+              </a>
+            ) : null}
             {m.isi ? <div className="whitespace-pre-wrap break-words">{m.isi}</div> : null}
           </>
         )}
@@ -836,7 +872,7 @@ function ReportsPane() {
             {rep.konteks.map((m) => (
               <div key={m.id} className={`text-xs px-2 py-1 rounded ${m.id === rep.messageId ? 'bg-red-50 border border-red-200' : ''}`}>
                 <span className="text-neutral-400">{new Date(m.createdAt).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>{' '}
-                <b>{m.sender?.nama ?? 'Sistem'}:</b> {m.deleted ? <i>Pesan dihapus</i> : (m.isi ?? (m.jenis === 'GAMBAR' ? 'Gambar' : m.jenis === 'VOICE' ? 'Voice note' : ''))}
+                <b>{m.sender?.nama ?? 'Sistem'}:</b> {m.deleted ? <i>Pesan dihapus</i> : (m.isi ?? (m.jenis === 'GAMBAR' ? 'Gambar' : m.jenis === 'VOICE' ? 'Voice note' : m.jenis === 'FILE' ? `File · ${m.file?.nama ?? ''}` : ''))}
                 {m.file?.thumbUrl && m.id === rep.messageId ? <img src={absFile(m.file.thumbUrl)} alt="" className="mt-1 max-h-32 rounded" /> : null}
               </div>
             ))}

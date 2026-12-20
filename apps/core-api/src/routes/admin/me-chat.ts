@@ -9,7 +9,7 @@
  *   GET    /rooms/:id/members?q=         untuk @nama
  *   GET    /rooms/:id/messages?before=&limit=
  *   POST   /rooms/:id/messages           { isi, replyToId?, mentions? }
- *   POST   /rooms/:id/files              multipart file + jenis=GAMBAR|VOICE (+ isi keterangan)
+ *   POST   /rooms/:id/files              multipart file + jenis=GAMBAR|VOICE|FILE (+ isi keterangan; FILE = dokumen maks 20 MB)
  *   POST   /rooms/:id/read
  *   POST   /rooms/:id/mute               { sampai: '8j' | '1m' | 'selalu' | null }
  *   POST   /messages/:id/pin | /unpin    (moderator, maks 3)
@@ -56,7 +56,7 @@ import {
   unreadTotal,
   upsertRoom,
 } from '../../lib/chat.js';
-import { chatUpload, deleteChatFile, saveChatFile } from '../../lib/chat-files.js';
+import { chatUpload, deleteChatFile, saveChatFile, CHAT_FILE_MAX_MB } from '../../lib/chat-files.js';
 import { hasMenuAccessFor } from '../../middleware/require-menu.js';
 import { encryptText } from '../../lib/crypto-at-rest.js';
 import { chatKeluargaRouter } from './me-chat-keluarga.js';
@@ -84,7 +84,7 @@ meChatRouter.use('/keluarga', chatKeluargaRouter);
 meChatRouter.get('/config', async (req, res) => {
   const jid = me(req);
   const cfg = await chatConfig();
-  res.json({ success: true, data: { ...cfg, unread: cfg.enabled ? await unreadTotal(jid) : 0 } });
+  res.json({ success: true, data: { ...cfg, maxFileMb: CHAT_FILE_MAX_MB, unread: cfg.enabled ? await unreadTotal(jid) : 0 } });
 });
 
 meChatRouter.get('/unread', async (req, res) => {
@@ -129,8 +129,8 @@ meChatRouter.get('/rooms', async (req, res) => {
   const ids = rooms.map((r) => r.id);
   const [lasts, unread, members] = await Promise.all([
     ids.length
-      ? prisma.$queryRaw<{ room_id: string; id: string; sender_id: string | null; jenis: string; isi: string | null; deleted_at: Date | null; created_at: Date; via_portal: boolean }[]>`
-          SELECT DISTINCT ON (room_id) room_id::text, id::text, sender_id::text, jenis, isi, deleted_at, created_at, via_portal
+      ? prisma.$queryRaw<{ room_id: string; id: string; sender_id: string | null; jenis: string; isi: string | null; deleted_at: Date | null; created_at: Date; via_portal: boolean; file_name: string | null }[]>`
+          SELECT DISTINCT ON (room_id) room_id::text, id::text, sender_id::text, jenis, isi, deleted_at, created_at, via_portal, file_name
           FROM chat_message WHERE room_id = ANY(${ids}::uuid[]) ORDER BY room_id, created_at DESC`
       : [],
     ids.length
@@ -178,7 +178,7 @@ meChatRouter.get('/rooms', async (req, res) => {
         })(),
         bisaHapus: isMember && !(GROUP_JENIS as readonly string[]).includes(r.jenis),
         ruang: (GROUP_JENIS as readonly string[]).includes(r.jenis),
-        lastMessage: l ? { preview: preview({ jenis: l.jenis, isi: l.isi, deletedAt: l.deleted_at }), senderName, at: l.created_at.toISOString() } : null,
+        lastMessage: l ? { preview: preview({ jenis: l.jenis, isi: l.isi, deletedAt: l.deleted_at, fileName: l.file_name }), senderName, at: l.created_at.toISOString() } : null,
         unread: isMember ? (u?.n ?? 0) : l && !l.via_portal && l.sender_id !== jid ? 1 : 0,
         mention: (u?.mention ?? 0) > 0,
         muted: !!muted.get(r.id) && muted.get(r.id)!.getTime() > now,
@@ -340,7 +340,7 @@ meChatRouter.post('/rooms/:id/files', chatUpload(), async (req, res) => {
   const jid = me(req);
   const a = await roomAccess(String(req.params.id), jid);
   if (!canSend(a)) throw Forbidden(a.room.ditutupAt ? 'Percakapan ini sudah ditutup.' : 'Anda tidak bisa mengirim pesan di sini.');
-  const jenis = z.enum(['GAMBAR', 'VOICE']).parse(req.body?.jenis);
+  const jenis = z.enum(['GAMBAR', 'VOICE', 'FILE']).parse(req.body?.jenis);
   if (!req.file) throw BadRequest('Pilih file dulu.');
   const id = crypto.randomUUID();
   const f = await saveChatFile(a.room.id, id, jenis, req.file);

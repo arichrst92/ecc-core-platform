@@ -376,10 +376,15 @@ export async function peopleOf(ids: Iterable<string | null | undefined>): Promis
 }
 
 const plain = (s: string | null | undefined) => (decryptText(s) ?? '') as string;
-export function preview(m: { jenis: string; isi: string | null; deletedAt: Date | null }): string {
+/** Nama tampil lampiran dokumen (2.5.2): disimpan di disk sebagai "<messageId>__<nama asli>". */
+export function chatFileDisplayName(stored: string | null | undefined): string | null {
+  return stored ? stored.replace(/^[0-9a-f-]{36}__/i, '') : null;
+}
+export function preview(m: { jenis: string; isi: string | null; deletedAt: Date | null; fileName?: string | null }): string {
   if (m.deletedAt) return 'Pesan dihapus';
   if (m.jenis === 'GAMBAR') return `Gambar${m.isi ? ` · ${plain(m.isi).slice(0, 60)}` : ''}`;
   if (m.jenis === 'VOICE') return 'Voice note';
+  if (m.jenis === 'FILE') return `File${m.fileName ? ` · ${chatFileDisplayName(m.fileName)}` : ''}`;
   return plain(m.isi).slice(0, 140);
 }
 
@@ -411,9 +416,10 @@ export function serializeMessage(
     viaPortal: m.viaPortal,
     sender,
     file:
-      !deleted && (m.jenis === 'GAMBAR' || m.jenis === 'VOICE') && m.fileName
+      !deleted && (m.jenis === 'GAMBAR' || m.jenis === 'VOICE' || m.jenis === 'FILE') && m.fileName
         ? {
             url: signedFilePath(m.id, 'full'),
+            nama: m.jenis === 'FILE' ? chatFileDisplayName(m.fileName) : null,
             thumbUrl: m.jenis === 'GAMBAR' ? signedFilePath(m.id, 'thumb') : null,
             mime: m.fileMime,
             size: m.fileSize,
@@ -458,7 +464,7 @@ const PUSH_GAP_MS = 30_000;
 export async function postMessage(
   a: Access,
   senderId: string,
-  data: { jenis: 'TEKS' | 'GAMBAR' | 'VOICE' | 'SISTEM'; isi?: string | null; replyToId?: string | null; mentions?: string[]; file?: { name: string; mime: string; size: number; durasi?: number | null; width?: number | null; height?: number | null }; id?: string },
+  data: { jenis: 'TEKS' | 'GAMBAR' | 'VOICE' | 'FILE' | 'SISTEM'; isi?: string | null; replyToId?: string | null; mentions?: string[]; file?: { name: string; mime: string; size: number; durasi?: number | null; width?: number | null; height?: number | null }; id?: string },
 ) {
   if (data.jenis !== 'SISTEM' && !canSend(a)) throw Forbidden(a.room.ditutupAt ? 'Percakapan ini sudah ditutup — riwayat tetap bisa dibaca.' : 'Anda tidak bisa mengirim pesan di sini.');
   const isi = (data.isi ?? '').trim();

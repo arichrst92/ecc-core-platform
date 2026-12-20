@@ -40,7 +40,39 @@ export function chatUpload(): RequestHandler {
     });
 }
 
-export async function saveChatFile(roomId: string, messageId: string, jenis: 'GAMBAR' | 'VOICE', file: Express.Multer.File) {
+/** Lampiran dokumen di chat (2.5.2): batas tetap & jenis aman (tanpa file program / skrip). */
+export const CHAT_FILE_MAX_MB = 20;
+const DOC_MIME: Record<string, string> = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+  rtf: 'application/rtf',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  zip: 'application/zip',
+};
+
+export async function saveChatFile(roomId: string, messageId: string, jenis: 'GAMBAR' | 'VOICE' | 'FILE', file: Express.Multer.File) {
+  if (jenis === 'FILE') {
+    const orig = (file.originalname || 'dokumen').normalize('NFC');
+    const ext = path.extname(orig).slice(1).toLowerCase();
+    if (!DOC_MIME[ext]) throw BadRequest(`Jenis file .${ext || '?'} tidak didukung. Kirim PDF, Word, Excel, PowerPoint, teks, CSV, atau ZIP.`);
+    if (file.size > CHAT_FILE_MAX_MB * 1024 * 1024) throw BadRequest(`${orig.slice(0, 80)} ${mb(file.size)} MB — melebihi batas ${CHAT_FILE_MAX_MB} MB.`);
+    // Nama aman untuk disk (tanpa / \ : dsb.), tetap terbaca.
+    const base = path.basename(orig, path.extname(orig)).replace(/[^\p{L}\p{N} ._()-]+/gu, '_').replace(/\s+/g, ' ').trim().slice(0, 120) || 'dokumen';
+    const name = `${messageId}__${base}.${ext}`;
+    const dir = path.join(CHAT_DIR, roomId);
+    await ensureDir(dir);
+    await fs.writeFile(path.join(dir, name), file.buffer);
+    return { name, mime: DOC_MIME[ext]!, size: file.size, width: null, height: null, durasi: null };
+  }
   const cfg = await chatConfig();
   const limit = (jenis === 'GAMBAR' ? cfg.maxImageMb : cfg.maxVoiceMb) * 1024 * 1024;
   const nama = (file.originalname || (jenis === 'GAMBAR' ? 'gambar' : 'voice note')).slice(0, 120);

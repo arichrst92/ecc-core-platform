@@ -2,8 +2,8 @@
  * Pengingat terjadwal tambahan (audit push 2.5.2) — tercatat di lonceng + push (sesuai
  * Portal → Saluran notifikasi, kategori "Pengingat" / "Ibadah & event"):
  *
- *   - MINISTRY_DUTY_REMINDER    : pelayan yang ditugaskan BESOK (ibadah & event), mulai 17.00 zona cabang
- *   - HOMECELL_MEETING_REMINDER : anggota + pemimpin homecell, pertemuan BESOK, mulai 17.00 zona cabang
+ *   - MINISTRY_DUTY_REMINDER    : pelayan yang ditugaskan BESOK (ibadah & event), 17.00–21.59 zona cabang
+ *   - HOMECELL_MEETING_REMINDER : anggota + pemimpin homecell, pertemuan BESOK, 17.00–21.59 zona cabang
  *   - KONSELING_REMINDER        : jemaat & konselor, ±24 jam sebelum jadwal konseling (isi umum di layar kunci)
  *   - EVENT_ONLINE_OPEN         : peserta event Online / Hybrid saat link Gabung dibuka (mulai − bukaMenit)
  *
@@ -19,8 +19,13 @@ import { logger } from './logger.js';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const HOUR = 3_600_000;
-/** Pengingat H-1 dikirim mulai jam ini (zona cabang) — bukan tengah malam. */
+/** Pengingat H-1 dikirim antara 17.00–21.59 zona cabang — tidak tengah malam / dini hari. */
 const H1_FROM_HOUR = 17;
+const H1_UNTIL_HOUR = 21;
+const inH1Window = (tz: string, now: Date) => {
+  const h = localHour(tz, now);
+  return h >= H1_FROM_HOUR && h <= H1_UNTIL_HOUR;
+};
 
 function localHour(tz: string, now: Date): number {
   return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: tzOr(tz) }).format(now)) % 24;
@@ -56,7 +61,7 @@ export async function runMinistryDutyReminders(now = new Date()): Promise<number
   for (const l of links) {
     if (!l.petugas.length) continue;
     const tz = l.ibadah.cabang?.timezone || DEFAULT_TZ;
-    if (localHour(tz, now) < H1_FROM_HOUR) continue;
+    if (!inH1Window(tz, now)) continue;
     const day = addDays(todayInTz(tz, now), 1);
     if (!generateOccurrences(l.ibadah, day, day).length || cancelled.has(`${l.ibadahId}|${ymd(day)}`)) continue;
     const override = l.petugas.filter((p) => p.tanggalIbadah && ymd(p.tanggalIbadah) === ymd(day));
@@ -96,7 +101,7 @@ export async function runMinistryDutyReminders(now = new Date()): Promise<number
   });
   for (const ev of events) {
     const tz = ev.cabang?.timezone || DEFAULT_TZ;
-    if (localHour(tz, now) < H1_FROM_HOUR) continue;
+    if (!inH1Window(tz, now)) continue;
     const day = calendarDateOf(ev.tanggalMulai, tzOr(tz));
     if (ymd(day) !== ymd(addDays(todayInTz(tz, now), 1))) continue;
     for (const l of ev.pelayanan)
@@ -147,7 +152,7 @@ export async function runHomecellMeetingReminders(now = new Date()): Promise<num
   for (const s of schedules) {
     const cab = s.homecell.area.cabang;
     const tz = cab?.timezone || DEFAULT_TZ;
-    if (localHour(tz, now) < H1_FROM_HOUR) continue;
+    if (!inH1Window(tz, now)) continue;
     if (ymd(s.tanggal) !== ymd(addDays(todayInTz(tz, now), 1))) continue;
     const to = new Set(s.homecell.members.map((m) => m.jemaatId));
     if (s.homecell.picJemaatId) to.add(s.homecell.picJemaatId);
@@ -175,9 +180,12 @@ export async function runHomecellMeetingReminders(now = new Date()): Promise<num
 export async function runKonselingReminders(now = new Date()): Promise<number> {
   const ch = await channelsFor('KONSELING_REMINDER');
   if (!ch.inApp && !ch.push && !ch.email && !ch.waFallbackEmail) return 0;
-  // Jadwal 2–24 jam lagi (jadwal mendadak < 2 jam sudah diberitahukan saat dijadwalkan).
+  // Tidak dikirim malam / dini hari (07.00–20.59 WIB); jadwal 2–26 jam lagi supaya jadwal pagi
+  // tetap diingatkan sore sebelumnya. Jadwal mendadak < 2 jam sudah diberitahukan saat dijadwalkan.
+  const hWib = localHour('Asia/Jakarta', now);
+  if (hWib < 7 || hWib > 20) return 0;
   const rows = await prisma.konselingRequest.findMany({
-    where: { status: 'DIJADWALKAN', jadwalFinal: { gt: new Date(now.getTime() + 2 * HOUR), lte: new Date(now.getTime() + 24 * HOUR) } },
+    where: { status: 'DIJADWALKAN', jadwalFinal: { gt: new Date(now.getTime() + 2 * HOUR), lte: new Date(now.getTime() + 26 * HOUR) } },
     select: { id: true, jemaatId: true, konselorId: true, jadwalFinal: true },
     take: 2000,
   });
@@ -191,7 +199,7 @@ export async function runKonselingReminders(now = new Date()): Promise<number> {
       jemaatId: r.jemaatId,
       dedupKey: `KONSREM:${r.id}:${at}:J`,
       title: 'Pengingat konseling',
-      body: 'Jadwal konseling Anda dalam 24 jam. Buka detail konseling untuk melihat waktu & tempatnya.',
+      body: 'Jadwal konseling Anda sudah dekat. Buka detail konseling untuk melihat waktu & tempatnya.',
       actionUrl: `/konseling/${r.id}`,
       metadata: { konselingId: r.id },
       channels: ch,
@@ -204,7 +212,7 @@ export async function runKonselingReminders(now = new Date()): Promise<number> {
         jemaatId: r.konselorId,
         dedupKey: `KONSREM:${r.id}:${at}:K`,
         title: 'Pengingat konseling',
-        body: 'Anda punya jadwal konseling dalam 24 jam. Buka detail untuk melihat kontak & tempatnya.',
+        body: 'Jadwal konseling Anda dengan jemaat sudah dekat. Buka detail untuk melihat kontak & tempatnya.',
         actionUrl: `/konseling/${r.id}?as=konselor`,
         metadata: { konselingId: r.id },
         channels: ch,

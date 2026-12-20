@@ -238,9 +238,11 @@ export async function saveNotifChannel(
 
 /** Tandai sekali kirim (job terjadwal). true = baru (boleh kirim), false = sudah pernah. */
 export async function claimDedup(key: string): Promise<boolean> {
+  // ON CONFLICT DO NOTHING (bukan create + tangkap error): job pengingat mencoba ulang tiap
+  // putaran → dulu setiap percobaan yang sudah terkirim mencetak "prisma:error" (unique) di log.
   try {
-    await prisma.notificationDedup.create({ data: { dedupKey: key.slice(0, 255) } });
-    return true;
+    const r = await prisma.notificationDedup.createMany({ data: [{ dedupKey: key.slice(0, 255) }], skipDuplicates: true });
+    return r.count === 1;
   } catch {
     return false;
   }

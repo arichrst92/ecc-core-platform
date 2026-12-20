@@ -64,7 +64,7 @@ const GENERIC: Record<string, { title: string; body: string }> = {
   KONSELING_ASSIGNED: { title: 'Konseling', body: 'Ada permintaan konseling untuk Anda. Buka Els App untuk melihat.' },
   KONSELING_SCHEDULED: { title: 'Konseling', body: 'Ada kabar tentang konseling Anda. Buka Els App untuk melihat.' },
   KONSELING_UPDATED: { title: 'Konseling', body: 'Ada kabar tentang konseling Anda. Buka Els App untuk melihat.' },
-  KONSELING_REMINDER: { title: 'Konseling', body: 'Pengingat jadwal konseling besok. Buka Els App untuk melihat.' },
+  KONSELING_REMINDER: { title: 'Konseling', body: 'Jadwal konseling Anda sudah dekat. Buka Els App untuk melihat.' },
   KEUANGAN_INVITED: { title: 'Catatan Keuangan', body: 'Ada undangan dompet keluarga untuk Anda. Buka Els App untuk melihat.' },
   KEUANGAN_INFO: { title: 'Catatan Keuangan', body: 'Ada info baru di Catatan Keuangan Anda.' },
   PRAYER_ASSIGNED: { title: 'Pokok doa', body: 'Ada pokok doa baru untuk Anda doakan. Buka Els App untuk melihat.' },

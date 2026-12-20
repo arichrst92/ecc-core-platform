@@ -40,7 +40,7 @@ import {
   UserPlus,
   Trophy,
   Camera,
-  Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3, Lock, Sparkles, Sprout, Radio, Footprints,
+  Search, Info, Receipt, HandHeart, ClipboardList, Star, BarChart3, Lock, Sparkles, Sprout, Radio, Footprints, Paperclip,
 } from 'lucide-react';
 import { EventVisualTab } from '@/components/event/event-visual-tab';
 import { EventRulesPanel } from '@/components/event/event-rules-panel';
@@ -53,6 +53,7 @@ import { EventMinistrySection } from '@/components/event/ministry-section';
 import { DonationsSection } from '@/components/event/donations-section';
 import { UploadHint } from '@/components/upload/upload-hint';
 import { DuplicateEventButton } from '@/components/event/duplicate-event-button';
+import { EventLampiranTab } from '@/components/event/event-lampiran-tab';
 
 /** "15 menit sebelum mulai s.d. 30 menit setelah selesai" sesuai jendela event ini. */
 function checkinWindowText(e: { checkinBukaMenit?: number | null; checkinTutupMenit?: number | null; checkinTutupAcuan?: string | null }) {
@@ -73,6 +74,7 @@ interface EventDetail {
   deskripsi: string;
   heroImageUrl: string | null;
   videoUrl: string | null;
+  lampiran?: { id: string }[];
   tanggalMulai: string;
   tanggalSelesai: string | null;
   lokasi: string | null;
@@ -190,7 +192,7 @@ export default function EventDetailPage() {
   // Hook HARUS sebelum early return (loading / tidak ditemukan) — React #310.
   const [pesertaSearch, setPesertaSearch] = useState('');
   // Tab bagian detail (Peserta / Pembayaran / Pelayanan / Ulasan) — supaya halaman tidak memanjang.
-  type EvTab = 'peserta' | 'pembayaran' | 'pelayanan' | 'formulir' | 'ulasan' | 'visual' | 'analisa' | 'dampak' | 'live' | 'recap';
+  type EvTab = 'peserta' | 'pembayaran' | 'pelayanan' | 'lampiran' | 'formulir' | 'ulasan' | 'visual' | 'analisa' | 'dampak' | 'live' | 'recap';
   const [tab, setTabState] = useState<EvTab>('peserta');
   // Tab disimpan di URL (?tab=) — muat ulang / bagikan tautan tetap di tab yang sama,
   // dan tab aktif digeser ke layar (HP: bar tab bisa digulir ke samping).
@@ -203,7 +205,7 @@ export default function EventDetailPage() {
   };
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as EvTab | null;
-    if (t && ['pembayaran', 'pelayanan', 'formulir', 'ulasan', 'visual', 'analisa', 'dampak', 'live', 'recap'].includes(t)) setTabState(t);
+    if (t && ['pembayaran', 'pelayanan', 'lampiran', 'formulir', 'ulasan', 'visual', 'analisa', 'dampak', 'live', 'recap'].includes(t)) setTabState(t);
   }, []);
   useEffect(() => {
     document.querySelector(`[data-evtab="${tab}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
@@ -316,6 +318,7 @@ export default function EventDetailPage() {
 
   // Verifikasi: nominal tetap & sukarela punya Role Access sendiri (2026-12).
   const canVerifyTetap = useMenuAccess('event-payment', 'write');
+  const canWriteEvent = useMenuAccess('event', 'write');
   const canVerifySukarela = useMenuAccess('event-payment-sukarela', 'write');
   const canVerify = eventQ.data?.tipeBayar === 'NOMINAL_BEBAS' ? canVerifySukarela : canVerifyTetap;
   const approveMut = useMutation({
@@ -640,6 +643,7 @@ export default function EventDetailPage() {
           { key: 'peserta', label: 'Peserta', Icon: Users, badge: e.pesertaCount, show: true },
           { key: 'pembayaran', label: 'Pembayaran', Icon: Receipt, badge: statusCount.MENUNGGU_VERIFIKASI ?? 0, warn: true, show: isPaid },
           { key: 'pelayanan', label: 'Pelayanan & Volunteer', Icon: HandHeart, show: e.butuhKehadiran, needsFill: pelayananPerluDiisi },
+          { key: 'lampiran', label: 'Lampiran', Icon: Paperclip, badge: e.lampiran?.length ?? 0, show: true },
           { key: 'formulir', label: 'Formulir', Icon: ClipboardList, show: true },
           { key: 'ulasan', label: 'Ulasan', Icon: Star, show: true },
           { key: 'visual', label: 'Visualisasi Daftar & Absen', Icon: BarChart3, show: true },
@@ -1169,6 +1173,7 @@ export default function EventDetailPage() {
         </div>
       ) : null}
 
+      {tab === 'lampiran' ? <EventLampiranTab eventId={eventId} canWrite={canWriteEvent} /> : null}
       {tab === 'formulir' ? <ContentFormsTab sourceType="EVENT" sourceId={eventId} /> : null}
 
       {tab === 'visual' ? <EventVisualTab eventId={eventId} /> : null}

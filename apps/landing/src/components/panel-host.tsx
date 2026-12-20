@@ -26,6 +26,8 @@ import {
   Store,
   Tag,
   FileText,
+  Lock,
+  Paperclip,
 } from 'lucide-react';
 import { Markdown } from './markdown';
 import { SeatBar } from './seat-bar';
@@ -249,6 +251,28 @@ function PanelBody({ target, open, onClose, data, state }: { target: Target; ope
           <PanelSection>
             {d.ringkasan ? <p className="text-[15px] text-neutral-700 font-medium mb-3">{d.ringkasan}</p> : null}
             {d.deskripsi ? <Markdown content={String(d.deskripsi).replace(/\n/g, '  \n')} className="prose prose-neutral prose-sm max-w-none" /> : null}
+          </PanelSection>
+        ) : null}
+        {/* Lampiran umum (2026-12); khusus peserta hanya jumlahnya → buka di Els App */}
+        {(Array.isArray(d.lampiran) && d.lampiran.length) || d.lampiranTerkunci ? (
+          <PanelSection title={L('Lampiran', 'Attachments')}>
+            <div className="grid grid-cols-1 gap-2">
+              {(d.lampiran ?? []).map((f: { id: string; nama: string; deskripsi?: string | null; fileUrl: string; fileSize?: number | null; fileMime: string }) => (
+                <PanelAction
+                  key={f.id}
+                  href={abs(f.fileUrl)!}
+                  Icon={f.fileMime?.startsWith('image/') ? Paperclip : FileText}
+                  title={f.nama}
+                  sub={[f.deskripsi, f.fileSize ? `${Math.max(1, Math.round(f.fileSize / 1024))} KB` : null].filter(Boolean).join(' · ') || undefined}
+                />
+              ))}
+              {d.lampiranTerkunci ? (
+                <div className="flex items-center gap-2 rounded-2xl bg-neutral-50 border border-neutral-200 px-4 py-3 text-xs text-neutral-600">
+                  <Lock className="w-4 h-4 shrink-0 text-neutral-500" />
+                  {L(`${d.lampiranTerkunci} lampiran khusus peserta — daftar & buka di Els App.`, `${d.lampiranTerkunci} attachment(s) for participants only — register & open in Els App.`)}
+                </div>
+              ) : null}
+            </div>
           </PanelSection>
         ) : null}
       </>

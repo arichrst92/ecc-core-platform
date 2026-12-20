@@ -100,6 +100,13 @@ Aturan sama di app, website, dan Portal (oleh peserta sendiri):
 - Portal → detail event → **Pelayanan & volunteer**: tautkan pelayanan, tambah volunteer (anggota pelayanan), atur peran, **Beri akses scan**, dan (2.5.0) **tugas** (Kategori → Tugas).
 - Koordinator pelayanan (pemegang otoritas cabang) juga bisa mengatur petugas event cabangnya dari app.
 
+## Lampiran event (2026-12)
+- Portal → detail event → tab **Lampiran**: unggah rundown, brosur, peta, materi (PDF, gambar, Word, Excel, PowerPoint, teks; maks 20 MB per file, maks 20 file), beri nama & keterangan, atur urutan.
+- Tiap file punya pilihan **Bisa dilihat oleh**: *Semua yang bisa melihat event* (juga website publik bila event publik) atau *Hanya peserta terdaftar* (terdaftar untuk diri sendiri / keluarga dan belum batal, atau pelayan event).
+- Jemaat melihatnya di detail event Els App **2.5.2** (tab **Lampiran**) dan Els App web; app 2.5.1 ke bawah belum menampilkan lampiran → minta update. Website event juga menampilkan lampiran umum.
+- Yang belum terdaftar melihat tulisan "N lampiran khusus peserta" — daftar event untuk membukanya.
+- Lampiran tidak ikut tersalin saat event diduplikasi.
+
 ## Notifikasi terkait event
 EVENT_REGISTERED (daftar diterima), EVENT_APPROVED (pembayaran disetujui), EVENT_CHECKED_IN (kehadiran tercatat), EVENT_PAYMENT_REJECTED (bukti ditolak + alasan), EVENT_CANCELLED_BY_ADMIN (dibatalkan admin), pengingat event.
 

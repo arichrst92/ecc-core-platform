@@ -82,7 +82,9 @@ import { buildEventVisual } from '../../lib/event-visual.js';
 import { buildEventAnalisa } from '../../lib/event-analisa.js';
 import { buildEventDampak, buildEventLive, buildEventRecap } from '../../lib/event-impact.js';
 import path from 'node:path';
-import { PUBLIC_UPLOADS_PREFIX, UPLOADS_DIR } from '../../lib/storage.js';
+import { PUBLIC_UPLOADS_PREFIX, UPLOADS_DIR, deleteEventLampiranDir } from '../../lib/storage.js';
+import { eventLampiranRouter } from './event-lampiran.js';
+import { lampiranFor } from '../../lib/event-lampiran.js';
 import { BATAL_KETERANGAN, BATAL_LABEL, rekapPendaftar } from '../../lib/event-rekap.js';
 import { buildEventRules } from '../../lib/event-rules-text.js';
 import {
@@ -651,6 +653,14 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
     .map(({ level: _l, ...r }) => r);
   await refreshTugasNames(petugas.flatMap((p) => (p.tugas ? [p.tugas] : [])));
 
+  // Lampiran (2026-12): khusus peserta → terdaftar (diri/keluarga), pelayan event,
+  // atau pengelola event di Portal. App ≤ 2.5.1 mengabaikan field ini.
+  const canSeePesertaLampiran =
+    familyParticipationsCount > 0 ||
+    myPelEvent.size > 0 ||
+    (!isMobileClient(req) && !!req.user && (await hasMenuAccessFor(req.user, 'event', 'read')));
+  const lampiranInfo = await lampiranFor(item.id, canSeePesertaLampiran);
+
   // App mobile: lokasi / jam yang dikosongkan admin dikirim sebagai "-" supaya
   // detail event menampilkan "-" (berlaku juga untuk app versi lama). Portal
   // tetap menerima nilai asli (null) agar form edit tidak ikut terisi "-".
@@ -671,6 +681,7 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
       hadirCount: null,
       checkinOpensAt: null,
       petugas,
+      ...lampiranInfo,
       // Batas pendaftaran online (countdown di app) = saat event dimulai (atau
       // sesuai registrasiTutupMenit); setelah itu registrasi walk-in di lokasi.
       // Event sukarela: tombol "Beri" aktif selama periode event → batas = event
@@ -1054,6 +1065,7 @@ eventRouter.delete('/:id', W('delete'), async (req, res) => {
   // Cleanup files (best-effort, tidak block kalau gagal)
   await deleteContentHero('event', before.id).catch(() => {});
   await deleteEventQris(before.id).catch(() => {});
+  await deleteEventLampiranDir(before.id).catch(() => {});
   audit(req, {
     action: 'DELETE',
     resource: 'event',
@@ -1063,6 +1075,9 @@ eventRouter.delete('/:id', W('delete'), async (req, res) => {
   });
   res.status(204).end();
 });
+
+// Lampiran event (2026-12) — kelola di Portal (Role Access Event).
+eventRouter.use('/:id/lampiran', eventLampiranRouter);
 
 // ============================================================
 //  Image uploads — hero + QRIS

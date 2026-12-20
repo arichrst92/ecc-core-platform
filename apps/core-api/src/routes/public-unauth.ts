@@ -11,6 +11,7 @@
  *
  * Mount di app.ts sebagai `/public/*`.
  */
+import { lampiranFor } from '../lib/event-lampiran.js';
 import { resolvePenggembalaan } from '../lib/penggembalaan.js';
 import { appLinks, appRules, appTexts } from '../lib/app-rules.js';
 import { Router } from 'express';
@@ -964,6 +965,8 @@ publicUnauthRouter.get('/event/:id', publicBrowseLimiter, async (req, res) => {
       pesertaCount: row._count.partisipasi,
       ...(giving ? { givingOpensAt: giving.opensAt.toISOString(), givingClosesAt: giving.closesAt.toISOString() } : {}),
       ...attendanceInfo(row, tzOr(row.cabang?.timezone), (await hadirCountByEvent([row.id])).get(row.id) ?? 0),
+      // Lampiran umum saja (khusus peserta → hanya jumlahnya).
+      ...(await lampiranFor(row.id, false)),
       viewCount: row.viewCount + 1,
     },
   });

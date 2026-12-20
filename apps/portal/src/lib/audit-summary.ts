@@ -88,6 +88,7 @@ export const RESOURCE_LABEL: Record<string, string> = {
   event: 'event',
   event_donation: 'pembayaran / pemberian sukarela event',
   event_pelayanan: 'pelayanan event',
+  event_lampiran: 'lampiran event',
   event_pelayanan_petugas: 'petugas pelayanan event',
   local_business: 'usaha jemaat',
   jemaat_relasi: 'hubungan keluarga',

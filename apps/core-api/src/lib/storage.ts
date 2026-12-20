@@ -623,3 +623,32 @@ export async function deleteCatatanImage(jemaatId: string, url: string): Promise
     if (err.code !== 'ENOENT') throw err;
   }
 }
+
+// =====================================================
+//  Lampiran event (2026-12) — file apa adanya, nama acak
+// =====================================================
+// Layout: event-lampiran/{event-uuid}/{file-uuid}-{rand}.{ext}
+
+export async function saveEventLampiran(eventId: string, fileId: string, ext: string, buffer: Buffer): Promise<string> {
+  const dir = path.join(UPLOADS_DIR, 'event-lampiran', eventId);
+  await ensureDir(dir);
+  const filename = `${fileId}-${crypto.randomBytes(8).toString('hex')}.${ext}`;
+  await fs.writeFile(path.join(dir, filename), buffer);
+  return `${PUBLIC_UPLOADS_PREFIX}/event-lampiran/${eventId}/${filename}`;
+}
+
+export async function deleteEventLampiran(fileUrl: string): Promise<void> {
+  const rel = fileUrl.replace(/\?.*$/, '').replace(new RegExp(`^${PUBLIC_UPLOADS_PREFIX}/`), '');
+  if (!rel.startsWith('event-lampiran/') || rel.includes('..')) return;
+  try {
+    await fs.unlink(path.join(UPLOADS_DIR, rel));
+  } catch (err: any) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+}
+
+/** Hapus seluruh folder lampiran satu event (event dihapus). */
+export async function deleteEventLampiranDir(eventId: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}$/i.test(eventId)) return;
+  await fs.rm(path.join(UPLOADS_DIR, 'event-lampiran', eventId), { recursive: true, force: true });
+}

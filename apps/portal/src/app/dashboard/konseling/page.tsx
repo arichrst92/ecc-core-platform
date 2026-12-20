@@ -582,7 +582,25 @@ function ProfilKonselor() {
   });
   const [edit, setEdit] = useState<Konselor | null>(null);
   const [q, setQ] = useState('');
-  const rows = (list.data?.data ?? []).filter((k) => !q || `${k.namaLengkap} ${k.profil?.namaGelar ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  // Saringan (2026-12): cabang, profesi, bidang keahlian.
+  const [cabangF, setCabangF] = useState('');
+  const [profesiF, setProfesiF] = useState('');
+  const [bidangF, setBidangF] = useState('');
+  const all = list.data?.data ?? [];
+  const cabangOpts = [...new Set(all.map((k) => k.cabang).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+  const profesiOpts = [...new Set(all.map((k) => k.profil?.profesi?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+  const bidangOpts = [...new Map(all.flatMap((k) => k.profil?.bidang ?? []).map((b) => [b.id, b.nama])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const NONE = '__NONE__';
+  const rows = all.filter((k) => {
+    if (q && !`${k.namaLengkap} ${k.profil?.namaGelar ?? ''}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (cabangF && (cabangF === NONE ? !!k.cabang : k.cabang !== cabangF)) return false;
+    const prof = k.profil?.profesi?.trim() ?? '';
+    if (profesiF && (profesiF === NONE ? !!prof : prof !== profesiF)) return false;
+    if (bidangF && (bidangF === NONE ? (k.profil?.bidang.length ?? 0) > 0 : !k.profil?.bidang.some((b) => b.id === bidangF))) return false;
+    return true;
+  });
+  const filtered = !!(q || cabangF || profesiF || bidangF);
+  const sel = 'h-9 px-2 border border-neutral-300 rounded-lg text-sm bg-white min-w-0';
   return (
     <div className="bg-white border border-neutral-200 rounded-xl p-4 space-y-3">
       <div className="flex flex-wrap items-start gap-2">
@@ -601,12 +619,64 @@ function ProfilKonselor() {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari konselor" className="flex-1 py-1.5 text-sm outline-none" />
         </div>
       </div>
+      {all.length ? (
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <select value={cabangF} onChange={(e) => setCabangF(e.target.value)} className={sel}>
+              <option value="">Semua cabang</option>
+              {cabangOpts.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              {all.some((k) => !k.cabang) ? <option value={NONE}>Tanpa cabang</option> : null}
+            </select>
+            <select value={profesiF} onChange={(e) => setProfesiF(e.target.value)} className={sel}>
+              <option value="">Semua profesi</option>
+              {profesiOpts.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+              {all.some((k) => !k.profil?.profesi?.trim()) ? <option value={NONE}>Belum diisi profesinya</option> : null}
+            </select>
+            <select value={bidangF} onChange={(e) => setBidangF(e.target.value)} className={sel}>
+              <option value="">Semua bidang keahlian</option>
+              {bidangOpts.map(([id, nama]) => (
+                <option key={id} value={id}>
+                  {nama}
+                </option>
+              ))}
+              {all.some((k) => !(k.profil?.bidang.length ?? 0)) ? <option value={NONE}>Belum ada bidang keahlian</option> : null}
+            </select>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-neutral-500">
+            <span>
+              {rows.length} dari {all.length} konselor
+            </span>
+            {filtered ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQ('');
+                  setCabangF('');
+                  setProfesiF('');
+                  setBidangF('');
+                }}
+                className="text-brand-600 hover:underline"
+              >
+                Hapus filter
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {list.isLoading ? (
         <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
       ) : list.data && !list.data.meta.configured ? (
         <p className="text-sm text-amber-700">Atur dulu pelayanan konselor di atas.</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-neutral-500">Belum ada konselor.</p>
+        <p className="text-sm text-neutral-500">{filtered ? 'Tidak ada konselor yang cocok dengan filter.' : 'Belum ada konselor.'}</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {rows.map((k) => {

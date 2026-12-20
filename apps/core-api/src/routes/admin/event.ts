@@ -709,6 +709,7 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
       canSeePeserta: canSeePesertaLampiran,
       checkedIn,
       loggedIn: !!req.user,
+      registered: familyParticipationsCount > 0,
     });
   }
 

@@ -11,7 +11,8 @@
  */
 import { prisma } from '@ecc/database';
 import { eventEndsAt, eventStartsAt } from './event-time.js';
-import { instantInTzLabel } from './tz.js';
+import { calendarDateOf, instantInTzLabel } from './tz.js';
+import { type CheckinCfg, checkinBounds, hhmmToMin } from './self-checkin.js';
 
 export type EventMode = 'OFFLINE' | 'ONLINE' | 'HYBRID';
 export type OnlineStatus = 'OPEN' | 'NOT_YET' | 'ENDED' | 'NEED_CHECKIN' | 'LOCKED';
@@ -27,6 +28,8 @@ export interface OnlineView {
   closesAt: string;
   /** Wajib self check-in sebelum link dibuka. */
   needCheckin: boolean;
+  /** Belum terdaftar (diri / keluarga) padahal event wajib daftar → daftar dulu, baru self check-in. */
+  needRegister: boolean;
   /** Kalimat siap tampil (website, app lama). */
   message: string;
 }
@@ -39,7 +42,8 @@ type Ev = {
   jamMulai: string | null;
   jamSelesai: string | null;
   butuhKehadiran: boolean;
-};
+  wajibDaftar?: boolean;
+} & CheckinCfg;
 
 export const isOnlineMode = (m: string | null | undefined) => m === 'ONLINE' || m === 'HYBRID';
 
@@ -58,14 +62,24 @@ export function buildOnlineView(
   ev: Ev,
   online: { url: string; info: string | null; visibilitas: string; bukaMenit: number } | null,
   tz: string,
-  viewer: { canSeePeserta: boolean; checkedIn: boolean; loggedIn: boolean },
+  viewer: { canSeePeserta: boolean; checkedIn: boolean; loggedIn: boolean; registered?: boolean },
   now: Date = new Date(),
 ): OnlineView | null {
   if (!isOnlineMode(ev.modeEvent) || !online) return null;
-  const opensAt = new Date(eventStartsAt(ev, tz).getTime() - online.bukaMenit * 60_000);
+  const linkOpens = new Date(eventStartsAt(ev, tz).getTime() - online.bukaMenit * 60_000);
   const closesAt = eventEndsAt(ev, tz);
   const visibilitas = online.visibilitas === 'PESERTA' ? 'PESERTA' : 'SEMUA';
   const needCheckin = ev.butuhKehadiran;
+  // Wajib check-in → link baru bisa dibuka saat self check-in sudah dibuka (jam yang ditampilkan ikut itu).
+  let opensAt = linkOpens;
+  if (needCheckin) {
+    const sm = hhmmToMin(ev.jamMulai) ?? 0;
+    let em = hhmmToMin(ev.jamSelesai) ?? 24 * 60 - 1;
+    if (!ev.tanggalSelesai && em <= sm) em = 24 * 60 - 1;
+    const b = checkinBounds(calendarDateOf(ev.tanggalMulai, tz), sm, calendarDateOf(ev.tanggalSelesai ?? ev.tanggalMulai, tz), em, tz, ev);
+    if (b.opens > opensAt) opensAt = b.opens;
+  }
+  const needRegister = needCheckin && viewer.loggedIn && !viewer.checkedIn && viewer.registered === false && ev.wajibDaftar !== false;
   let status: OnlineStatus;
   let message: string;
   if (visibilitas === 'PESERTA' && !viewer.canSeePeserta) {
@@ -79,9 +93,11 @@ export function buildOnlineView(
     message = 'Acara online sudah selesai.';
   } else if (needCheckin && !viewer.checkedIn) {
     status = 'NEED_CHECKIN';
-    message = viewer.loggedIn
-      ? 'Lakukan self check-in dulu, lalu link acara online akan muncul.'
-      : 'Masuk ke Els App dan lakukan self check-in untuk mendapatkan link acara online.';
+    message = !viewer.loggedIn
+      ? 'Masuk ke Els App, daftar, lalu lakukan self check-in untuk mendapatkan link acara online.'
+      : needRegister
+        ? 'Daftar event ini dulu, lalu lakukan self check-in — link acara online akan muncul.'
+        : 'Lakukan self check-in dulu, lalu link acara online akan muncul.';
   } else {
     status = 'OPEN';
     message = 'Link acara online sudah dibuka.';
@@ -96,6 +112,7 @@ export function buildOnlineView(
     opensAt: opensAt.toISOString(),
     closesAt: closesAt.toISOString(),
     needCheckin,
+    needRegister,
     message,
   };
 }

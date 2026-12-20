@@ -138,12 +138,12 @@ export const assignedSelect = {
 
 type AssignedRow = Prisma.PrayerRequestGetPayload<{ select: typeof assignedSelect }>;
 
-export function serializeAssigned(r: AssignedRow, base: string, legacyVoiceNote = false) {
+export function serializeAssigned(r: AssignedRow, base: string, _legacyVoiceNote = false) {
   const { jemaat, ...rest } = r;
   const { noHp, noHpKontak, ...person } = jemaat;
   return {
     // Keterangan app lama ditujukan ke jemaat peminta, bukan pendoa.
-    ...serializeMine(rest, base, false && legacyVoiceNote),
+    ...serializeMine(rest, base, false),
     canEdit: false,
     // Anonim → identitas & nomor WA tidak dikirim ke petugas.
     pengirim: r.isAnonim ? null : person,

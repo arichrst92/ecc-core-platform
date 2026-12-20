@@ -202,7 +202,7 @@ waConfigRouter.get('/email/suppressions', async (_req, res) => {
   const lists = Object.fromEntries(
     Object.entries(r.lists).map(([k, l]) => [k, { ...l, rows: l.rows.map((x) => ({ ...x, jemaat: by.get(x.email) ?? null })) }]),
   );
-  res.json({ success: true, data: { ok: r.ok, error: r.error ?? null, lists } });
+  res.json({ success: true, data: { ok: r.ok, error: r.error ?? null, lists, webhookAktif: !!process.env.SENDGRID_WEBHOOK_TOKEN } });
 });
 
 const emailSettingsSchema = z

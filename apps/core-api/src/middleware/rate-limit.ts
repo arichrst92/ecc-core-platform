@@ -179,6 +179,21 @@ export const telemetryLimiter = makeLimiter('telemetry', {
 });
 
 /**
+ * Status pengiriman email (`GET /auth/email-delivery`) — app 2.5.2 menanyakan tiap ±6 dtk
+ * selama layar menunggu kode / link terbuka. Per IP (WiFi gereja longgar).
+ */
+export const emailDeliveryLimiter = makeLimiter('email-delivery', {
+  windowMs: 15 * 60 * 1000,
+  limit: 3000,
+});
+
+/** Event Webhook SendGrid — dikirim berkelompok oleh SendGrid. */
+export const sendgridWebhookLimiter = makeLimiter('sendgrid-webhook', {
+  windowMs: 1 * 60 * 1000,
+  limit: 600,
+});
+
+/**
  * Public browse — guest mode endpoints (ibadah calendar, event, local-market,
  * cabang rekening). Mobile guest user belum login → IP-based rate limit.
  * 60/menit/IP cukup untuk pattern browse (user tap-tap tab atau filter cabang).

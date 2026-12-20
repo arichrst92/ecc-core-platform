@@ -60,6 +60,7 @@ import { meHomecellMaterialRouter } from './homecell-material.js';
 import { nameSimilarity } from '../../lib/jemaat-consolidation.js';
 import { assertOtpCooldown, consumeOtp, createOtp, otpTtlSeconds, setOtpProvider } from '../../lib/otp-store.js';
 import { sendOtpEmail } from '../../lib/sendgrid.js';
+import { guardEmailSend } from '../../lib/email-delivery.js';
 import { otpRequestLimiter, authVerifyLimiter, familySearchLimiter } from '../../middleware/rate-limit.js';
 import { BadRequest, Conflict, Forbidden, NotFound, ServiceUnavailable, Unauthorized } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
@@ -555,6 +556,7 @@ meRouter.post('/email/request-otp', otpRequestLimiter, async (req, res) => {
   if (isDisposableEmail(email)) throw BadRequest('Gunakan alamat email pribadi (bukan email sementara).');
   await assertEmailFree(jemaatId, email);
   await assertOtpCooldown({ email }, 'ADD_EMAIL');
+  const note = await guardEmailSend(email, 'verify');
   const me = await prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { namaLengkap: true } });
   const ttl = otpTtlSeconds('email');
   const { row, otp } = await createOtp({ email }, 'ADD_EMAIL', { ttlSeconds: ttl, req, jemaatId, provider: 'email' });
@@ -567,7 +569,7 @@ meRouter.post('/email/request-otp', otpRequestLimiter, async (req, res) => {
   }
   res.json({
     success: true,
-    message: 'Kode verifikasi dikirim ke email. Bila tidak ada di Inbox, cek folder Spam / Promosi.',
+    message: note ? `Kode verifikasi dikirim ke email. Bila tidak ada di Inbox, cek folder Spam / Promosi. ${note}` : 'Kode verifikasi dikirim ke email. Bila tidak ada di Inbox, cek folder Spam / Promosi.',
     data: { email, expiresIn: ttl },
   });
 });

@@ -287,7 +287,7 @@ pnpm --filter @ecc/database db:seed-test-onboarding  # 3 jemaat test`,
       {
         kind: 'p',
         text:
-          'Login flow: request OTP (WhatsApp: Resmi.ID → Fonnte) → verify → JWT access token (7d) + refresh token (365d sliding). WhatsApp gagal / dilewati (lib/wa-otp-health.ts: device Fonnte dicek tiap 2 menit; N kode tak terpakai → provider dilewati 15 menit) → kode yang sama dikirim ke email jemaat (response data.channel = email | whatsapp+email). Email: /auth/email-otp/* (kode 6 digit, 10 menit) — dipakai Portal, CKids, Els App web, dan daftar dengan email. Kode masuk sementara admin cabang (OtpPurpose ADMIN_CODE, 10 menit, sekali pakai) diterima di verify WA & email. Magic link (SendGrid, 15 menit) tetap untuk app native.',
+          'Login flow: request OTP (WhatsApp: Resmi.ID → Fonnte) → verify → JWT access token (7d) + refresh token (365d sliding). WhatsApp gagal / dilewati (lib/wa-otp-health.ts: device Fonnte dicek tiap 2 menit; N kode tak terpakai → provider dilewati 15 menit) → kode yang sama dikirim ke email jemaat (response data.channel = email | whatsapp+email). Email: /auth/email-otp/* (kode 6 digit, 10 menit) — dipakai Portal, CKids, Els App web, dan daftar dengan email. Kode masuk sementara admin cabang (OtpPurpose ADMIN_CODE, 10 menit, sekali pakai) diterima di verify WA & email. Magic link (SendGrid, 15 menit) tetap untuk app native. Email tidak sampai (2026-12, lib/email-delivery.ts): sebelum kirim kode / link dicek daftar tekan SendGrid (cache 5 menit, gagal = tetap kirim) → 422 EMAIL_UNDELIVERABLE berpesan ramah (kotak masuk penuh / blocks → entri dihapus & tetap dikirim + catatan); Event Webhook POST /webhooks/sendgrid?token=SENDGRID_WEBHOOK_TOKEN menyimpan event deferred/bounce/dropped/blocked di memori 6 jam; GET /auth/email-delivery?email= (hanya alamat yang diminta ≤ 1 jam, juga email tak terdaftar → tidak membocorkan data) dipantau app 2.5.2 (SpamHint) ±3 menit.',
       },
       {
         kind: 'table',
@@ -539,6 +539,7 @@ pm2 save && pm2 status`,
           ['WA', 'FONNTE_TOKEN', 'Fonnte device token untuk kirim WhatsApp'],
           ['Email', 'SENDGRID_API_KEY', 'SendGrid API key untuk magic link'],
           ['Email', 'EMAIL_FROM', 'Sender email (must verified di SendGrid)'],
+          ['Email', 'SENDGRID_WEBHOOK_TOKEN', 'Token Event Webhook SendGrid (/webhooks/sendgrid?token=…) — pemberitahuan email ditolak di app 2.5.2; kosong = mati'],
           ['Email', 'MAGIC_LINK_TTL_MINUTES', 'Magic link expiry (default 15)'],
           ['OTP', 'OTP_EXPIRES_SECONDS', 'OTP TTL (default 300)'],
           ['OTP', 'OTP_MAX_ATTEMPTS', 'Max wrong attempts before lock (3)'],

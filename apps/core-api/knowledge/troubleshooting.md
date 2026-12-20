@@ -18,6 +18,7 @@ summary: Indeks cepat masalah yang sering terjadi di lapangan (login, scan, rese
 | Gejala | Penyebab umum | Solusi | Panduan |
 |---|---|---|---|
 | OTP WhatsApp tidak masuk | Nomor/kode negara salah, belum terdaftar, gateway WA gangguan, jeda 60 detik | Masuk dengan email; kode masuk sementara dari Portal; cek Server Health | akun-login |
+| Email kode / link login tidak masuk | Kotak masuk penuh, alamat salah / tidak aktif, ditandai spam, ditahan penyedia email | Baca pesan merah "Email tidak sampai" di app (2.5.2) / pesan saat kirim; kosongkan Gmail lalu kirim ulang; masuk dengan WhatsApp; Portal → Message Provider → Email yang tidak sampai | akun-login |
 | "Nomor sudah dipakai jemaat lain" / "tercatat sebagai data tamu" | Akun ganda / data tamu | Portal → Jemaat → Cek Duplikat; satukan data | akun-login |
 | Mode Scanner tidak muncul | Bukan petugas scan untuk ibadah/event itu | Beri "Bisa Scan" pada petugas di ibadah/event itu | checkin-scan, peran-akses |
 | Scan ditolak "Check-in dibuka 30 menit sebelum…" | Terlalu awal | Tunggu jam buka; cek zona waktu cabang | checkin-scan |

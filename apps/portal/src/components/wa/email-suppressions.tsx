@@ -25,6 +25,8 @@ interface Data {
   ok: boolean;
   error: string | null;
   lists: Record<Kind, { ok: boolean; error?: string; rows: Row[] }>;
+  /** Event Webhook SendGrid aktif (env SENDGRID_WEBHOOK_TOKEN) → app 2.5.2 memberi tahu jemaat saat email ditolak. */
+  webhookAktif?: boolean;
 }
 
 const KINDS: { k: Kind; label: string; hint: string; Icon: typeof MailX; tone: string }[] = [
@@ -60,8 +62,15 @@ export function EmailSuppressions() {
         <div className="flex-1 min-w-0">
           <h2 className="font-semibold text-neutral-900">Email yang tidak sampai</h2>
           <p className="text-xs text-neutral-500">
-            Daftar dari SendGrid: alamat yang pental, diblokir, dilaporkan spam, atau tidak valid — beserta pesan dari server penerima. Alamat di sini tidak dikirimi email lagi.
+            Daftar dari SendGrid: alamat yang pental, diblokir, dilaporkan spam, atau tidak valid — beserta pesan dari server penerima. Saat jemaat meminta kode / link masuk ke alamat di sini, Els App langsung memberi tahu alasannya dengan bahasa sehari-hari (kotak masuk penuh → dicoba kirim ulang).
           </p>
+          {d ? (
+            <p className={`text-xs mt-1 ${d.webhookAktif ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {d.webhookAktif
+                ? 'Pemberitahuan langsung aktif: email yang ditolak setelah terkirim (mis. kotak masuk penuh) ikut diberitahukan di app.'
+                : 'Pemberitahuan langsung belum aktif: isi SENDGRID_WEBHOOK_TOKEN di server dan pasang Event Webhook di SendGrid.'}
+            </p>
+          ) : null}
         </div>
         <button type="button" onClick={() => q.refetch()} className="p-1.5 rounded-lg hover:bg-neutral-100 text-neutral-500" title="Cek ulang" aria-label="Cek ulang">
           <RefreshCw className={`w-4 h-4 ${q.isFetching ? 'animate-spin' : ''}`} />

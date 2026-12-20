@@ -32,6 +32,7 @@ import { chatFileRouter } from './routes/chat-file.js';
 import { keuanganReportPublicRouter } from './routes/keuangan-report-public.js';
 import { uploadRouter } from './routes/upload.js';
 import { diagnosticsRouter } from './routes/diagnostics.js';
+import { sendgridWebhookRouter } from './routes/sendgrid-webhook.js';
 import { webActionMintRouter, webActionRouter } from './routes/web-action.js';
 import { openApiSpec } from './openapi.js';
 import { UPLOADS_DIR, PUBLIC_UPLOADS_PREFIX } from './lib/storage.js';
@@ -170,6 +171,8 @@ export function createApp(): Express {
   // Diagnostics — mobile fire-and-forget error reporting. No auth.
   // Lihat docs/backend-request-diagnostics-error-endpoint.md.
   app.use('/diagnostics', diagnosticsRouter);
+  // Event Webhook SendGrid (status pengiriman email kode / link)
+  app.use('/webhooks', sendgridWebhookRouter);
 
   // Analitik anonim Els App (halaman, aktif sekarang, latency sisi app). Limiter sendiri.
   app.use('/telemetry', telemetryRouter);

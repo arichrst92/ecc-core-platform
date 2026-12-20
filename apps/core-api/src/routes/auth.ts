@@ -37,6 +37,7 @@ import {
 } from '@ecc/shared-types';
 import { randomBytes } from 'node:crypto';
 import { sendMagicLinkEmail, sendOtpEmail } from '../lib/sendgrid.js';
+import { deliveryStatusFor, guardEmailSend, markEmailRequested } from '../lib/email-delivery.js';
 import { emailSignupEnabled, enrollEmailLegacy, loadWaRuntime, otpEmailMode, skipNoHpOtp } from '../lib/wa-runtime.js';
 import {
   ENROLL_WINDOW_MS,
@@ -67,6 +68,7 @@ import { requireAuth } from '../middleware/require-auth.js';
 import { resolveJemaatAccess } from '../lib/menu-access.js';
 import {
   otpRequestLimiter,
+  emailDeliveryLimiter,
   authVerifyLimiter,
   refreshLimiter,
   registerLimiter,
@@ -687,6 +689,7 @@ authRouter.post('/register/claim-otp', registerMatchLimiter, async (req, res) =>
   );
   if (!top || top.id !== input.claimJemaatId || !top.email) throw BadRequest('Data lama tidak ditemukan.');
   await assertOtpCooldown({ email: top.email }, 'CLAIM_RECORD');
+  await guardEmailSend(top.email, 'claim');
   const ttl = otpTtlSeconds('email');
   const { row, otp } = await createOtp({ email: top.email }, 'CLAIM_RECORD', { ttlSeconds: ttl, req, jemaatId: top.id, provider: 'email' });
   try {
@@ -1449,13 +1452,29 @@ async function issueAuthResponseByJemaatId(
   };
 }
 
+const withNote = (msg: string, note: string | null) => (note ? `${msg} ${note}` : msg);
+
+/**
+ * GET /auth/email-delivery?email= — status pengiriman email yang baru diminta (app 2.5.2,
+ * layar menunggu kode / link). Hanya untuk alamat yang dikirimi ≤ 1 jam terakhir;
+ * selain itu `unknown`. Sumber: Event Webhook SendGrid (`lib/email-delivery.ts`).
+ */
+authRouter.get('/email-delivery', emailDeliveryLimiter, (req, res) => {
+  const email = String(req.query.email ?? '').trim().slice(0, 254);
+  if (!email.includes('@')) throw BadRequest('Email tidak valid.');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ success: true, data: deliveryStatusFor(email) });
+});
+
 /**
  * Kirim magic link ke jemaat aktif. Throw EMAIL_UNAVAILABLE bila pengiriman
  * gagal — server tahu email terdaftar & gagal terkirim, jadi jemaat diberi
  * tahu (bukan disuruh menunggu email yang tidak pernah datang).
  */
-async function sendMagicLinkFor(jemaat: { id: string; namaLengkap: string; email: string | null }, req: Request) {
+async function sendMagicLinkFor(jemaat: { id: string; namaLengkap: string; email: string | null }, req: Request): Promise<string | null> {
   const to = jemaat.email!;
+  // Alamat di daftar tekan SendGrid (kotak masuk penuh, tidak ada, spam) → beri tahu sekarang.
+  const note = await guardEmailSend(to, 'login');
   // Generate token: 32-byte random → 64 char hex
   const token = randomBytes(32).toString('hex');
   const ttlMinutes = Number(process.env.MAGIC_LINK_TTL_MINUTES ?? 15);
@@ -1491,6 +1510,7 @@ async function sendMagicLinkFor(jemaat: { id: string; namaLengkap: string; email
     resourceLabel: `Magic link requested for ${jemaat.namaLengkap}`,
     metadata: { email: to },
   });
+  return note;
 }
 
 /**
@@ -1503,17 +1523,20 @@ async function sendMagicLinkFor(jemaat: { id: string; namaLengkap: string; email
 authRouter.post('/email/request-magic-link', magicLinkLimiter, async (req, res) => {
   const { email } = requestMagicLinkSchema.parse(req.body);
   const jemaat = await findJemaatByEmail(email);
-  if (jemaat && jemaat.isActive && !jemaat.isTamu) await sendMagicLinkFor(jemaat, req);
-  else
+  let note: string | null = null;
+  if (jemaat && jemaat.isActive && !jemaat.isTamu) note = await sendMagicLinkFor(jemaat, req);
+  else {
+    markEmailRequested(email); // status sama dengan email terdaftar (tidak membocorkan data)
     logEmailLoginMiss(
       'magic-link',
       email,
       !jemaat ? await emailLoginMissReason(email) : !jemaat.isActive ? 'NONAKTIF' : 'TAMU',
       jemaat?.id,
     );
+  }
   res.json({
     success: true,
-    message: 'Kalau email terdaftar, link login sudah dikirim. Cek inbox Anda — bila tidak ada, cek juga folder Spam / Promosi.',
+    message: withNote('Kalau email terdaftar, link login sudah dikirim. Cek inbox Anda — bila tidak ada, cek juga folder Spam / Promosi.', note),
   });
 });
 
@@ -1569,17 +1592,20 @@ authRouter.post('/email/verify-magic-link', authVerifyLimiter, async (req, res) 
 authRouter.post('/email/resend-magic-link', magicLinkLimiter, async (req, res) => {
   const { email } = requestMagicLinkSchema.parse(req.body);
   const jemaat = await findJemaatByEmail(email);
-  if (jemaat && jemaat.isActive && !jemaat.isTamu) await sendMagicLinkFor(jemaat, req);
-  else
+  let note: string | null = null;
+  if (jemaat && jemaat.isActive && !jemaat.isTamu) note = await sendMagicLinkFor(jemaat, req);
+  else {
+    markEmailRequested(email); // status sama dengan email terdaftar (tidak membocorkan data)
     logEmailLoginMiss(
       'magic-link',
       email,
       !jemaat ? await emailLoginMissReason(email) : !jemaat.isActive ? 'NONAKTIF' : 'TAMU',
       jemaat?.id,
     );
+  }
   res.json({
     success: true,
-    message: 'Link login baru sudah dikirim. Cek inbox Anda — bila tidak ada, cek juga folder Spam / Promosi.',
+    message: withNote('Link login baru sudah dikirim. Cek inbox Anda — bila tidak ada, cek juga folder Spam / Promosi.', note),
   });
 });
 
@@ -1604,6 +1630,7 @@ authRouter.post('/email-otp/request', otpRequestLimiter, async (req, res) => {
   } else {
     const j = await findJemaatByEmail(email);
     if (!j || !j.isActive || j.isTamu) {
+      markEmailRequested(email);
       logEmailLoginMiss('email-otp', email, !j ? await emailLoginMissReason(email) : !j.isActive ? 'NONAKTIF' : 'TAMU', j?.id);
       return res.json({ success: true, message: 'Kalau email terdaftar, kode OTP sudah dikirim.', data: { channel: 'email' } });
     }
@@ -1619,6 +1646,7 @@ authRouter.post('/email-otp/request', otpRequestLimiter, async (req, res) => {
     }
   }
   await assertOtpCooldown({ email }, purpose);
+  const note = await guardEmailSend(email, purpose === 'ENROLLMENT_EMAIL' ? 'signup' : 'login');
   const ttl = otpTtlSeconds('email');
   const { row, otp } = await createOtp({ email }, purpose, { ttlSeconds: ttl, req, jemaatId, provider: 'email' });
   try {
@@ -1641,7 +1669,7 @@ authRouter.post('/email-otp/request', otpRequestLimiter, async (req, res) => {
   }
   res.json({
     success: true,
-    message: 'Kode OTP sudah dikirim ke email Anda. Bila tidak ada di Inbox, cek folder Spam / Promosi.',
+    message: withNote('Kode OTP sudah dikirim ke email Anda. Bila tidak ada di Inbox, cek folder Spam / Promosi.', note),
     data: { channel: 'email', expiresIn: ttl },
   });
 });

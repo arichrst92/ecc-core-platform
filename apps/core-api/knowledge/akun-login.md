@@ -15,6 +15,7 @@ summary: Cara masuk app & Portal (OTP WA, email, kode sementara dari admin), pen
 - Nomor HP disimpan format internasional (+62…, +65…); pengguna boleh mengetik 08…, 62…, +62….
 
 ## Masuk ke Portal & CKids web
+- **Email kode / link tidak sampai (2026-12)**: sebelum mengirim, server memeriksa daftar SendGrid. Kotak masuk **penuh** → alamat dibuka lagi dan email tetap dikirim dengan catatan "pastikan ruang penyimpanan cukup"; alamat **tidak ada / tidak valid / ditandai spam** → langsung muncul pesan alasannya (mis. "Alamat email ini tidak ditemukan… Anda juga bisa masuk dengan WhatsApp"). Penolakan yang datang setelah terkirim (mis. Gmail "out of storage space") → app 2.5.2 mengganti kotak "cek folder Spam" menjadi kotak merah **Email tidak sampai** beserta alasan, ±3 menit setelah kirim (butuh Event Webhook SendGrid). App ≤ 2.5.1 hanya mendapat pesan saat mengirim. Solusi: kosongkan Gmail/Google Drive lalu kirim ulang, perbaiki alamat, atau masuk dengan WhatsApp / kode admin. Admin melihat daftarnya di Portal → Message Provider → Email → **Email yang tidak sampai**.
 - Tab **WhatsApp | Email** → kode 6 digit. Kode email berlaku **10 menit** (cek Spam/Promosi).
 - WhatsApp gangguan → server otomatis mengirim kode ke email (bila ada) dan halaman login memberi tahu; bila tetap gagal muncul tombol "Masuk dengan email".
 - **Kode masuk sementara** (jalan terakhir): admin cabang membuka Portal → detail jemaat → tombol *Kode masuk sementara* → 6 digit, **berlaku 10 menit, sekali pakai**, tercatat di Audit Log. Jemaat mengetiknya di kolom kode yang sama.

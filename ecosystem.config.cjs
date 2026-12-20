@@ -68,6 +68,8 @@ const sharedEnv = {
   YOUTUBE_API_KEY: process.env.YOUTUBE_API_KEY,
   // Expo push (2.5.2) — access token untuk "Enhanced push security" (opsional; wajib bila keamanan itu dinyalakan di Expo).
   EXPO_ACCESS_TOKEN: process.env.EXPO_ACCESS_TOKEN,
+  // Event Webhook SendGrid (status email kode / link ditolak) — `POST /webhooks/sendgrid?token=`.
+  SENDGRID_WEBHOOK_TOKEN: process.env.SENDGRID_WEBHOOK_TOKEN,
   NODE_ENV: process.env.NODE_ENV || 'production',
   DATABASE_URL: process.env.DATABASE_URL,
   JWT_SECRET: process.env.JWT_SECRET,

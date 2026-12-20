@@ -182,7 +182,7 @@ pnpm --filter @ecc/database db:seed-test-onboarding  # 3 jemaat test`,
       {
         kind: 'callout',
         variant: 'warning',
-        text: 'prisma migrate dev DILARANG di repo ini. Kolom diagnostics_error_event.fingerprint adalah generated column di DB tapi di schema dideklarasikan String? biasa → migrate dev mendeteksi drift, gagal ("column fingerprint is a generated column"), dan menghasilkan SQL normalisasi berbahaya (DROP DEFAULT uuid, RenameIndex). Workflow: edit schema → tulis migration.sql manual → db:migrate:deploy → db:generate. Kalau migrate dev sempat gagal: hapus folder migration-nya + DELETE FROM _prisma_migrations WHERE migration_name = ... sebelum retry.',
+        text: 'Grup error di Portal Diagnostics (2026-12) memakai kunci md5(error_name:pesan dinormalkan — UUID/URL/hex/angka diganti) yang dihitung di query (routes/admin/diagnostics.ts NORM_MSG / GROUP_KEY), bukan kolom fingerprint; detail menerima kunci baru maupun fingerprint lama; unduhan /error-events/export?format=md|csv (maks 200 grup, tanpa no HP). ' + 'prisma migrate dev DILARANG di repo ini. Kolom diagnostics_error_event.fingerprint adalah generated column di DB tapi di schema dideklarasikan String? biasa → migrate dev mendeteksi drift, gagal ("column fingerprint is a generated column"), dan menghasilkan SQL normalisasi berbahaya (DROP DEFAULT uuid, RenameIndex). Workflow: edit schema → tulis migration.sql manual → db:migrate:deploy → db:generate. Kalau migrate dev sempat gagal: hapus folder migration-nya + DELETE FROM _prisma_migrations WHERE migration_name = ... sebelum retry.',
       },
       {
         kind: 'mermaid',

@@ -986,6 +986,7 @@ export const SECTIONS: Section[] = [
           'Announcement: penerima hanya jemaat yang sudah aktif di Els App ("Semua pemakai Els App").',
           'Badge baru: permintaan bergabung group, pengajuan group baru, homecell dengan titik lokasi salah.',
           'Developer Tools → Diagnostics → Tulisan di App: ubah label Els App 2.5.1+ tanpa build (lihat Developer Tools).',
+          'Developer Tools → Diagnostics → Laporan error: kartu ringkasan (kejadian, jenis error, pengguna terdampak, error baru, platform terbanyak), grafik kejadian per hari, sebaran platform & versi app, dan tabel error (kejadian serupa yang hanya beda angka / id / URL digabung jadi satu). Tombol Unduh: ringkasan .md (per jenis error dengan contoh pesan, stack & langkah terakhir — cocok dikirim ke developer) atau tabel .csv; maks 200 jenis teratas, tanpa nomor HP pengguna.',
           'Unduhan: Manual Els App (PDF) diperbarui untuk 2.5.1 — juga dibuka dari Profil → User Manual di app.',
         ],
       },

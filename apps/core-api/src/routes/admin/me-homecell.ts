@@ -185,7 +185,7 @@ async function assertLeaderOf(req: Request, homecellId: string) {
 
 meHomecellRouter.get('/', async (req, res) => {
   const jemaatId = me(req).jemaatId;
-  const [jemaat, managed, memberships, pending] = await Promise.all([
+  const [jemaat, managed, membershipsAll, pending] = await Promise.all([
     prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { cabang: { select: { id: true, nama: true } } } }),
     prisma.homecell.findMany({
       where: { picJemaatId: jemaatId, isActive: true },
@@ -202,6 +202,10 @@ meHomecellRouter.get('/', async (req, res) => {
       select: { id: true, createdAt: true, pesan: true, homecell: { select: { id: true, nama: true } } },
     }),
   ]);
+  // PIC yang juga tercatat anggota homecell yang sama → cukup di `managed` (tidak tampil dobel
+  // di Profil / halaman Homecell, semua versi app).
+  const managedIds = new Set(managed.map((h) => h.id));
+  const memberships = membershipsAll.filter((m) => !managedIds.has(m.homecell.id));
   const status = await myStatusMap(jemaatId);
   // Pertemuan berikutnya per homecell (untuk kartu Homecell di beranda/profil).
   const hcIds = [...managed.map((h) => h.id), ...memberships.map((m) => m.homecell.id)];

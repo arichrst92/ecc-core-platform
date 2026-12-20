@@ -2365,7 +2365,10 @@ eventRouter.get('/:idOrSlug/peserta/mine-and-family', async (req, res) => {
         count: tambahan.length,
         total: sum(tambahan),
         totalConfirmed: sum(tambahan.filter((d) => d.status === 'BAYAR')),
-        pending: tambahan.filter((d) => d.status === 'MENUNGGU_VERIFIKASI').length,
+        // Semua pemberian yang menunggu verifikasi (pemberian pertama + tambahan) — app semua
+        // versi menulis "N menunggu verifikasi" di samping "Memberi N kali" (dulu hanya
+        // tambahan → 2 pemberian menunggu tampil "1 menunggu verifikasi").
+        pending: riwayat.filter((d) => d.status === 'MENUNGGU_VERIFIKASI').length,
       },
       // Total yang diberikan = semua pemberian non-batal.
       totalDiberikan: riwayat.filter((d) => d.status !== 'BATAL').reduce((a, d) => a + Number(d.nominalBayar), 0),

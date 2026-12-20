@@ -470,6 +470,7 @@ function PrayerDetail({ id, onDeleted }: { id: string; onDeleted: () => void }) 
             <div className="mt-3 rounded-lg bg-white border border-brand-200 p-3">
               <div className="text-xs font-semibold text-neutral-700 flex flex-wrap items-center gap-1 mb-2">
                 <Mic className="w-3.5 h-3.5 text-brand-600" /> Voice note dari pendoa{p.petugas ? ` (${p.petugas.namaLengkap})` : ''} untuk jemaat
+                <AppVersionBadge compact />
                 {p.voiceNote.durasi ? <span className="font-normal text-neutral-500">· {fmtDur(p.voiceNote.durasi)}</span> : null}
               </div>
               <audio key={p.voiceNote.url} controls preload="none" src={p.voiceNote.url} className="w-full h-10" />

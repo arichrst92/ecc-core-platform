@@ -54,6 +54,7 @@ import { DonationsSection } from '@/components/event/donations-section';
 import { UploadHint } from '@/components/upload/upload-hint';
 import { DuplicateEventButton } from '@/components/event/duplicate-event-button';
 import { EventLampiranTab } from '@/components/event/event-lampiran-tab';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 
 /** "15 menit sebelum mulai s.d. 30 menit setelah selesai" sesuai jendela event ini. */
 function checkinWindowText(e: { checkinBukaMenit?: number | null; checkinTutupMenit?: number | null; checkinTutupAcuan?: string | null }) {
@@ -639,11 +640,11 @@ export default function EventDetailPage() {
       <div className="min-w-0">
       {/* Tab bagian — Peserta · Pembayaran · Pelayanan & Volunteer · Ulasan */}
       {(() => {
-        const items: { key: typeof tab; label: string; Icon: typeof Users; badge?: number; warn?: boolean; show: boolean; needsFill?: boolean }[] = [
+        const items: { key: typeof tab; label: string; Icon: typeof Users; badge?: number; warn?: boolean; show: boolean; needsFill?: boolean; appNext?: boolean }[] = [
           { key: 'peserta', label: 'Peserta', Icon: Users, badge: e.pesertaCount, show: true },
           { key: 'pembayaran', label: 'Pembayaran', Icon: Receipt, badge: statusCount.MENUNGGU_VERIFIKASI ?? 0, warn: true, show: isPaid },
           { key: 'pelayanan', label: 'Pelayanan & Volunteer', Icon: HandHeart, show: e.butuhKehadiran, needsFill: pelayananPerluDiisi },
-          { key: 'lampiran', label: 'Lampiran', Icon: Paperclip, badge: e.lampiran?.length ?? 0, show: true },
+          { key: 'lampiran', label: 'Lampiran', Icon: Paperclip, badge: e.lampiran?.length ?? 0, show: true, appNext: true },
           { key: 'formulir', label: 'Formulir', Icon: ClipboardList, show: true },
           { key: 'ulasan', label: 'Ulasan', Icon: Star, show: true },
           { key: 'visual', label: 'Visualisasi Daftar & Absen', Icon: BarChart3, show: true },
@@ -676,6 +677,7 @@ export default function EventDetailPage() {
                     <x.Icon className="w-3.5 h-3.5" />
                   </span>
                   {x.label}
+                  {x.appNext ? <AppVersionBadge compact /> : null}
                   {x.needsFill ? <NeedsFillBadge label="Perlu diisi" hint={pelayananHint} /> : null}
                   {x.badge ? (
                     <span

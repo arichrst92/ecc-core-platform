@@ -1061,7 +1061,7 @@ export const SECTIONS: Section[] = [
         kind: 'bullet',
         title: 'Penanda ungu "Els App 2.5.2"',
         items: [
-          'Menu atau bagian Portal bertanda ungu "Els App 2.5.2" (ikon HP) = fitur yang bagian jemaatnya baru ada di Els App 2.5.2: Kabar Jemaat, profil konselor di app, voice note prayer request, push notifikasi, dan chat. Portal sudah bisa dipakai, tetapi jemaat dengan app lama belum bisa memakai / melihatnya sampai memperbarui.',
+          'Menu atau bagian Portal bertanda ungu "Els App 2.5.2" (ikon HP) = fitur yang bagian jemaatnya baru ada di Els App 2.5.2: Kabar Jemaat, profil konselor di app, voice note doa dari pendoa, push notifikasi, chat, lampiran event (tab Lampiran), dan jenis event Online / Hybrid (link acara online). Portal sudah bisa dipakai, tetapi jemaat dengan app lama belum bisa memakai / melihatnya sampai memperbarui.',
           'Penanda hilang sendiri setelah versi 2.5.2 dipublikasikan untuk Android dan iOS di menu App Versions.',
         ],
       },

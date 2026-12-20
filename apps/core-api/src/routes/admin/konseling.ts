@@ -13,6 +13,7 @@
  *   DELETE /bidang/:bid            hapus (lepas dari konselor)
  *   GET   /konselor                konselor saat ini + profil (gelar, profesi, bidang)
  *   PUT   /konselor/:jemaatId/profil { namaGelar?, profesi?, bidangIds[], tampilDiApp?, tampilCabangIds? }
+ *   PUT   /konselor/:jemaatId/tampil { tampilDiApp } — saklar cepat di kartu konselor (cakupan cabang tidak berubah)
  *   GET   /:id                   detail
  *   PATCH /:id/assign            { konselorId }
  *   POST  /:id/cancel            { alasan }
@@ -318,6 +319,32 @@ konselingRouter.put('/konselor/:jemaatId/profil', W, async (req, res) => {
     after: view(after),
   });
   res.json({ success: true, data: view(after) });
+});
+
+// Saklar cepat "Tampil ke jemaat" (kartu konselor Portal) — hanya tampilDiApp, data profil lain tidak disentuh.
+konselingRouter.put('/konselor/:jemaatId/tampil', W, async (req, res) => {
+  const jemaatId = String(req.params.jemaatId ?? '');
+  if (!UUID_RE.test(jemaatId)) throw NotFound('Konselor tidak ditemukan');
+  const { tampilDiApp } = z.object({ tampilDiApp: z.boolean() }).parse(req.body ?? {});
+  const w = await konselorPelayananWhere();
+  const ok = w && (await prisma.jemaat.count({ where: { id: jemaatId, jemaatPelayanan: { some: w } } })) > 0;
+  if (!ok) throw BadRequest('Jemaat ini bukan konselor. Tambahkan ke pelayanan konselor dulu.');
+  const before = await prisma.konselorProfil.findUnique({ where: { jemaatId }, select: { tampilDiApp: true, namaGelar: true } });
+  const after = await prisma.konselorProfil.upsert({
+    where: { jemaatId },
+    create: { jemaatId, tampilDiApp },
+    update: { tampilDiApp },
+    select: { tampilDiApp: true, tampilCabangIds: true, namaGelar: true },
+  });
+  audit(req, {
+    action: 'UPDATE',
+    resource: 'konselor-profil',
+    resourceId: jemaatId,
+    resourceLabel: `Profil konselor ${after.namaGelar ?? ''} — ${tampilDiApp ? 'tampil ke jemaat' : 'disembunyikan dari jemaat'}`.trim(),
+    before: { tampilDiApp: before?.tampilDiApp ?? false },
+    after: { tampilDiApp },
+  });
+  res.json({ success: true, data: { tampilDiApp: after.tampilDiApp, tampilCabangIds: after.tampilCabangIds } });
 });
 
 // ------------------------------------------------------------------ per permintaan

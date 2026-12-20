@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { AlertTriangle, CalendarClock, Eye, EyeOff, HeartHandshake, Loader2, Lock, Mail, Phone, Plus, Search, Settings2, Trash2, UserCheck, X, Inbox } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Eye, EyeOff, HeartHandshake, Loader2, Lock, Mail, Pencil, Phone, Plus, Search, Settings2, Tags, Trash2, UserCheck, X, Inbox } from 'lucide-react';
 import { PersonaTabs } from '@/components/ui/persona-tabs';
 import { KONSELING_STATUS_LABEL } from '@ecc/shared-types';
 import { apiClient } from '@/lib/api-client';
@@ -459,12 +459,44 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 type MinOpt = { id: string; nama: string; roles: { id: string; nama: string }[] };
 type Cfg = { pelayananId: string; pelayananRoleId: string | null; pelayanan?: string; peran?: string | null };
 
+// Pengaturan konselor dipecah per bagian (2026-12) supaya halaman tidak memanjang ke bawah.
+type SetTab = 'profil' | 'sumber' | 'bidang';
+const SET_TABS: { k: SetTab; label: string; sub: string; Icon: typeof UserCheck }[] = [
+  { k: 'profil', label: 'Profil konselor', sub: 'Gelar, profesi, keahlian & tampil ke jemaat', Icon: UserCheck },
+  { k: 'sumber', label: 'Sumber konselor', sub: 'Pelayanan yang menjadi konselor', Icon: Settings2 },
+  { k: 'bidang', label: 'Bidang keahlian', sub: 'Daftar keahlian yang bisa dipilih', Icon: Tags },
+];
+
 function Pengaturan() {
+  const [sub, setSub] = useState<SetTab>('profil');
   return (
-    <div className="space-y-4">
-      <SumberKonselor />
-      <ProfilKonselor />
-      <BidangKeahlian />
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-neutral-100 rounded-xl p-1" role="tablist">
+        {SET_TABS.map((t) => {
+          const on = sub === t.k;
+          return (
+            <button
+              key={t.k}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setSub(t.k)}
+              className={`min-w-0 rounded-lg px-2 py-2 sm:px-3 sm:py-2.5 text-left flex items-center gap-2 transition ${on ? 'bg-white shadow-sm' : 'hover:bg-white/60'}`}
+            >
+              <span
+                className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${on ? 'bg-gradient-to-br from-brand-500 to-brand-700 text-white' : 'bg-white text-neutral-500'}`}
+              >
+                <t.Icon className="w-3.5 h-3.5" />
+              </span>
+              <span className="min-w-0">
+                <span className={`block text-xs sm:text-sm font-semibold leading-tight ${on ? 'text-neutral-900' : 'text-neutral-600'}`}>{t.label}</span>
+                <span className="hidden md:block text-[11px] text-neutral-500 truncate">{t.sub}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {sub === 'profil' ? <ProfilKonselor onSetup={() => setSub('sumber')} /> : sub === 'sumber' ? <SumberKonselor /> : <BidangKeahlian />}
     </div>
   );
 }
@@ -488,9 +520,9 @@ function SumberKonselor() {
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
-    <div className="bg-white border border-neutral-200 rounded-xl p-4 space-y-4">
+    <div className="bg-white border border-neutral-200 rounded-xl p-3 sm:p-4 space-y-4">
       <div className="flex items-start gap-2">
-        <Settings2 className="w-5 h-5 text-brand-500 mt-0.5" />
+        <Settings2 className="w-5 h-5 text-brand-500 mt-0.5 shrink-0" />
         <div>
           <h2 className="font-semibold text-neutral-900">Konselor diambil dari pelayanan</h2>
           <p className="text-sm text-neutral-500">
@@ -503,19 +535,19 @@ function SumberKonselor() {
         {items.length === 0 ? <p className="text-sm text-neutral-500">Belum ada pelayanan konselor.</p> : null}
         {items.map((i, idx) => (
           <div key={`${i.pelayananId}:${i.pelayananRoleId ?? ''}`} className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 py-2">
-            <HeartHandshake className="w-4 h-4 text-brand-500" />
-            <span className="flex-1 text-sm">
+            <HeartHandshake className="w-4 h-4 text-brand-500 shrink-0" />
+            <span className="flex-1 min-w-0 text-sm break-words">
               <b>{i.pelayanan ?? pm.get(i.pelayananId)?.nama ?? 'Pelayanan'}</b> ·{' '}
               {i.pelayananRoleId ? i.peran ?? pm.get(i.pelayananId)?.roles.find((r) => r.id === i.pelayananRoleId)?.nama ?? 'Peran' : 'Semua peran'}
             </span>
-            <button onClick={() => setDraft(items.filter((_, j) => j !== idx))} className="p-1 text-neutral-400 hover:text-red-600">
+            <button onClick={() => setDraft(items.filter((_, j) => j !== idx))} className="p-1 text-neutral-400 hover:text-red-600 shrink-0">
               <Trash2 className="w-4 h-4" />
             </button>
           </div>
         ))}
       </div>
       <div className="flex flex-wrap gap-2 items-center lg:max-w-3xl">
-        <select value={pel} onChange={(e) => { setPel(e.target.value); setRole(''); }} className="flex-1 min-w-[180px] px-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white">
+        <select value={pel} onChange={(e) => { setPel(e.target.value); setRole(''); }} className="flex-1 min-w-[150px] px-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white">
           <option value="">Pilih pelayanan…</option>
           {(opts.data ?? []).map((p) => (
             <option key={p.id} value={p.id}>
@@ -523,7 +555,7 @@ function SumberKonselor() {
             </option>
           ))}
         </select>
-        <select value={role} onChange={(e) => setRole(e.target.value)} disabled={!pel} className="flex-1 min-w-[160px] px-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white disabled:opacity-50">
+        <select value={role} onChange={(e) => setRole(e.target.value)} disabled={!pel} className="flex-1 min-w-[140px] px-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white disabled:opacity-50">
           <option value="">Semua peran</option>
           {(pm.get(pel)?.roles ?? []).map((r) => (
             <option key={r.id} value={r.id}>
@@ -575,13 +607,31 @@ type Konselor = {
 const useBidang = () =>
   useQuery({ queryKey: ['konseling', 'bidang'], queryFn: async () => (await apiClient.get<{ data: Bidang[] }>('/admin/konseling/bidang')).data.data });
 
-function ProfilKonselor() {
+function ProfilKonselor({ onSetup }: { onSetup?: () => void }) {
   const list = useQuery({
     queryKey: ['konseling', 'konselor'],
     queryFn: async () => (await apiClient.get<{ data: Konselor[]; meta: { configured: boolean } }>('/admin/konseling/konselor')).data,
   });
+  const qc = useQueryClient();
   const [edit, setEdit] = useState<Konselor | null>(null);
   const [q, setQ] = useState('');
+  const [tampilF, setTampilF] = useState<'' | 'ya' | 'tidak'>('');
+  // Saklar cepat "Tampil ke jemaat" di kartu (tanpa membuka jendela profil).
+  const toggle = useMutation({
+    mutationFn: async (v: { id: string; tampilDiApp: boolean }) => apiClient.put(`/admin/konseling/konselor/${v.id}/tampil`, { tampilDiApp: v.tampilDiApp }),
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: ['konseling', 'konselor'] });
+      const prev = qc.getQueryData<{ data: Konselor[]; meta: { configured: boolean } }>(['konseling', 'konselor']);
+      if (prev) qc.setQueryData(['konseling', 'konselor'], { ...prev, data: prev.data.map((k) => (k.id === v.id ? { ...k, tampilDiApp: v.tampilDiApp } : k)) });
+      return { prev };
+    },
+    onError: (e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['konseling', 'konselor'], ctx.prev);
+      toast.error(errMsg(e));
+    },
+    onSuccess: (_r, v) => toast.success(v.tampilDiApp ? 'Ditampilkan ke jemaat' : 'Disembunyikan dari jemaat'),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['konseling', 'konselor'] }),
+  });
   // Saringan (2026-12): cabang, profesi, bidang keahlian.
   const [cabangF, setCabangF] = useState('');
   const [profesiF, setProfesiF] = useState('');
@@ -597,31 +647,37 @@ function ProfilKonselor() {
     const prof = k.profil?.profesi?.trim() ?? '';
     if (profesiF && (profesiF === NONE ? !!prof : prof !== profesiF)) return false;
     if (bidangF && (bidangF === NONE ? (k.profil?.bidang.length ?? 0) > 0 : !k.profil?.bidang.some((b) => b.id === bidangF))) return false;
+    if (tampilF && (tampilF === 'ya') !== k.tampilDiApp) return false;
     return true;
   });
-  const filtered = !!(q || cabangF || profesiF || bidangF);
+  const filtered = !!(q || cabangF || profesiF || bidangF || tampilF);
+  const nTampil = all.filter((k) => k.tampilDiApp).length;
   const sel = 'h-9 px-2 border border-neutral-300 rounded-lg text-sm bg-white min-w-0';
   return (
-    <div className="bg-white border border-neutral-200 rounded-xl p-4 space-y-3">
-      <div className="flex flex-wrap items-start gap-2">
-        <UserCheck className="w-5 h-5 text-brand-500 mt-0.5" />
+    <div className="bg-white border border-neutral-200 rounded-xl p-3 sm:p-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex-1 min-w-[200px]">
           <h2 className="font-semibold text-neutral-900 flex flex-wrap items-center gap-2">
             Profil konselor <AppVersionBadge />
           </h2>
-          <p className="text-sm text-neutral-500">
-            Nama bergelar, profesi, dan bidang keahlian tampil saat menugaskan konselor dan di Els App (detail pengajuan jemaat). Foto memakai foto profil jemaat.
-            Konselor bertanda <b>Tampil ke jemaat</b> muncul sebagai informasi di form pengajuan konseling, hanya untuk jemaat di cabang cakupannya.
+          <p className="text-xs text-neutral-500">
+            Klik kartu untuk mengisi gelar, profesi & keahlian. Saklar <b>Tampil ke jemaat</b> = muncul di form pengajuan Els App (hanya informasi).
+            {all.length ? ` ${nTampil} dari ${all.length} ditampilkan.` : ''}
           </p>
         </div>
         <div className="flex items-center gap-1.5 border border-neutral-300 rounded-lg px-2 w-full sm:w-56">
-          <Search className="w-4 h-4 text-neutral-400" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari konselor" className="flex-1 py-1.5 text-sm outline-none" />
+          <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari konselor" className="flex-1 min-w-0 py-1.5 text-sm outline-none" />
         </div>
       </div>
       {all.length ? (
         <div className="space-y-1.5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <select value={tampilF} onChange={(e) => setTampilF(e.target.value as '' | 'ya' | 'tidak')} className={sel}>
+              <option value="">Semua (tampil / tidak)</option>
+              <option value="ya">Tampil ke jemaat</option>
+              <option value="tidak">Tidak ditampilkan</option>
+            </select>
             <select value={cabangF} onChange={(e) => setCabangF(e.target.value)} className={sel}>
               <option value="">Semua cabang</option>
               {cabangOpts.map((c) => (
@@ -662,6 +718,7 @@ function ProfilKonselor() {
                   setCabangF('');
                   setProfesiF('');
                   setBidangF('');
+                  setTampilF('');
                 }}
                 className="text-brand-600 hover:underline"
               >
@@ -674,49 +731,65 @@ function ProfilKonselor() {
       {list.isLoading ? (
         <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
       ) : list.data && !list.data.meta.configured ? (
-        <p className="text-sm text-amber-700">Atur dulu pelayanan konselor di atas.</p>
+        <p className="text-sm text-amber-700">
+          Belum ada sumber konselor.{' '}
+          {onSetup ? (
+            <button type="button" onClick={onSetup} className="font-semibold underline">
+              Atur Sumber konselor
+            </button>
+          ) : null}
+        </p>
       ) : rows.length === 0 ? (
         <p className="text-sm text-neutral-500">{filtered ? 'Tidak ada konselor yang cocok dengan filter.' : 'Belum ada konselor.'}</p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2">
           {rows.map((k) => {
             const lengkap = !!(k.profil?.namaGelar && k.profil?.profesi && k.profil.bidang.length);
             return (
-              <button key={k.id} onClick={() => setEdit(k)} className="text-left border border-neutral-200 rounded-lg p-3 hover:border-brand-300 hover:bg-brand-50/30">
-                <div className="flex items-start gap-3">
+              <div key={k.id} className="border border-neutral-200 rounded-lg hover:border-brand-300 transition flex flex-col">
+                <button type="button" onClick={() => setEdit(k)} className="text-left p-3 flex items-start gap-3 flex-1 min-w-0 rounded-t-lg hover:bg-brand-50/30">
                   {k.fotoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={k.fotoUrl} alt="" className="w-11 h-11 rounded-full object-cover shrink-0" />
+                    <img src={k.fotoUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
                   ) : (
-                    <div className="w-11 h-11 rounded-full bg-brand-50 text-brand-700 flex items-center justify-center font-semibold shrink-0">{k.namaLengkap.slice(0, 1)}</div>
+                    <div className="w-10 h-10 rounded-full bg-brand-50 text-brand-700 flex items-center justify-center font-semibold shrink-0">{k.namaLengkap.slice(0, 1)}</div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-neutral-900 text-sm">{k.profil?.namaGelar || k.namaLengkap}</div>
-                    <div className="text-xs text-neutral-500">{[k.profil?.profesi, k.cabang].filter(Boolean).join(' · ') || '—'}</div>
+                    <div className="font-semibold text-neutral-900 text-sm break-words [overflow-wrap:anywhere]">{k.profil?.namaGelar || k.namaLengkap}</div>
+                    <div className="text-xs text-neutral-500 truncate">{[k.profil?.profesi, k.cabang].filter(Boolean).join(' · ') || '—'}</div>
                     {k.profil?.bidang.length ? (
                       <div className="flex flex-wrap gap-1 mt-1.5">
-                        {k.profil.bidang.map((b) => (
+                        {k.profil.bidang.slice(0, 4).map((b) => (
                           <span key={b.id} className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700">
                             {b.nama}
                           </span>
                         ))}
+                        {k.profil.bidang.length > 4 ? <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-neutral-100 text-neutral-500">+{k.profil.bidang.length - 4}</span> : null}
                       </div>
                     ) : null}
-                    <div className="mt-1.5">
-                      {k.tampilDiApp ? (
-                        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                          <Eye className="w-3 h-3" /> Tampil ke jemaat · {k.tampilCabangIds.length ? `${k.tampilCabangIds.length} cabang` : 'semua cabang'}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded-full bg-neutral-100 text-neutral-500">
-                          <EyeOff className="w-3 h-3" /> Tidak ditampilkan ke jemaat
-                        </span>
-                      )}
-                    </div>
                     {!lengkap ? <div className="text-[11px] text-amber-700 mt-1">Profil belum lengkap — klik untuk mengisi</div> : null}
                   </div>
+                  <Pencil className="w-3.5 h-3.5 text-neutral-300 shrink-0 mt-1" />
+                </button>
+                {/* Saklar cepat Tampil ke jemaat */}
+                <div className="border-t border-neutral-100 px-3 py-2 flex items-center gap-2">
+                  {k.tampilDiApp ? <Eye className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 text-neutral-400 shrink-0" />}
+                  <span className={`flex-1 min-w-0 text-xs truncate ${k.tampilDiApp ? 'text-emerald-700 font-semibold' : 'text-neutral-500'}`}>
+                    {k.tampilDiApp ? `Tampil ke jemaat · ${k.tampilCabangIds.length ? `${k.tampilCabangIds.length} cabang` : 'semua cabang'}` : 'Tidak ditampilkan ke jemaat'}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={k.tampilDiApp}
+                    aria-label={`Tampil ke jemaat: ${k.profil?.namaGelar || k.namaLengkap}`}
+                    disabled={toggle.isPending && toggle.variables?.id === k.id}
+                    onClick={() => toggle.mutate({ id: k.id, tampilDiApp: !k.tampilDiApp })}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-60 ${k.tampilDiApp ? 'bg-emerald-500' : 'bg-neutral-300'}`}
+                  >
+                    <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${k.tampilDiApp ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                  </button>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -934,9 +1007,9 @@ function BidangKeahlian() {
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
-    <div className="bg-white border border-neutral-200 rounded-xl p-4 space-y-3">
+    <div className="bg-white border border-neutral-200 rounded-xl p-3 sm:p-4 space-y-3">
       <div className="flex items-start gap-2">
-        <HeartHandshake className="w-5 h-5 text-brand-500 mt-0.5" />
+        <Tags className="w-5 h-5 text-brand-500 mt-0.5 shrink-0" />
         <div>
           <h2 className="font-semibold text-neutral-900">Bidang keahlian</h2>
           <p className="text-sm text-neutral-500">Daftar baku yang dicentang di profil konselor. Bidang nonaktif tidak tampil di app & pilihan baru.</p>
@@ -951,12 +1024,12 @@ function BidangKeahlian() {
           }}
           maxLength={100}
           placeholder="Bidang baru, mis. Konseling Pranikah"
-          className="flex-1 px-3 py-1.5 border border-neutral-300 rounded-lg text-sm"
+          className="flex-1 min-w-0 px-3 py-1.5 border border-neutral-300 rounded-lg text-sm"
         />
         <button
           disabled={nama.trim().length < 2 || add.isPending}
           onClick={() => add.mutate()}
-          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-brand-300 text-brand-700 text-sm font-semibold disabled:opacity-40"
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-brand-300 text-brand-700 text-sm font-semibold disabled:opacity-40 shrink-0"
         >
           <Plus className="w-4 h-4" /> Tambah
         </button>
@@ -985,7 +1058,7 @@ function BidangKeahlian() {
                     setEditId(b.id);
                     setEditNama(b.nama);
                   }}
-                  className={`flex-1 text-left text-sm ${b.isActive ? 'text-neutral-900' : 'text-neutral-400 line-through'}`}
+                  className={`flex-1 min-w-0 text-left text-sm break-words ${b.isActive ? 'text-neutral-900' : 'text-neutral-400 line-through'}`}
                   title="Klik untuk mengganti nama"
                 >
                   {b.nama}

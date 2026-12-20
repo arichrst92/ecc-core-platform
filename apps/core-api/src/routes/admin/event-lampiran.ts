@@ -25,7 +25,7 @@ async function loadEvent(req: Request, level: 'read' | 'write') {
 }
 
 const metaSchema = z.object({
-  nama: z.string().trim().min(2, 'Nama lampiran minimal 2 karakter').max(200),
+  nama: z.string({ required_error: 'Judul lampiran wajib diisi.' }).trim().min(2, 'Judul lampiran wajib diisi (minimal 2 karakter).').max(200),
   deskripsi: z.string().trim().max(1000).optional().nullable(),
   visibilitas: z.enum(LAMPIRAN_VISIBILITAS).optional(),
 });
@@ -41,7 +41,8 @@ eventLampiranRouter.post('/', flexMaterialUpload(), async (req, res) => {
   if (!req.file) throw BadRequest('File wajib diunggah.');
   const body = req.body ?? {};
   const meta = metaSchema.parse({
-    nama: body.nama || (req.file.originalname ?? '').replace(/\.[^.]+$/, '').slice(0, 200),
+    // Judul wajib diisi admin (tidak diambil dari nama file).
+    nama: typeof body.nama === 'string' ? body.nama : '',
     deskripsi: body.deskripsi || null,
     visibilitas: body.visibilitas || 'SEMUA',
   });

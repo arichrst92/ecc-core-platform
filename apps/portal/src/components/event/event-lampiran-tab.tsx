@@ -124,44 +124,71 @@ export function EventLampiranTab({ eventId, canWrite }: { eventId: string; canWr
     qc.invalidateQueries({ queryKey: ['event', 'detail', eventId] });
   };
 
-  // Form unggah
+  // Form unggah — banyak file sekaligus; tiap file WAJIB diberi judul oleh admin.
+  type Draft = { key: string; file: File; nama: string; deskripsi: string; vis: Visibilitas; error?: string };
   const fileRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [nama, setNama] = useState('');
-  const [deskripsi, setDeskripsi] = useState('');
-  const [vis, setVis] = useState<Visibilitas>('SEMUA');
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [showErr, setShowErr] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<Lampiran | null>(null);
   const [deleting, setDeleting] = useState<Lampiran | null>(null);
+  const sisa = Math.max(0, max - rows.length);
 
-  function pick(f: File | undefined | null) {
-    if (!f) return;
-    if (f.size > MAX_MB * 1024 * 1024) return setErr(`File terlalu besar. Maksimal ${MAX_MB} MB.`);
-    setErr(null);
-    setFile(f);
-    if (!nama.trim()) setNama(f.name.replace(/\.[^.]+$/, '').slice(0, 200));
+  function pick(list: FileList | null | undefined) {
+    if (!list?.length) return;
+    const tooBig: string[] = [];
+    const add: Draft[] = [];
+    for (const f of Array.from(list)) {
+      if (f.size > MAX_MB * 1024 * 1024) {
+        tooBig.push(f.name);
+        continue;
+      }
+      add.push({ key: `${f.name}-${f.size}-${Math.random().toString(36).slice(2)}`, file: f, nama: '', deskripsi: '', vis: 'SEMUA' });
+    }
+    const room = sisa - drafts.length;
+    const msgs: string[] = [];
+    if (tooBig.length) msgs.push(`Lebih dari ${MAX_MB} MB, dilewati: ${tooBig.join(', ')}.`);
+    if (add.length > room) msgs.push(`Maksimal ${max} lampiran per event — hanya ${Math.max(0, room)} file yang bisa ditambahkan.`);
+    setErr(msgs.length ? msgs.join(' ') : null);
+    setDrafts((d) => [...d, ...add.slice(0, Math.max(0, room))]);
+    if (fileRef.current) fileRef.current.value = '';
   }
 
-  const upload = useMutation({
-    mutationFn: async () => {
-      const fd = new FormData();
-      fd.append('nama', nama.trim());
-      fd.append('deskripsi', deskripsi.trim());
-      fd.append('visibilitas', vis);
-      fd.append('file', file!);
-      return apiClient.post(`/admin/event/${eventId}/lampiran`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-    },
-    onSuccess: () => {
-      toast.success('Lampiran diunggah');
-      setFile(null);
-      setNama('');
-      setDeskripsi('');
-      setVis('SEMUA');
-      if (fileRef.current) fileRef.current.value = '';
+  const patchDraft = (key: string, p: Partial<Draft>) => setDrafts((d) => d.map((x) => (x.key === key ? { ...x, ...p, error: undefined } : x)));
+  const removeDraft = (key: string) => setDrafts((d) => d.filter((x) => x.key !== key));
+
+  async function submitAll() {
+    if (!drafts.length) return setErr('Pilih file dulu.');
+    if (drafts.some((d) => d.nama.trim().length < 2)) {
+      setShowErr(true);
+      return setErr('Setiap file wajib diberi judul (minimal 2 karakter).');
+    }
+    setErr(null);
+    setUploading(true);
+    let ok = 0;
+    // Satu per satu (server menerima 1 file per permintaan) — yang gagal tetap di daftar dengan pesannya.
+    for (const d of drafts) {
+      try {
+        const fd = new FormData();
+        fd.append('nama', d.nama.trim());
+        fd.append('deskripsi', d.deskripsi.trim());
+        fd.append('visibilitas', d.vis);
+        fd.append('file', d.file);
+        await apiClient.post(`/admin/event/${eventId}/lampiran`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        ok++;
+        setDrafts((cur) => cur.filter((x) => x.key !== d.key));
+      } catch (e: any) {
+        setDrafts((cur) => cur.map((x) => (x.key === d.key ? { ...x, error: errMsg(e, 'Gagal mengunggah') } : x)));
+      }
+    }
+    setUploading(false);
+    setShowErr(false);
+    if (ok) {
+      toast.success(`${ok} lampiran diunggah`);
       refresh();
-    },
-    onError: (e: any) => setErr(errMsg(e, 'Gagal mengunggah lampiran')),
-  });
+    }
+  }
 
   const reorder = useMutation({
     mutationFn: async (ids: string[]) => apiClient.put(`/admin/event/${eventId}/lampiran/urutan`, { ids }),
@@ -187,13 +214,6 @@ export function EventLampiranTab({ eventId, canWrite }: { eventId: string; canWr
     reorder.mutate(ids);
   }
 
-  function submit() {
-    if (!file) return setErr('Pilih file dulu.');
-    if (nama.trim().length < 2) return setErr('Nama lampiran minimal 2 karakter.');
-    setErr(null);
-    upload.mutate();
-  }
-
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-xl border border-neutral-200 p-4">
@@ -212,53 +232,82 @@ export function EventLampiranTab({ eventId, canWrite }: { eventId: string; canWr
           </div>
         </div>
 
-        {canWrite && rows.length < max ? (
+        {canWrite && sisa > 0 ? (
           <div className="mt-4 space-y-3 border-t border-neutral-100 pt-4">
             <div
-              onClick={() => fileRef.current?.click()}
+              onClick={() => !uploading && fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                pick(e.dataTransfer.files?.[0]);
+                if (!uploading) pick(e.dataTransfer.files);
               }}
               className="cursor-pointer border-2 border-dashed border-neutral-300 hover:border-brand-400 rounded-lg p-4 text-center text-sm text-neutral-600"
             >
               <Upload className="w-5 h-5 mx-auto mb-1 text-neutral-400" />
-              {file ? (
-                <span className="font-medium text-neutral-800 break-all">
-                  {file.name} · {fmtSize(file.size)}
-                </span>
-              ) : (
-                'Klik atau tarik file ke sini'
-              )}
-              <input ref={fileRef} type="file" accept={ACCEPT} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+              Klik atau tarik file ke sini — boleh beberapa file sekaligus
+              <span className="block text-xs text-neutral-400 mt-0.5">Sisa {sisa - drafts.length} dari {max} lampiran</span>
+              <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => pick(e.target.files)} />
             </div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <label className="block">
-                <span className="text-xs font-semibold text-neutral-600">Nama lampiran</span>
-                <input className={inputCls} value={nama} maxLength={200} onChange={(e) => setNama(e.target.value)} placeholder="mis. Rundown acara" />
-              </label>
-              <label className="block">
-                <span className="text-xs font-semibold text-neutral-600">Keterangan (opsional)</span>
-                <input className={inputCls} value={deskripsi} maxLength={1000} onChange={(e) => setDeskripsi(e.target.value)} />
-              </label>
-            </div>
-            <div>
-              <span className="text-xs font-semibold text-neutral-600">Bisa dilihat oleh</span>
-              <div className="mt-1">
-                <VisPicker value={vis} onChange={setVis} />
-              </div>
-            </div>
+
+            {drafts.map((d, i) => {
+              const Icon = fileIconFor(d.file.type || '');
+              const noTitle = showErr && d.nama.trim().length < 2;
+              return (
+                <div key={d.key} className={`rounded-lg border p-3 space-y-3 ${d.error ? 'border-red-300 bg-red-50/40' : 'border-neutral-200 bg-neutral-50/60'}`}>
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-md bg-gradient-to-br from-brand-500 to-brand-700 text-white inline-flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <span className="flex-1 min-w-0 text-sm text-neutral-700 break-all">
+                      <span className="font-semibold">File {i + 1}:</span> {d.file.name} · {fmtSize(d.file.size)}
+                    </span>
+                    <button title="Batal" disabled={uploading} onClick={() => removeDraft(d.key)} className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-200 disabled:opacity-40">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="text-xs font-semibold text-neutral-600">
+                        Judul lampiran <span className="text-red-500">*</span>
+                      </span>
+                      <input
+                        className={`${inputCls} ${noTitle ? 'border-red-400 ring-1 ring-red-300' : ''}`}
+                        value={d.nama}
+                        maxLength={200}
+                        disabled={uploading}
+                        onChange={(e) => patchDraft(d.key, { nama: e.target.value })}
+                        placeholder="mis. Rundown acara"
+                      />
+                      {noTitle ? <span className="text-xs text-red-600">Judul wajib diisi.</span> : null}
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-semibold text-neutral-600">Keterangan (opsional)</span>
+                      <input className={inputCls} value={d.deskripsi} maxLength={1000} disabled={uploading} onChange={(e) => patchDraft(d.key, { deskripsi: e.target.value })} />
+                    </label>
+                  </div>
+                  <div>
+                    <span className="text-xs font-semibold text-neutral-600">Bisa dilihat oleh</span>
+                    <div className="mt-1">
+                      <VisPicker value={d.vis} onChange={(v) => patchDraft(d.key, { vis: v })} />
+                    </div>
+                  </div>
+                  {d.error ? <p className="text-sm text-red-600">{d.error}</p> : null}
+                </div>
+              );
+            })}
+
             {err ? <p className="text-sm text-red-600">{err}</p> : null}
-            <div className="flex justify-end">
-              <button
-                onClick={submit}
-                disabled={upload.isPending}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white text-sm font-semibold disabled:opacity-60"
-              >
-                <Upload className="w-4 h-4" /> {upload.isPending ? 'Mengunggah…' : 'Unggah lampiran'}
-              </button>
-            </div>
+            {drafts.length ? (
+              <div className="flex justify-end">
+                <button
+                  onClick={() => void submitAll()}
+                  disabled={uploading}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white text-sm font-semibold disabled:opacity-60"
+                >
+                  <Upload className="w-4 h-4" /> {uploading ? 'Mengunggah…' : `Unggah ${drafts.length} lampiran`}
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -359,7 +408,7 @@ function EditModal({ eventId, row, onClose, onSaved }: { eventId: string; row: L
             </button>
           </div>
           <label className="block">
-            <span className="text-xs font-semibold text-neutral-600">Nama lampiran</span>
+            <span className="text-xs font-semibold text-neutral-600">Judul lampiran <span className="text-red-500">*</span></span>
             <input className={inputCls} value={nama} maxLength={200} onChange={(e) => setNama(e.target.value)} />
           </label>
           <label className="block">
@@ -378,7 +427,7 @@ function EditModal({ eventId, row, onClose, onSaved }: { eventId: string; row: L
               Batal
             </button>
             <button
-              onClick={() => (nama.trim().length < 2 ? setErr('Nama lampiran minimal 2 karakter.') : save.mutate())}
+              onClick={() => (nama.trim().length < 2 ? setErr('Judul lampiran wajib diisi (minimal 2 karakter).') : save.mutate())}
               disabled={save.isPending}
               className="px-4 py-2 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white text-sm font-semibold disabled:opacity-60"
             >

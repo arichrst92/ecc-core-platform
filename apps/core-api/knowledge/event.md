@@ -101,7 +101,7 @@ Aturan sama di app, website, dan Portal (oleh peserta sendiri):
 - Koordinator pelayanan (pemegang otoritas cabang) juga bisa mengatur petugas event cabangnya dari app.
 
 ## Lampiran event (2026-12)
-- Portal → detail event → tab **Lampiran**: unggah rundown, brosur, peta, materi (PDF, gambar, Word, Excel, PowerPoint, teks; maks 20 MB per file, maks 20 file), beri nama & keterangan, atur urutan.
+- Portal → detail event → tab **Lampiran**: unggah rundown, brosur, peta, materi (PDF, gambar, Word, Excel, PowerPoint, teks; maks 20 MB per file, maks 20 file). Boleh memilih beberapa file sekaligus; **setiap file wajib diberi judul** oleh admin (keterangan opsional). Urutan bisa diatur.
 - Tiap file punya pilihan **Bisa dilihat oleh**: *Semua yang bisa melihat event* (juga website publik bila event publik) atau *Hanya peserta terdaftar* (terdaftar untuk diri sendiri / keluarga dan belum batal, atau pelayan event).
 - Jemaat melihatnya di detail event Els App **2.5.2** (tab **Lampiran**) dan Els App web; app 2.5.1 ke bawah belum menampilkan lampiran → minta update. Website event juga menampilkan lampiran umum.
 - Yang belum terdaftar melihat tulisan "N lampiran khusus peserta" — daftar event untuk membukanya.

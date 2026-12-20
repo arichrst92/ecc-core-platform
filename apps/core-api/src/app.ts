@@ -30,6 +30,7 @@ import { worshipMediaRouter } from './routes/worship-media.js';
 import { prayerVoiceRouter } from './routes/prayer-voice.js';
 import { chatFileRouter } from './routes/chat-file.js';
 import { keuanganReportPublicRouter } from './routes/keuangan-report-public.js';
+import { ckidsBookPublicRouter } from './routes/ckids-book-public.js';
 import { uploadRouter } from './routes/upload.js';
 import { diagnosticsRouter } from './routes/diagnostics.js';
 import { sendgridWebhookRouter } from './routes/sendgrid-webhook.js';
@@ -156,6 +157,7 @@ export function createApp(): Express {
   app.use('/public/report', reportPublicRouter);
   // Catatan Keuangan — PDF laporan (link bertanda tangan 10 menit, khusus anggota dompet).
   app.use('/public/keuangan-report', keuanganReportPublicRouter);
+  app.use('/public/ckids-book', ckidsBookPublicRouter);
   app.use('/public/backup', publicBackupRouter);
   // Mode tamu: cari homecell & minta bergabung (tanpa akun).
   app.use('/public/homecell', publicHomecellRouter);

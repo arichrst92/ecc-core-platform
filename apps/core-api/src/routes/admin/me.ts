@@ -60,6 +60,7 @@ import { meHomecellMaterialRouter } from './homecell-material.js';
 import { nameSimilarity } from '../../lib/jemaat-consolidation.js';
 import { assertOtpCooldown, consumeOtp, createOtp, otpTtlSeconds, setOtpProvider } from '../../lib/otp-store.js';
 import { sendOtpEmail } from '../../lib/sendgrid.js';
+import { CKIDS_BOOK_TTL_SEC, computeCkidsBook, createCkidsBookToken } from '../../lib/ckids-book.js';
 import { guardEmailSend } from '../../lib/email-delivery.js';
 import { otpRequestLimiter, authVerifyLimiter, familySearchLimiter } from '../../middleware/rate-limit.js';
 import { BadRequest, Conflict, Forbidden, NotFound, ServiceUnavailable, Unauthorized } from '../../lib/errors.js';
@@ -70,6 +71,7 @@ import { thumbUrl } from '../../lib/image-thumb.js';
 import { eventPelayanRows, ibadahHadirRows } from '../../lib/pelayan-hadir.js';
 import { ibadahServingKeys } from '../../lib/pelayan-autohadir.js';
 import { audit } from '../../lib/audit.js';
+import { apiBase } from '../../lib/worship.js';
 import { saveProfilePhoto } from '../../lib/storage.js';
 import { generateUniqueKode } from '../../lib/kode-reservasi.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
@@ -2299,7 +2301,7 @@ const CHILD_RELASI = ['Anak Laki-Laki', 'Anak Perempuan', 'Anak'];
  * Per backend-request-ckids-spouse-children.md (2026-10-12): sebelumnya hanya
  * relasi langsung → akun pasangan yg tidak menambahkan anak dapat [] / 403.
  */
-async function getMyChildrenIds(parentJemaatId: string): Promise<string[]> {
+export async function getMyChildrenIds(parentJemaatId: string): Promise<string[]> {
   const direct = await prisma.jemaatRelasi.findMany({
     where: {
       jemaatId: parentJemaatId,
@@ -2465,6 +2467,34 @@ meRouter.get('/children-point-history', async (req, res) => {
   const page = all.slice(start, start + limit);
   res.setHeader('Cache-Control', 'no-store');
   res.json({ success: true, data: page, meta: { hasMore: start + limit < all.length } });
+});
+
+/**
+ * GET /admin/me/children-attendance-book?jemaatId=<anakId>&tahun=2026   (Els App 2.5.2)
+ * Buku Hadir CKids: satu cap per pertemuan ibadah anak / event anak yang dihadiri, per tahun
+ * (Jan–Des, buku pertama = tahun anak terdaftar). Guard sama dengan riwayat point (anak requester).
+ */
+meRouter.get('/children-attendance-book', async (req, res) => {
+  const parentId = assertJemaatId(req);
+  const anakId = typeof req.query.jemaatId === 'string' ? req.query.jemaatId : '';
+  if (!anakId) throw BadRequest('jemaatId required');
+  if (!(await getMyChildrenIds(parentId)).includes(anakId)) throw Forbidden('jemaatId bukan anak Anda');
+  const book = await computeCkidsBook(anakId, Number(req.query.tahun) || undefined);
+  if (!book) throw NotFound('Anak tidak ditemukan');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ success: true, data: book });
+});
+
+/** POST /admin/me/children-attendance-book/link { jemaatId, tahun, lang } → URL print view (PDF) 10 menit. */
+meRouter.post('/children-attendance-book/link', async (req, res) => {
+  const parentId = assertJemaatId(req);
+  const body = (req.body ?? {}) as { jemaatId?: unknown; tahun?: unknown; lang?: unknown };
+  const anakId = typeof body.jemaatId === 'string' ? body.jemaatId : '';
+  if (!anakId) throw BadRequest('jemaatId required');
+  if (!(await getMyChildrenIds(parentId)).includes(anakId)) throw Forbidden('jemaatId bukan anak Anda');
+  const tahun = Number(body.tahun) || new Date().getFullYear();
+  const token = createCkidsBookToken({ a: anakId, j: parentId, y: tahun, l: body.lang === 'en' ? 'en' : 'id' });
+  res.json({ success: true, data: { url: `${apiBase(req)}/public/ckids-book/${token}`, expiresInSec: CKIDS_BOOK_TTL_SEC } });
 });
 
 // ============================================================

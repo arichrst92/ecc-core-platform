@@ -1595,6 +1595,10 @@ model Event {
   mapsUrl        String?   @map("maps_url") @db.Text
   // Radius self check-in (meter). NULL = boleh self check-in di mana saja.
   selfCheckinRadiusM Int?    @map("self_checkin_radius_m")
+  // Jenis event (2026-12): OFFLINE | ONLINE | HYBRID. ONLINE/HYBRID → link di
+  // EventOnline (tabel terpisah supaya link tidak ikut terkirim lewat `...event`);
+  // radius self check-in tidak dipakai.
+  modeEvent          String  @default("OFFLINE") @map("mode_event") @db.VarChar(10)
 
   // Audience scope (pola Konten)
   sinodeId String? @map("sinode_id") @db.Uuid
@@ -1685,6 +1689,7 @@ model Event {
   grantSubRoleStatus SubRoleStatus?  @relation("EventGrantSubRoleStatus", fields: [grantSubRoleStatusId], references: [id], onDelete: SetNull)
   grantedJemaatRoles JemaatRole[]    @relation("JemaatRoleSourceEvent")
   lampiran           EventLampiran[]
+  online             EventOnline?
 
   @@index([cabangId])
   @@index([sinodeId])
@@ -1717,6 +1722,22 @@ model EventLampiran {
 
   @@index([eventId, urutan])
   @@map("event_lampiran")
+}
+
+// Link acara online (2026-12). Dikirim ke jemaat hanya lewat `online` di
+// detail event: sesuai visibilitas (SEMUA / PESERTA), mulai bukaMenit sebelum
+// mulai s.d. selesai, dan — bila event mencatat kehadiran — setelah self check-in.
+model EventOnline {
+  eventId     String   @id @map("event_id") @db.Uuid
+  url         String   @db.Text
+  info        String?  @db.Text // ID meeting, passcode, petunjuk
+  visibilitas String   @default("SEMUA") @db.VarChar(10)
+  bukaMenit   Int      @default(30) @map("buka_menit")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@map("event_online")
 }
 
 enum EventTipeBayar {

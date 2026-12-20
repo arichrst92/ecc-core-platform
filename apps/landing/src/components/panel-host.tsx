@@ -28,6 +28,7 @@ import {
   FileText,
   Lock,
   Paperclip,
+  Video,
 } from 'lucide-react';
 import { Markdown } from './markdown';
 import { SeatBar } from './seat-bar';
@@ -246,6 +247,22 @@ function PanelBody({ target, open, onClose, data, state }: { target: Target; ope
             </div>
           </div>
         </PanelSection>
+        {/* Event online / hybrid (2026-12) */}
+        {d.online ? (
+          <PanelSection title={d.online.mode === 'HYBRID' ? L('Bisa diikuti online', 'Join online') : L('Acara online', 'Online event')}>
+            {d.online.status === 'OPEN' && d.online.url ? (
+              <div className="space-y-2">
+                <PanelAction href={d.online.url} Icon={Video} title={L('Gabung online', 'Join online')} sub={String(d.online.url)} />
+                {d.online.info ? <p className="text-xs text-neutral-600 whitespace-pre-line break-words">{d.online.info}</p> : null}
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 rounded-2xl bg-neutral-50 border border-neutral-200 px-4 py-3 text-xs text-neutral-600">
+                <Video className="w-4 h-4 shrink-0 text-neutral-500 mt-0.5" />
+                <span>{d.online.message}</span>
+              </div>
+            )}
+          </PanelSection>
+        ) : null}
         {d.lokasi ? <PanelAction href={mapsSearch([d.lokasi, d.cabang?.nama].filter(Boolean).join(', '))} Icon={Navigation} title={t('mk.maps')} sub={d.lokasi} /> : null}
         {d.ringkasan || d.deskripsi ? (
           <PanelSection>

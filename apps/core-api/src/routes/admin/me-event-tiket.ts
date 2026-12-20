@@ -99,6 +99,7 @@ meEventTiketRouter.get('/', async (req, res) => {
           latitude: true,
           longitude: true,
           selfCheckinRadiusM: true,
+          modeEvent: true,
           tipeBayar: true,
           nominal: true,
           isActive: true,
@@ -219,7 +220,8 @@ meEventTiketRouter.get('/', async (req, res) => {
           startAt: win.startAt,
           endAt: win.endAt,
           ...checkinRuleInfo(ev),
-          venue: venueInfo(ev.selfCheckinRadiusM, venuePoint(ev, ev.cabang)),
+          // Event online / hybrid → self check-in dari mana saja.
+          venue: venueInfo(ev.modeEvent === 'ONLINE' || ev.modeEvent === 'HYBRID' ? null : ev.selfCheckinRadiusM, venuePoint(ev, ev.cabang)),
         },
         _ended: ended,
         _finished: finished,

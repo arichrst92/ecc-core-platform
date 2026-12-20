@@ -40,7 +40,7 @@ import { kategoriKey, resolveTamu, tamuInputSchema, scanTamuInfo } from '../../l
 import { MAPS_URL_ERROR, mapsUrlToFields, radiusPointError } from '../../lib/geo.js';
 import { z } from 'zod';
 import { audit } from '../../lib/audit.js';
-import { isMobileClient } from '../../lib/client-kind.js';
+import { appAtLeast, isMobileClient } from '../../lib/client-kind.js';
 import { ageYears } from '../../lib/reservasi-window.js';
 import { sendEventExport } from '../../lib/event-export.js';
 import { eventCancelClosesAt, eventGivingWindow, eventOnlineRegClosesAt, eventRegistrationClosesAt, givingWindowError, onlineRegClosedMessage } from '../../lib/event-time.js';
@@ -85,6 +85,8 @@ import path from 'node:path';
 import { PUBLIC_UPLOADS_PREFIX, UPLOADS_DIR, deleteEventLampiranDir } from '../../lib/storage.js';
 import { eventLampiranRouter } from './event-lampiran.js';
 import { lampiranFor } from '../../lib/event-lampiran.js';
+import { buildOnlineView, familyCheckedIn, isOnlineMode, legacyOnlineBlock, loadOnline } from '../../lib/event-online.js';
+import type { EventOnlineInput } from '@ecc/shared-types';
 import { BATAL_KETERANGAN, BATAL_LABEL, rekapPendaftar } from '../../lib/event-rekap.js';
 import { buildEventRules } from '../../lib/event-rules-text.js';
 import {
@@ -254,6 +256,38 @@ async function ensureUniqueSlug(base: string, excludeId?: string): Promise<strin
     slug = `${base}-${n}`;
     if (n > 100) throw BadRequest('Tidak bisa generate slug unique');
   }
+}
+
+// ============================================================
+//  Event online / hybrid (2026-12) — link di tabel EventOnline
+// ============================================================
+
+/** Validasi kombinasi jenis event + link + kehadiran; lempar BadRequest bila salah. */
+async function assertOnlineConfig(p: {
+  eventId?: string;
+  mode: string;
+  online: EventOnlineInput | null | undefined;
+  butuhKehadiran: boolean;
+  allowSelfCheckin: boolean;
+}) {
+  if (!isOnlineMode(p.mode)) return;
+  const hasLink = p.online ? true : p.online === null ? false : p.eventId ? !!(await loadOnline(p.eventId)) : false;
+  if (!hasLink) throw BadRequest('Event online / hybrid wajib diisi link acara online.');
+  // Link baru dibuka setelah self check-in → peserta online harus bisa self check-in.
+  if (p.butuhKehadiran && !p.allowSelfCheckin) {
+    throw BadRequest('Event online / hybrid yang mencatat kehadiran wajib mengizinkan self check-in (peserta online check-in dari app sebelum link dibuka).');
+  }
+}
+
+/** Simpan link online: undefined = tidak diubah, null / mode OFFLINE = hapus. */
+async function saveOnline(eventId: string, mode: string, online: EventOnlineInput | null | undefined) {
+  if (!isOnlineMode(mode) || online === null) {
+    await prisma.eventOnline.deleteMany({ where: { eventId } });
+    return;
+  }
+  if (!online) return;
+  const data = { url: online.url, info: online.info || null, visibilitas: online.visibilitas, bukaMenit: online.bukaMenit };
+  await prisma.eventOnline.upsert({ where: { eventId }, create: { eventId, ...data }, update: data });
 }
 
 // ============================================================
@@ -661,12 +695,31 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
     (!isMobileClient(req) && !!req.user && (await hasMenuAccessFor(req.user, 'event', 'read')));
   const lampiranInfo = await lampiranFor(item.id, canSeePesertaLampiran);
 
+  // Event online / hybrid (2026-12): link hanya bila boleh & sudah waktunya (lib/event-online.ts).
+  let online: ReturnType<typeof buildOnlineView> = null;
+  let onlineConfig: Awaited<ReturnType<typeof loadOnline>> = null;
+  if (isOnlineMode(item.modeEvent)) {
+    const cfg = await loadOnline(item.id);
+    const isPortalManager = !isMobileClient(req) && canSeePesertaLampiran && !!req.user && (await isEventManager(req));
+    if (isPortalManager) onlineConfig = cfg;
+    const checkedIn =
+      isPortalManager ||
+      (req.user ? await familyCheckedIn(item.id, Array.from(await getFamilyJemaatIds(req.user.jemaatId))) : false);
+    online = buildOnlineView(item, cfg, tzOr(item.cabang?.timezone), {
+      canSeePeserta: canSeePesertaLampiran,
+      checkedIn,
+      loggedIn: !!req.user,
+    });
+  }
+
   // App mobile: lokasi / jam yang dikosongkan admin dikirim sebagai "-" supaya
   // detail event menampilkan "-" (berlaku juga untuk app versi lama). Portal
   // tetap menerima nilai asli (null) agar form edit tidak ikut terisi "-".
   const mobileDisplay = isMobileClient(req)
     ? {
-        lokasi: item.lokasi && item.lokasi.trim() ? item.lokasi : '-',
+        lokasi: item.lokasi && item.lokasi.trim() ? item.lokasi : item.modeEvent === 'ONLINE' ? 'Online' : '-',
+        // App ≤ 2.5.1 belum punya kartu "Gabung online" → info / link di deskripsi (markdown).
+        ...(online && !appAtLeast(req, '2.5.2') ? { deskripsi: `${item.deskripsi}\n\n---\n\n${legacyOnlineBlock(online)}` } : {}),
         ...(item.jamMulai ? {} : { jamMulai: '-', jamSelesai: null }),
       }
     : {};
@@ -682,6 +735,8 @@ eventRouter.get('/:idOrSlug', async (req, res) => {
       checkinOpensAt: null,
       petugas,
       ...lampiranInfo,
+      online,
+      ...(onlineConfig !== null ? { onlineConfig } : {}),
       // Batas pendaftaran online (countdown di app) = saat event dimulai (atau
       // sesuai registrasiTutupMenit); setelah itu registrasi walk-in di lokasi.
       // Event sukarela: tombol "Beri" aktif selama periode event → batas = event
@@ -776,8 +831,16 @@ eventRouter.post('/', W(), async (req, res) => {
     });
     if (pointErr) throw BadRequest(pointErr);
   }
+  const modeEvent = input.modeEvent ?? 'OFFLINE';
+  await assertOnlineConfig({
+    mode: modeEvent,
+    online: input.online,
+    butuhKehadiran: input.butuhKehadiran ?? false,
+    allowSelfCheckin: input.allowSelfCheckin ?? false,
+  });
   const created = await prisma.event.create({
     data: {
+      modeEvent,
       judul: input.judul,
       slug,
       ringkasan: input.ringkasan,
@@ -819,6 +882,7 @@ eventRouter.post('/', W(), async (req, res) => {
   });
   await saveRoleConfig(created.id, { roleRequirements: input.roleRequirements });
   await saveEventAudience(created.id, input.audiencePelayananIds, input.audiencePelayanan);
+  await saveOnline(created.id, modeEvent, input.online);
   audit(req, {
     action: 'CREATE',
     resource: 'event',
@@ -845,6 +909,7 @@ eventRouter.post('/:id/duplicate', async (req, res) => {
     include: {
       roleRequirements: true,
       audiencePelayanan: true,
+      online: true,
       pelayanan: { include: { petugas: true } },
     },
   });
@@ -873,6 +938,10 @@ eventRouter.post('/:id/duplicate', async (req, res) => {
         longitude: src.longitude,
         mapsUrl: src.mapsUrl,
         selfCheckinRadiusM: src.selfCheckinRadiusM,
+        modeEvent: src.modeEvent,
+        online: src.online
+          ? { create: { url: src.online.url, info: src.online.info, visibilitas: src.online.visibilitas, bukaMenit: src.online.bukaMenit } }
+          : undefined,
         sinodeId: src.sinodeId,
         cabangId: src.cabangId,
         tipeBayar: src.tipeBayar,
@@ -1023,6 +1092,17 @@ eventRouter.patch('/:id', W(), async (req, res) => {
     });
     if (pointErr) throw BadRequest(pointErr);
   }
+  // Jenis event & link online (2026-12).
+  const modeEvent = input.modeEvent ?? before.modeEvent;
+  await assertOnlineConfig({
+    eventId: before.id,
+    mode: modeEvent,
+    online: input.online,
+    butuhKehadiran: input.butuhKehadiran ?? before.butuhKehadiran,
+    allowSelfCheckin: input.allowSelfCheckin ?? before.allowSelfCheckin,
+  });
+  if (input.modeEvent !== undefined) data.modeEvent = input.modeEvent;
+  await saveOnline(before.id, modeEvent, input.online);
   // Role yang diberikan: undefined = tidak diubah, null = hapus.
   await saveRoleConfig(before.id, input);
   await saveEventAudience(before.id, input.audiencePelayananIds, input.audiencePelayanan);
@@ -1078,6 +1158,13 @@ eventRouter.delete('/:id', W('delete'), async (req, res) => {
 
 // Lampiran event (2026-12) — kelola di Portal (Role Access Event).
 eventRouter.use('/:id/lampiran', eventLampiranRouter);
+
+// Link online (2026-12) — dibaca form edit event di Portal.
+eventRouter.get('/:id/online', W('read'), async (req, res) => {
+  const ev = await prisma.event.findUnique({ where: { id: req.params.id }, select: { id: true, modeEvent: true } });
+  if (!ev) throw NotFound('Event tidak ditemukan');
+  res.json({ success: true, data: { modeEvent: ev.modeEvent, online: await loadOnline(ev.id) } });
+});
 
 // ============================================================
 //  Image uploads — hero + QRIS

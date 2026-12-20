@@ -39,6 +39,8 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
       kidsPoint: true,
       kidsPointVia: true,
       selfCheckinRadiusM: true,
+      modeEvent: true,
+      online: { select: { visibilitas: true, bukaMenit: true } },
       latitude: true,
       isPublic: true,
       ...CHECKIN_CFG_SELECT,
@@ -122,7 +124,8 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
     if (!ev.tanggalSelesai && em <= sm) em = 24 * 60 - 1;
     const b = checkinBounds(d0, sm, d1, em, tz, ev);
     if (ev.allowSelfCheckin) {
-      const radius = ev.selfCheckinRadiusM;
+      const online = ev.modeEvent === 'ONLINE' || ev.modeEvent === 'HYBRID';
+      const radius = online ? null : ev.selfCheckinRadiusM;
       const hasPoint = ev.latitude != null || ev.cabang?.latitude != null;
       rules.push({
         key: 'self',
@@ -183,6 +186,21 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
       judul: 'Grup sesi',
       isi: `Event ini termasuk grup sesi "${ev.grupSesi}". Satu orang hanya bisa ikut satu event dari grup sesi yang sama (mis. memilih salah satu kelas).`,
       tone: 'info',
+    });
+  }
+
+  // Acara online / hybrid (2026-12)
+  if (ev.modeEvent === 'ONLINE' || ev.modeEvent === 'HYBRID') {
+    const o = ev.online;
+    rules.push({
+      key: 'online',
+      judul: ev.modeEvent === 'HYBRID' ? 'Hybrid (di lokasi & online)' : 'Acara online',
+      isi: o
+        ? `Link acara online tampil di detail event mulai ${o.bukaMenit ? `${o.bukaMenit} menit sebelum mulai` : 'saat mulai'} sampai event selesai, untuk ${
+            o.visibilitas === 'PESERTA' ? 'peserta terdaftar saja (diri / keluarga) dan pelayan event' : 'semua yang bisa membuka event'
+          }.${ev.butuhKehadiran ? ' Peserta wajib self check-in dulu sebelum link muncul (lokasi tidak dicek).' : ''} Tombol "Gabung online" ada di Els App 2.5.2; app lama melihat link di deskripsi.`
+        : 'Link acara online belum diisi — isi di form event.',
+      tone: o ? 'info' : 'warn',
     });
   }
 

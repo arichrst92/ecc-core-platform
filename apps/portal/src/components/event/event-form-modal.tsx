@@ -48,6 +48,10 @@ export type EventFormValues = {
   kidsPointVia?: KidsPointVia[];
   /** Radius self check-in (meter). '' / null = di mana saja. */
   selfCheckinRadiusM?: number | string | null;
+  /** Jenis event (2026-12): OFFLINE | ONLINE | HYBRID. */
+  modeEvent?: EventMode;
+  /** Link online — null = hapus; undefined = tidak diubah (config belum termuat). */
+  online?: OnlineCfg | null;
   /** Jendela per event (2026-11). '' / null = aturan bawaan. */
   registrasiTutupMenit?: number | string | null;
   checkinBukaMenit?: number | string | null;
@@ -68,6 +72,9 @@ export type EventFormValues = {
 };
 
 type RoleTriple = { roleId: string; subRoleId: string | null; subRoleStatusId: string | null };
+type EventMode = 'OFFLINE' | 'ONLINE' | 'HYBRID';
+type OnlineCfg = { url: string; info: string | null; visibilitas: 'SEMUA' | 'PESERTA'; bukaMenit: number };
+const EMPTY_ONLINE: OnlineCfg = { url: '', info: '', visibilitas: 'SEMUA', bukaMenit: 30 };
 
 interface RoleOption {
   id: string;
@@ -81,6 +88,9 @@ interface EventRoleConfig {
   grantRoleId: string | null;
   grantSubRoleId: string | null;
   grantSubRoleStatusId: string | null;
+  modeEvent?: EventMode;
+  /** Hanya untuk pengelola event (Portal). */
+  onlineConfig?: OnlineCfg | null;
 }
 
 const EMPTY_TRIPLE: RoleTriple = { roleId: '', subRoleId: null, subRoleStatusId: null };
@@ -119,6 +129,7 @@ const EMPTY: EventFormValues = {
   isKidsEvent: false,
   kidsPoint: '',
   kidsPointVia: ['SCAN', 'PORTAL'],
+  modeEvent: 'OFFLINE',
   isPublished: false,
 };
 
@@ -146,6 +157,8 @@ export function EventFormModal({
   const [audPelOpen, setAudPelOpen] = useState(false);
   const [grant, setGrant] = useState<RoleTriple>(EMPTY_TRIPLE);
   const [roleConfigReady, setRoleConfigReady] = useState(false);
+  // Link online (2026-12) — dimuat dari detail event bersama konfigurasi role.
+  const [onl, setOnl] = useState<OnlineCfg>(EMPTY_ONLINE);
   const editId = isEdit ? ((defaultValues as { id?: string } | undefined)?.id ?? null) : null;
   // Universal Form (2026-12): sematan formulir untuk event ini.
   const embedCtl = useFormEmbeds('EVENT', editId);
@@ -175,12 +188,15 @@ export function EventFormModal({
       setReqs([]);
       setAudPel([]);
       setGrant(EMPTY_TRIPLE);
+      setOnl(EMPTY_ONLINE);
       setRoleConfigReady(true);
       return;
     }
     setRoleConfigReady(false);
     const d = roleConfigQ.data;
     if (!d) return;
+    setOnl(d.onlineConfig ? { ...d.onlineConfig, info: d.onlineConfig.info ?? '' } : EMPTY_ONLINE);
+    if (d.modeEvent) setValues((v) => ({ ...v, modeEvent: d.modeEvent }));
     setAudPel((d.audiencePelayanan ?? []).map((a, i) => ({ key: i + 1, id: a.pelayanan.id, minLevel: a.minLevel ?? null, cabangId: a.cabangId ?? null })));
     setReqs(
       (d.roleRequirements ?? []).map((r) => ({
@@ -237,6 +253,7 @@ export function EventFormModal({
         kidsPoint: (dv.kidsPoint as number | null | undefined) ?? '',
         kidsPointVia: (dv.kidsPointVia as KidsPointVia[] | undefined)?.length ? (dv.kidsPointVia as KidsPointVia[]) : ['SCAN', 'PORTAL'],
         selfCheckinRadiusM: (dv.selfCheckinRadiusM as number | null | undefined) ?? '',
+        modeEvent: (dv.modeEvent as EventMode | undefined) ?? 'OFFLINE',
         registrasiTutupMenit: (dv.registrasiTutupMenit as number | null | undefined) ?? '',
         checkinBukaMenit: (dv.checkinBukaMenit as number | null | undefined) ?? '',
         checkinTutupMenit: (dv.checkinTutupMenit as number | null | undefined) ?? '',
@@ -345,6 +362,22 @@ export function EventFormModal({
       kidsPoint: values.isKidsEvent ? numOrNull(values.kidsPoint) : null,
       kidsPointVia: values.isKidsEvent ? values.kidsPointVia ?? [] : [],
     };
+    const isOnline = values.modeEvent === 'ONLINE' || values.modeEvent === 'HYBRID';
+    if (isOnline && roleConfigReady && !onl.url.trim()) {
+      toast.error('Isi link acara online untuk event online / hybrid.');
+      return;
+    }
+    if (isOnline && values.butuhKehadiran && !values.allowSelfCheckin) {
+      toast.error('Event online / hybrid yang mencatat kehadiran wajib mengizinkan self check-in.');
+      return;
+    }
+    payload.modeEvent = values.modeEvent ?? 'OFFLINE';
+    delete payload.online;
+    if (roleConfigReady) {
+      payload.online = isOnline
+        ? { url: onl.url.trim(), info: (onl.info ?? '').trim() || null, visibilitas: onl.visibilitas, bukaMenit: Number(onl.bukaMenit) || 0 }
+        : null;
+    }
     if (roleConfigReady) {
       payload.roleRequirements = reqs.filter((r) => r.roleId);
       payload.audiencePelayanan = audPel.map((a) => ({ pelayananId: a.id, minLevel: a.minLevel, cabangId: a.cabangId }));
@@ -478,6 +511,46 @@ export function EventFormModal({
                   />
                 </Field>
               </div>
+              {/* Jenis event (2026-12): offline / online / hybrid + link online */}
+              <div>
+                <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-neutral-700">
+                  Jenis event <AppVersionBadge compact />
+                </span>
+                <div className="mt-1 flex flex-col sm:flex-row gap-2">
+                  <RadioCard selected={(values.modeEvent ?? 'OFFLINE') === 'OFFLINE'} title="Di lokasi" desc="Datang ke tempat acara" onClick={() => patch({ modeEvent: 'OFFLINE' })} />
+                  <RadioCard selected={values.modeEvent === 'ONLINE'} title="Online" desc="Zoom, Google Meet, YouTube Live, …" onClick={() => patch({ modeEvent: 'ONLINE' })} />
+                  <RadioCard selected={values.modeEvent === 'HYBRID'} title="Hybrid" desc="Di lokasi & bisa diikuti online" onClick={() => patch({ modeEvent: 'HYBRID' })} />
+                </div>
+              </div>
+              {values.modeEvent === 'ONLINE' || values.modeEvent === 'HYBRID' ? (
+                <div className="rounded-lg border border-brand-200 bg-brand-50/40 p-3 space-y-3">
+                  {!roleConfigReady ? <p className="text-xs text-neutral-500">Memuat link online…</p> : null}
+                  <Field label="Link acara online" required helper="Link Zoom / Google Meet / YouTube Live / lainnya (diawali https://).">
+                    <input value={onl.url} onChange={(e) => setOnl((o) => ({ ...o, url: e.target.value }))} className={inputCls} placeholder="https://zoom.us/j/…" />
+                  </Field>
+                  <Field label="Info tambahan (opsional)" helper="Mis. Meeting ID & passcode, atau petunjuk masuk. Tampil bersama link.">
+                    <textarea rows={2} value={onl.info ?? ''} maxLength={1000} onChange={(e) => setOnl((o) => ({ ...o, info: e.target.value }))} className={inputCls} placeholder="Meeting ID: 123 456 7890 · Passcode: 1234" />
+                  </Field>
+                  <div>
+                    <span className="block text-sm font-medium text-neutral-700">Link bisa dilihat oleh</span>
+                    <div className="mt-1 flex flex-col sm:flex-row gap-2">
+                      <RadioCard selected={onl.visibilitas === 'SEMUA'} title="Semua yang bisa melihat event" desc="Termasuk website bila event publik (tanpa wajib check-in)" onClick={() => setOnl((o) => ({ ...o, visibilitas: 'SEMUA' }))} />
+                      <RadioCard selected={onl.visibilitas === 'PESERTA'} title="Hanya peserta terdaftar" desc="Terdaftar (diri / keluarga) & pelayan event" onClick={() => setOnl((o) => ({ ...o, visibilitas: 'PESERTA' }))} />
+                    </div>
+                  </div>
+                  <Field label="Link mulai tampil (menit sebelum mulai)" helper="0 = saat event mulai. Link disembunyikan lagi setelah event selesai.">
+                    <input type="number" min={0} max={1440} value={onl.bukaMenit} onChange={(e) => setOnl((o) => ({ ...o, bukaMenit: e.target.value === '' ? 0 : Number(e.target.value) }))} className={`${inputCls} max-w-[140px]`} />
+                  </Field>
+                  <p className="text-[11px] text-neutral-600">
+                    Bila event mencatat kehadiran, peserta wajib <b>self check-in</b> dulu (dari mana saja — radius lokasi tidak dipakai) sebelum
+                    tombol &quot;Gabung online&quot; muncul; aktifkan Self check-in di bagian Kehadiran. Els App 2.5.2 menampilkan tombol Gabung;
+                    app lama melihat link di deskripsi event.
+                  </p>
+                  {values.butuhKehadiran && !values.allowSelfCheckin ? (
+                    <p className="text-xs text-red-600">Kehadiran dicatat tetapi self check-in belum diizinkan — peserta online tidak akan bisa membuka link.</p>
+                  ) : null}
+                </div>
+              ) : null}
               <Field label="Lokasi">
                 <input
                   value={values.lokasi ?? ''}

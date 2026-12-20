@@ -116,6 +116,27 @@ function refineGrant(
 //  Event CRUD
 // ============================================================
 
+// Event online / hybrid (2026-12). Link disimpan terpisah (EventOnline).
+export const EVENT_MODES = ['OFFLINE', 'ONLINE', 'HYBRID'] as const;
+export const eventModeSchema = z.enum(EVENT_MODES);
+export const eventOnlineInputSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .max(2000)
+    .regex(/^https?:\/\/\S+$/i, 'Link online harus diawali http:// atau https://'),
+  info: z.string().trim().max(1000).nullable().optional(),
+  visibilitas: z.enum(['SEMUA', 'PESERTA']).default('SEMUA'),
+  // Link mulai tampil N menit sebelum event mulai (0–1440).
+  bukaMenit: z.coerce.number().int().min(0).max(1440).default(30),
+});
+export type EventOnlineInput = z.infer<typeof eventOnlineInputSchema>;
+const eventOnlineFields = {
+  modeEvent: eventModeSchema.optional(),
+  // null = hapus link; undefined = tidak diubah.
+  online: eventOnlineInputSchema.nullable().optional(),
+};
+
 export const createEventSchema = z
   .object({
     judul: z.string().trim().min(3, 'Minimal 3 karakter').max(255),
@@ -148,6 +169,7 @@ export const createEventSchema = z
     mapsUrl: z.union([z.string().trim().max(2000), z.null()]).optional(),
     // Radius self check-in (meter). null/'' = boleh di mana saja.
     selfCheckinRadiusM: selfCheckinRadiusSchema,
+    ...eventOnlineFields,
 
     // Targeting — null/null = global
     sinodeId: emptyToUndefined(uuidSchema),
@@ -236,6 +258,7 @@ export const updateEventSchema = z
     mapsUrl: z.union([z.string().trim().max(2000), z.null()]).optional(),
     // Radius self check-in (meter). null/'' = boleh di mana saja.
     selfCheckinRadiusM: selfCheckinRadiusSchema,
+    ...eventOnlineFields,
     sinodeId: emptyToUndefined(uuidSchema),
     cabangId: emptyToUndefined(uuidSchema),
     tipeBayar: eventTipeBayarSchema.optional(),

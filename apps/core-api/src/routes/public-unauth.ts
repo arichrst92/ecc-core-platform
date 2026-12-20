@@ -12,6 +12,7 @@
  * Mount di app.ts sebagai `/public/*`.
  */
 import { lampiranFor } from '../lib/event-lampiran.js';
+import { buildOnlineView } from '../lib/event-online.js';
 import { resolvePenggembalaan } from '../lib/penggembalaan.js';
 import { appLinks, appRules, appTexts } from '../lib/app-rules.js';
 import { Router } from 'express';
@@ -944,6 +945,8 @@ publicUnauthRouter.get('/event/:id', publicBrowseLimiter, async (req, res) => {
       viewCount: true,
       quotaPeserta: true,
       butuhKehadiran: true,
+      modeEvent: true,
+      online: { select: { url: true, info: true, visibilitas: true, bukaMenit: true } },
       ...CHECKIN_CFG_SELECT,
       _count: { select: { partisipasi: { where: { status: { not: 'BATAL' } } } } },
       cabang: { select: { id: true, nama: true, timezone: true } },
@@ -961,7 +964,9 @@ publicUnauthRouter.get('/event/:id', publicBrowseLimiter, async (req, res) => {
   res.json({
     success: true,
     data: {
-      ...(({ _count, ...rest }) => rest)(row),
+      ...(({ _count, online: _o, ...rest }) => rest)(row),
+      // Event online (2026-12): tanpa login → link hanya bila SEMUA, sudah waktunya & tanpa wajib check-in.
+      online: buildOnlineView(row, row.online, tzOr(row.cabang?.timezone), { canSeePeserta: false, checkedIn: false, loggedIn: false }),
       pesertaCount: row._count.partisipasi,
       ...(giving ? { givingOpensAt: giving.opensAt.toISOString(), givingClosesAt: giving.closesAt.toISOString() } : {}),
       ...attendanceInfo(row, tzOr(row.cabang?.timezone), (await hadirCountByEvent([row.id])).get(row.id) ?? 0),

@@ -107,6 +107,15 @@ Aturan sama di app, website, dan Portal (oleh peserta sendiri):
 - Yang belum terdaftar melihat tulisan "N lampiran khusus peserta" — daftar event untuk membukanya.
 - Lampiran tidak ikut tersalin saat event diduplikasi.
 
+## Event online / hybrid (2026-12)
+- Form event → **Jenis event**: *Di lokasi*, *Online* (Zoom, Google Meet, YouTube Live, dll.), atau *Hybrid* (di lokasi & bisa diikuti online).
+- Online / Hybrid wajib diisi **link acara online**; opsional **info tambahan** (Meeting ID, passcode), **Link bisa dilihat oleh** (*Semua yang bisa melihat event* / *Hanya peserta terdaftar* — sama seperti lampiran), dan **link mulai tampil N menit sebelum mulai** (bawaan 30). Link disembunyikan lagi setelah event selesai.
+- Bila event **mencatat kehadiran**, peserta **wajib self check-in dulu** sebelum link muncul — menekan "Gabung online" tidak dihitung hadir. Karena itu event online/hybrid yang mencatat kehadiran wajib mengizinkan self check-in; lokasi (radius) tidak dicek untuk event online/hybrid.
+- Els App **2.5.2**: kartu **Acara online** di detail event berisi status ("Link dibuka …", "Lakukan self check-in dulu", "Khusus peserta terdaftar", "Sudah selesai") dan tombol **Gabung online** + info yang bisa disalin. App 2.5.1 ke bawah: info / link ditampilkan di bagian bawah deskripsi event.
+- Website event: link tampil hanya bila untuk semua, sudah waktunya, dan event tidak mewajibkan check-in; selain itu tampil keterangan (mis. self check-in lewat Els App).
+- Lokasi kosong pada event online tampil "Online" di app. Duplikat event ikut menyalin jenis & link online.
+- "Saya tidak melihat link Zoom" → cek: sudah terdaftar (bila khusus peserta)? sudah masuk jam buka link? sudah self check-in (bila kehadiran dicatat)? app sudah 2.5.2 (app lama: lihat bagian bawah deskripsi)?
+
 ## Notifikasi terkait event
 EVENT_REGISTERED (daftar diterima), EVENT_APPROVED (pembayaran disetujui), EVENT_CHECKED_IN (kehadiran tercatat), EVENT_PAYMENT_REJECTED (bukti ditolak + alasan), EVENT_CANCELLED_BY_ADMIN (dibatalkan admin), pengingat event.
 

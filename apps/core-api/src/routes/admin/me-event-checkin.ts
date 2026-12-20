@@ -17,7 +17,7 @@ import { audit } from '../../lib/audit.js';
 import { createNotification } from '../../lib/notification.js';
 import { sendWaIfEnabled } from '../../lib/wa-notif.js';
 import { syncEventRoleForStatus } from '../../lib/event-role.js';
-import { familyOf } from '../../lib/family.js';
+import { familyOf, relasiTampil } from '../../lib/family.js';
 import {
   CHECKIN_CFG_SELECT,
   checkinRuleInfo,
@@ -66,11 +66,14 @@ async function loadEvent(eventId: string) {
       latitude: true,
       longitude: true,
       selfCheckinRadiusM: true,
+      modeEvent: true,
       ...CHECKIN_CFG_SELECT,
       cabang: { select: { latitude: true, longitude: true, timezone: true } },
     },
   });
   if (!event) throw NotFound('Event tidak ditemukan');
+  // Event online / hybrid (2026-12): peserta online check-in dari mana saja → radius tidak dipakai.
+  if (event.modeEvent === 'ONLINE' || event.modeEvent === 'HYBRID') event.selfCheckinRadiusM = null;
   const tz = tzOr(event.cabang?.timezone);
   return { event, tz, window: eventSelfCheckinWindow(event, new Date(), tz) };
 }
@@ -92,7 +95,7 @@ async function registeredMembers(
       id: true,
       status: true,
       attendedAt: true,
-      jemaat: { select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true, isActive: true } },
+      jemaat: { select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true, isActive: true, tamuKategori: true } },
     },
   });
   const registered = parts
@@ -107,7 +110,7 @@ async function registeredMembers(
         namaLengkap: p.jemaat.namaLengkap,
         fotoUrl: p.jemaat.fotoUrl,
         isSelf: p.jemaat.id === jemaatId,
-        relasi: p.jemaat.id === jemaatId ? null : (fam.get(p.jemaat.id) ?? null),
+        relasi: p.jemaat.id === jemaatId ? null : relasiTampil(fam.get(p.jemaat.id), p.jemaat.tamuKategori),
         status: (p.status === 'HADIR' ? 'JOIN' : 'NONE') as 'JOIN' | 'NONE',
         checkedInAt: p.attendedAt,
         // Wajib bayar (berbayar / sukarela dengan minimum) & belum lunas → tidak bisa self check-in.
@@ -119,7 +122,7 @@ async function registeredMembers(
   const have = new Set(registered.map((r) => r.member.id));
   const rest = await prisma.jemaat.findMany({
     where: { id: { in: ids.filter((x) => !have.has(x)) }, isActive: true },
-    select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true },
+    select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true, tamuKategori: true },
   });
   const walkIns = rest.map((j) => ({
     participationId: null as string | null,
@@ -130,7 +133,7 @@ async function registeredMembers(
       namaLengkap: j.namaLengkap,
       fotoUrl: j.fotoUrl,
       isSelf: j.id === jemaatId,
-      relasi: j.id === jemaatId ? null : (fam.get(j.id) ?? null),
+      relasi: j.id === jemaatId ? null : relasiTampil(fam.get(j.id), j.tamuKategori),
       status: 'NONE' as 'JOIN' | 'NONE',
       checkedInAt: null as Date | null,
       disabledReason: null as string | null,

@@ -1,7 +1,7 @@
 /**
  * Sinkron Video Channel dari channel YouTube ECC (2026-12).
  *
- * - Sumber = playlist @ECCChurchChannel & @ECCWorship (+ "Semua unggahan" per channel).
+ * - Sumber = playlist @ECCChurchChannel, @ECCWorship & @eccjakarta1424 (+ "Semua unggahan" per channel).
  *   Playlist baru terdeteksi dalam keadaan NONAKTIF; admin Portal mencentang playlist
  *   yang diimpor dan memetakannya ke kategori. Video di beberapa playlist memakai
  *   kategori playlist dengan urutan terkecil.
@@ -22,6 +22,7 @@ import { logger } from './logger.js';
 export const YT_SYNC_CHANNELS = [
   { key: 'church', id: 'UCNdOfqF_of-ry2pw-iVeBpw', nama: 'ECC Church', handle: '@ECCChurchChannel' },
   { key: 'worship', id: 'UC7blP5mNb-degA_A5vD6CeQ', nama: 'ECC Worship', handle: '@ECCWorship' },
+  { key: 'jakarta', id: 'UCP79piAGvuMLrd5Z77fzuHQ', nama: 'ECC Jakarta', handle: '@eccjakarta1424' },
 ] as const;
 
 const API = 'https://www.googleapis.com/youtube/v3';
@@ -61,7 +62,7 @@ export function isoDurationSec(d: string | undefined): number {
 
 // ------------------------------------------------------------------ playlist
 
-/** Ambil daftar playlist kedua channel → upsert VideoYoutubeSource. */
+/** Ambil daftar playlist semua channel → upsert VideoYoutubeSource. */
 export async function refreshYoutubeSources(): Promise<{ total: number; baru: number }> {
   let baru = 0;
   let total = 0;

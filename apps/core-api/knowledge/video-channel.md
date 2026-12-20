@@ -27,8 +27,8 @@ summary: Menu Media di Beranda app (ECC Worship + Video Channel), cara menonton 
 - Status video: **Tayang**, **Terjadwal**, **Draft**. Filter sumber: *Sinkron YouTube* / *Ditambah manual*.
 
 ## Sinkron otomatis dari channel YouTube ECC
-Tab **Sinkron YouTube** di Portal → Video Channel. Sumber: **@ECCChurchChannel** dan **@ECCWorship**.
-- **Muat playlist** menampilkan semua playlist kedua channel (+ "Semua unggahan" per channel untuk video di luar playlist). Playlist baru selalu **nonaktif** sampai dicentang.
+Tab **Sinkron YouTube** di Portal → Video Channel. Sumber: **@ECCChurchChannel**, **@ECCWorship**, dan **@eccjakarta1424** (ECC Jakarta).
+- **Muat playlist** menampilkan semua playlist ketiga channel (+ "Semua unggahan" per channel untuk video di luar playlist). Playlist baru selalu **nonaktif** sampai dicentang.
 - Centang playlist yang mau diimpor dan pilih **kategorinya** (atau "Kategori baru: nama playlist"; mencentang tanpa kategori otomatis membuat kategori bernama playlist). Mengganti kategori playlist ikut memindahkan video yang sudah diimpor dari playlist itu.
 - **Urutan playlist = prioritas**: video yang ada di beberapa playlist masuk kategori playlist paling atas.
 - Sinkron berjalan **otomatis tiap 6 jam**, atau tekan **Sinkronkan sekarang**. Video baru langsung **Tayang**, tanggal tayang = tanggal unggah/siaran di YouTube.

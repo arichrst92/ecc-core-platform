@@ -8,11 +8,12 @@ import { prisma } from '@ecc/database';
 import { NotFound } from './errors.js';
 import { CHECKIN_CFG_SELECT, checkinBounds, closeRuleText, fmtMenit, hhmmToMin, openRuleText, regCloseRuleText, formatMeters } from './self-checkin.js';
 import { SCAN_AFTER_MIN, SCAN_BEFORE_MIN } from './scan-window.js';
-import { eventCancelClosesAt, eventOnlineRegClosesAt, eventRegistrationClosesAt, eventStartsAt } from './event-time.js';
+import { eventCancelClosesAt, eventEndsAt, eventOnlineRegClosesAt, eventRegistrationClosesAt, eventStartsAt } from './event-time.js';
 import { requiresPayment } from './event-payment.js';
 import { walkInAllowed } from './event-walkin.js';
 import { calendarDateOf, instantInTzLabel, tzOr } from './tz.js';
 import { KIDS_POINT_VIA_LABEL, type KidsPointVia } from '@ecc/shared-types';
+import { requirementLabel } from './event-role.js';
 
 export type RuleTone = 'info' | 'ok' | 'warn' | 'off';
 export type EventRule = { key: string; judul: string; isi: string; tone: RuleTone };
@@ -41,6 +42,17 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
       selfCheckinRadiusM: true,
       modeEvent: true,
       online: { select: { visibilitas: true, bukaMenit: true } },
+      sinodeId: true,
+      cabangId: true,
+      allowReview: true,
+      sinode: { select: { nama: true } },
+      roleRequirements: { select: { role: { select: { nama: true } }, subRole: { select: { nama: true } }, subRoleStatus: { select: { nama: true } } } },
+      audiencePelayanan: { select: { minLevel: true, pelayanan: { select: { nama: true } }, cabang: { select: { nama: true } } } },
+      grantRole: { select: { nama: true } },
+      grantSubRole: { select: { nama: true } },
+      grantSubRoleStatus: { select: { nama: true } },
+      lampiran: { select: { visibilitas: true } },
+      _count: { select: { pelayanan: true } },
       latitude: true,
       isPublic: true,
       ...CHECKIN_CFG_SELECT,
@@ -54,6 +66,27 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
   const paid = requiresPayment(ev);
   const walkIn = walkInAllowed(ev);
   const rules: EventRule[] = [];
+
+  // 0. Siapa yang bisa melihat & ikut
+  {
+    const scope = ev.cabang ? `jemaat cabang ${ev.cabang.nama}` : ev.sinode ? `jemaat sinode ${ev.sinode.nama}` : 'jemaat semua cabang';
+    const aud = ev.audiencePelayanan.map(
+      (a) => `${a.pelayanan.nama}${a.minLevel != null ? ` (level ≥ ${a.minLevel})` : ''}${a.cabang ? ` cabang ${a.cabang.nama}` : ''}`,
+    );
+    const syarat = ev.roleRequirements.map(requirementLabel);
+    const parts = [
+      aud.length
+        ? `Hanya tampil untuk anggota pelayanan ${aud.join(', ')} — jemaat lain tidak melihat event ini.`
+        : `Tampil di Els App untuk ${scope}.`,
+      aud.length
+        ? 'Tidak tampil di website.'
+        : ev.isPublic
+          ? 'Juga tampil di website dan untuk tamu tanpa login.'
+          : 'Tidak tampil di website (khusus jemaat yang login).',
+      syarat.length ? `Yang boleh daftar hanya yang punya salah satu role: ${syarat.join('; ')}.` : null,
+    ].filter(Boolean);
+    rules.push({ key: 'audiens', judul: 'Siapa yang bisa melihat & ikut', isi: parts.join(' '), tone: aud.length || syarat.length ? 'warn' : 'info' });
+  }
 
   // 1. Pendaftaran
   if (walkIn) {
@@ -192,17 +225,74 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
   // Acara online / hybrid (2026-12)
   if (ev.modeEvent === 'ONLINE' || ev.modeEvent === 'HYBRID') {
     const o = ev.online;
+    const opens = o ? new Date(eventStartsAt(ev, tz).getTime() - o.bukaMenit * 60_000) : null;
+    const noSelf = ev.butuhKehadiran && !ev.allowSelfCheckin;
     rules.push({
       key: 'online',
       judul: ev.modeEvent === 'HYBRID' ? 'Hybrid (di lokasi & online)' : 'Acara online',
       isi: o
-        ? `Link acara online tampil di detail event mulai ${o.bukaMenit ? `${o.bukaMenit} menit sebelum mulai` : 'saat mulai'} sampai event selesai, untuk ${
-            o.visibilitas === 'PESERTA' ? 'peserta terdaftar saja (diri / keluarga) dan pelayan event' : 'semua yang bisa membuka event'
-          }.${ev.butuhKehadiran ? ' Peserta wajib self check-in dulu sebelum link muncul (lokasi tidak dicek).' : ''} Tombol "Gabung online" ada di Els App 2.5.2; app lama melihat link di deskripsi.`
-        : 'Link acara online belum diisi — isi di form event.',
-      tone: o ? 'info' : 'warn',
+        ? `Link acara online tampil di detail event mulai ${o.bukaMenit ? `${o.bukaMenit} menit sebelum mulai` : 'saat event mulai'} (${at(opens!)}) sampai event selesai (${at(eventEndsAt(ev, tz))}), untuk ${
+            o.visibilitas === 'PESERTA' ? 'peserta terdaftar saja (diri sendiri / keluarga) dan pelayan event' : 'semua yang bisa membuka event'
+          }. ${
+            ev.butuhKehadiran
+              ? 'Peserta wajib self check-in dulu sebelum link muncul (lokasi tidak dicek). Menekan "Gabung online" tidak dihitung hadir — kehadiran tetap dari self check-in.'
+              : 'Event ini tidak mencatat kehadiran, jadi link langsung muncul saat waktunya.'
+          }${o.visibilitas === 'SEMUA' && ev.isPublic && !ev.butuhKehadiran ? ' Link juga tampil di website.' : ''} Tombol "Gabung online" ada di Els App 2.5.2; app lama melihat link di bagian bawah deskripsi.${
+            noSelf ? ' PERHATIAN: self check-in belum diizinkan, peserta online tidak akan bisa membuka link.' : ''
+          }`
+        : 'Link acara online belum diisi — isi di Edit event → Jenis event.',
+      tone: !o || noSelf ? 'warn' : 'info',
     });
   }
+
+  // Lampiran (2026-12)
+  if (ev.lampiran.length) {
+    const khusus = ev.lampiran.filter((l) => l.visibilitas === 'PESERTA').length;
+    const umum = ev.lampiran.length - khusus;
+    rules.push({
+      key: 'lampiran',
+      judul: 'Lampiran',
+      isi: `${ev.lampiran.length} lampiran di tab Lampiran: ${[
+        umum ? `${umum} untuk semua yang bisa melihat event${ev.isPublic ? ' (juga di website)' : ''}` : null,
+        khusus ? `${khusus} khusus peserta terdaftar & pelayan event` : null,
+      ]
+        .filter(Boolean)
+        .join(', ')}. Jemaat membukanya di detail event Els App 2.5.2 (tab Lampiran) dan Els App web.`,
+      tone: 'info',
+    });
+  }
+
+  // Pelayan otomatis hadir (2026-12)
+  if (ev.butuhKehadiran && ev._count.pelayanan > 0) {
+    rules.push({
+      key: 'pelayan',
+      judul: 'Pelayan & volunteer',
+      isi: `Pelayan yang ditugaskan di tab Pelayanan & Volunteer otomatis tercatat hadir sekitar 30 menit sebelum event mulai (cara check-in "Pelayanan"), tanpa perlu daftar atau self check-in dan tanpa memakai kuota.${
+        paid ? ' Untuk event berbayar / sukarela, status bayarnya "Pelayanan" kecuali ia membayar sendiri.' : ''
+      } Kalau pelayan dihapus dari jadwal, tiket otomatisnya ikut dihapus.`,
+      tone: 'ok',
+    });
+  }
+
+  // Role yang diberikan & ulasan
+  if (ev.grantRole) {
+    rules.push({
+      key: 'role',
+      judul: 'Role untuk peserta',
+      isi: `Peserta otomatis mendapat role ${requirementLabel({ role: ev.grantRole, subRole: ev.grantSubRole, subRoleStatus: ev.grantSubRoleStatus })} ${
+        ev.butuhKehadiran ? 'saat tercatat hadir' : 'saat mendaftar'
+      }. Role dicabut bila pendaftarannya dibatalkan.`,
+      tone: 'ok',
+    });
+  }
+  rules.push({
+    key: 'ulasan',
+    judul: 'Rating & ulasan',
+    isi: ev.allowReview
+      ? 'Peserta bisa memberi rating & ulasan dari tiketnya di Els App (juga keluarga untuk tiket anggota keluarganya). Hasilnya di tab Ulasan.'
+      : 'Dimatikan — kartu ulasan tidak muncul di tiket.',
+    tone: ev.allowReview ? 'info' : 'off',
+  });
 
   // 7. Admin Portal
   rules.push({

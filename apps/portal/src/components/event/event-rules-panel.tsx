@@ -15,6 +15,12 @@ import {
   ChevronDown,
   ClipboardList,
   Layers,
+  Eye,
+  HandHeart,
+  Paperclip,
+  Star,
+  UserCheck,
+  Video,
   Loader2,
   ScanLine,
   ShieldCheck,
@@ -43,6 +49,13 @@ const ICON: Record<string, LucideIcon> = {
   admin: ShieldCheck,
   jadwal: AlertTriangle,
   jemput: Baby,
+  'event-anak': Baby,
+  audiens: Eye,
+  online: Video,
+  lampiran: Paperclip,
+  pelayan: HandHeart,
+  role: UserCheck,
+  ulasan: Star,
 };
 const TONE: Record<Rule['tone'], string> = {
   info: 'from-brand-500 to-brand-700',
@@ -57,7 +70,8 @@ export function EventRulesPanel({ eventId }: { eventId: string }) {
     queryKey: ['event', eventId, 'aturan'],
     queryFn: async () => (await apiClient.get<{ data: Rule[] }>(`/admin/event/${eventId}/aturan`)).data.data,
     enabled: open,
-    staleTime: 30_000,
+    // Selalu ambil ulang saat dibuka (pengaturan event bisa baru diubah).
+    staleTime: 0,
   });
   return (
     <section className="bg-white border border-neutral-200 rounded-xl overflow-hidden mb-4">
@@ -73,7 +87,7 @@ export function EventRulesPanel({ eventId }: { eventId: string }) {
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-semibold text-neutral-900">Aturan event ini</span>
           <span className="block text-xs text-neutral-500">
-            Kapan bisa daftar, kapan check-in dibuka & ditutup, batal otomatis, dan lainnya — dalam bahasa sederhana
+            Siapa yang bisa ikut, kapan daftar & check-in, link online, lampiran, pelayan, batal otomatis, dan lainnya — dalam bahasa sederhana
           </span>
         </span>
         <ChevronDown className={`w-4 h-4 text-neutral-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />

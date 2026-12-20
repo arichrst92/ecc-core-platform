@@ -258,13 +258,13 @@ export function GatewaySettings() {
   return (
     <div className="bg-white border border-neutral-200 rounded-xl mb-6 overflow-hidden">
       <div className="px-3 sm:px-5 py-4 border-b border-neutral-100 flex items-start gap-3">
-        <span className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+        <span className="w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center shrink-0">
           <Router className="w-5 h-5" />
         </span>
         <div className="flex-1">
-          <h2 className="font-semibold text-neutral-900">Gateway & OTP</h2>
+          <h2 className="font-semibold text-neutral-900">Penyedia WhatsApp & kode OTP</h2>
           <p className="text-xs text-neutral-500">
-            Nyalakan / matikan provider dan atur cadangan OTP tanpa ubah .env. Berlaku langsung. Token & API key tetap di .env.
+            Nyalakan / matikan penyedia WhatsApp dan atur cadangan kode OTP (kode masuk). Berlaku langsung; kunci rahasia tetap di server.
           </p>
         </div>
         {busy ? <Loader2 className="w-4 h-4 animate-spin text-neutral-400" /> : null}

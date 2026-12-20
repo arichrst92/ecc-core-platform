@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import {
@@ -11,10 +12,15 @@ import {
   Send,
   ChevronDown,
   ChevronRight,
-  Info,
   RefreshCw,
-  Smartphone, AlertTriangle
+  Smartphone,
+  AlertTriangle,
+  Mail,
+  BellRing,
+  ListChecks,
+  FileText,
 } from 'lucide-react';
+import { AppVersionBadge } from '@/components/ui/app-version-badge';
 import { apiClient } from '@/lib/api-client';
 import { GatewaySettings } from '@/components/wa/gateway-settings';
 import { NotificationChannels } from '@/components/wa/notification-channels';
@@ -44,70 +50,229 @@ const CATEGORY_META: Record<string, { label: string; color: string }> = {
   CABANG: { label: 'Cabang', color: 'from-sky-500 to-blue-600' },
 };
 
+type TabKey = 'whatsapp' | 'email' | 'push' | 'saluran' | 'template';
+const TABS: { k: TabKey; label: string; sub: string; Icon: typeof MessageCircle }[] = [
+  { k: 'whatsapp', label: 'WhatsApp', sub: 'Penyedia, OTP & perangkat', Icon: MessageCircle },
+  { k: 'email', label: 'Email', sub: 'Pengirim & tes email', Icon: Mail },
+  { k: 'push', label: 'Push HP', sub: 'Notifikasi di HP & tes', Icon: BellRing },
+  { k: 'saluran', label: 'Saluran', sub: 'Tiap notifikasi lewat mana', Icon: ListChecks },
+  { k: 'template', label: 'Template WA', sub: 'Isi pesan WhatsApp', Icon: FileText },
+];
+
 export default function WaConfigPage() {
-  const qc = useQueryClient();
-
-  const q = useQuery({
-    queryKey: ['wa-config'],
-    queryFn: async () => {
-      const res = await apiClient.get<{ data: WaConfig[] }>('/admin/wa-config');
-      return res.data.data;
-    },
-  });
-
-  const configs = q.data ?? [];
-  // Kategori dinormalisasi huruf besar (data lama sempat tersimpan "event").
-  const grouped = configs.reduce<Record<string, WaConfig[]>>((acc, c) => {
-    (acc[(c.category || 'LAINNYA').toUpperCase()] ??= []).push(c);
-    return acc;
-  }, {});
+  const [tab, setTab] = useState<TabKey>('whatsapp');
+  // Bisa dibuka langsung ke tab tertentu: /dashboard/wa-config?tab=saluran
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null;
+    if (t && TABS.some((x) => x.k === t)) setTab(t);
+  }, []);
+  const pick = (k: TabKey) => {
+    setTab(k);
+    const u = new URL(window.location.href);
+    u.searchParams.set('tab', k);
+    window.history.replaceState(null, '', u.toString());
+  };
 
   return (
-    <div className="max-w-4xl mx-auto p-4 md:p-6">
-      <div className="mb-6">
-        <h1 className="text-xl sm:text-2xl font-bold text-neutral-900 flex items-center gap-2">
-          <MessageCircle className="w-6 h-6 text-emerald-600" />
-          Message Provider
-        </h1>
-        <p className="text-sm text-neutral-500 mt-1">
-          Penyedia pengiriman pesan — WhatsApp (Fonnte / Resmi.ID) &amp; email (SendGrid): status koneksi, saluran per jenis notifikasi, dan template WhatsApp. Perubahan langsung berlaku (cache 60 detik).
-        </p>
-      </div>
-
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-6 text-xs text-blue-900 flex items-start gap-2">
-        <Info className="w-4 h-4 shrink-0 mt-0.5" />
-        <div>
-          Gunakan placeholder <code className="bg-white px-1 rounded">{'{nama}'}</code>, <code className="bg-white px-1 rounded">{'{event_judul}'}</code>, dll. — list placeholder tersedia per config.
-          Button <strong>Test</strong> kirim pesan contoh ke nomor Anda (atau nomor yang di-override).
+    <div className="max-w-5xl mx-auto p-4 md:p-6">
+      <div className="mb-4 flex items-start gap-3">
+        <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white inline-flex items-center justify-center shrink-0">
+          <Send className="w-5 h-5" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-neutral-900">Message Provider</h1>
+          <p className="text-sm text-neutral-500 mt-0.5">
+            Atur cara Els App mengirim pesan ke jemaat: WhatsApp, email, dan push ke HP. Perubahan berlaku dalam ±1 menit.
+          </p>
         </div>
       </div>
 
-      <GatewaySettings />
+      {/* Tab — bergulir ke samping di HP */}
+      <div className="-mx-4 px-4 md:mx-0 md:px-0 overflow-x-auto mb-4">
+        <div className="flex md:grid md:grid-cols-5 gap-1.5 bg-neutral-100 rounded-xl p-1 w-max md:w-full" role="tablist">
+          {TABS.map((t) => {
+            const on = tab === t.k;
+            return (
+              <button
+                key={t.k}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => pick(t.k)}
+                className={`shrink-0 min-w-0 rounded-lg px-3 py-2 sm:py-2.5 text-left flex items-center gap-2 transition ${on ? 'bg-white shadow-sm' : 'hover:bg-white/60'}`}
+              >
+                <span className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${on ? 'bg-gradient-to-br from-brand-500 to-brand-700 text-white' : 'bg-white text-neutral-500'}`}>
+                  <t.Icon className="w-3.5 h-3.5" />
+                </span>
+                <span className="min-w-0">
+                  <span className={`block text-xs sm:text-sm font-semibold leading-tight whitespace-nowrap ${on ? 'text-neutral-900' : 'text-neutral-600'}`}>{t.label}</span>
+                  <span className="hidden lg:block text-[11px] text-neutral-500 truncate">{t.sub}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-      <EmailSettings />
+      {tab === 'whatsapp' ? (
+        <>
+          <DeviceStatus />
+          <GatewaySettings />
+        </>
+      ) : tab === 'email' ? (
+        <EmailSettings />
+      ) : tab === 'push' ? (
+        <PushStatus />
+      ) : tab === 'saluran' ? (
+        <NotificationChannels defaultOpen />
+      ) : (
+        <TemplateList />
+      )}
+    </div>
+  );
+}
 
-      <NotificationChannels />
+/** Template pesan WhatsApp — tabel per kategori, cari & saring, klik baris untuk mengubah / mengetes. */
+function TemplateList() {
+  const q = useQuery({
+    queryKey: ['wa-config'],
+    queryFn: async () => (await apiClient.get<{ data: WaConfig[] }>('/admin/wa-config')).data.data,
+  });
+  const [cat, setCat] = useState<string>('');
+  const [cari, setCari] = useState('');
+  const configs = q.data ?? [];
+  const cats = Array.from(new Set(configs.map((c) => (c.category || 'LAINNYA').toUpperCase())));
+  const list = configs.filter(
+    (c) =>
+      (!cat || (c.category || 'LAINNYA').toUpperCase() === cat) &&
+      (!cari.trim() || `${c.label} ${c.description ?? ''}`.toLowerCase().includes(cari.trim().toLowerCase())),
+  );
+  const aktif = configs.filter((c) => c.isEnabled).length;
 
-      <DeviceStatus />
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+      <div className="px-3 sm:px-5 py-4 border-b border-neutral-100 flex items-start gap-3">
+        <span className="w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center shrink-0">
+          <FileText className="w-5 h-5" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <h2 className="font-semibold text-neutral-900">Template pesan WhatsApp</h2>
+          <p className="text-xs text-neutral-500">
+            Isi pesan WhatsApp untuk tiap jenis notifikasi. Tulisan dalam kurung kurawal, mis. <code className="bg-neutral-100 px-1 rounded">{'{nama}'}</code>, otomatis diganti data
+            jemaat. Klik baris untuk mengubah atau mengirim tes. {configs.length ? `${aktif} dari ${configs.length} aktif.` : ''}
+          </p>
+        </div>
+      </div>
+      <div className="px-3 sm:px-5 py-3 border-b border-neutral-100 flex flex-col sm:flex-row gap-2">
+        <input
+          value={cari}
+          onChange={(e) => setCari(e.target.value)}
+          placeholder="Cari template…"
+          className="w-full sm:w-64 px-3 py-2 border border-neutral-300 rounded-lg text-sm"
+        />
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          {['', ...cats].map((k) => {
+            const on = cat === k;
+            return (
+              <button
+                key={k || 'all'}
+                type="button"
+                onClick={() => setCat(k)}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border ${on ? 'bg-gradient-to-r from-brand-500 to-brand-700 text-white border-transparent' : 'bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50'}`}
+              >
+                {k ? (CATEGORY_META[k]?.label ?? k) : 'Semua'}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {/* Kepala tabel (layar lebar) */}
+      <div className="hidden sm:grid grid-cols-[1fr_140px_110px] gap-3 px-5 py-2 bg-neutral-50 text-[11px] font-semibold text-neutral-500 uppercase tracking-wide">
+        <span>Jenis pesan</span>
+        <span>Kategori</span>
+        <span className="text-right">Status</span>
+      </div>
+      {q.isLoading ? <p className="px-5 py-6 text-sm text-neutral-500">Memuat…</p> : null}
+      <div className="divide-y divide-neutral-100">
+        {list.map((c) => (
+          <ConfigCard key={c.id} config={c} />
+        ))}
+        {!q.isLoading && !list.length ? <p className="px-5 py-6 text-sm text-neutral-500 text-center">Tidak ada template yang cocok.</p> : null}
+      </div>
+    </div>
+  );
+}
 
-      {q.isLoading && <p className="text-sm text-neutral-500">Memuat…</p>}
-
-      <div className="space-y-6">
-        {Object.entries(grouped).map(([cat, items]) => {
-          const meta = CATEGORY_META[cat] ?? { label: cat, color: 'from-neutral-500 to-neutral-700' };
-          return (
-            <div key={cat}>
-              <h2 className={`inline-block text-sm font-semibold text-white bg-gradient-to-r ${meta.color} px-3 py-1 rounded-full mb-3`}>
-                {meta.label}
-              </h2>
-              <div className="space-y-3">
-                {items.map((c) => (
-                  <ConfigCard key={c.id} config={c} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
+/** Push ke HP (Els App 2.5.2): jumlah HP aktif, keamanan, dan tes ke HP sendiri. */
+function PushStatus() {
+  const q = useQuery({
+    queryKey: ['notif-channels'],
+    queryFn: async () => (await apiClient.get<{ meta: { pushDevices?: number; pushSecured?: boolean } }>('/admin/wa-config/channels')).data.meta,
+  });
+  const test = useMutation({
+    mutationFn: async () =>
+      (
+        await apiClient.post<{ message?: string }>('/admin/push-notifikasi/test', {
+          judul: 'Tes push dari Portal',
+          isi: 'Bila pesan ini muncul di HP Anda, push Els App berjalan baik.',
+          tujuanJenis: 'BERANDA',
+          gambarMode: 'NONE',
+        })
+      ).data,
+    onSuccess: (r) => toast.success(r.message ?? 'Tes push dikirim ke HP Anda.'),
+    onError: (e: any) =>
+      toast.error(
+        e.response?.status === 403
+          ? 'Butuh akses menu Push Notifikasi (Role Access) untuk mengirim tes.'
+          : (e.response?.data?.error?.message ?? 'Tes push gagal'),
+        { duration: 8000 },
+      ),
+  });
+  const m = q.data;
+  const rows: [string, React.ReactNode][] = [
+    ['HP yang bisa menerima push', m?.pushDevices != null ? `${m.pushDevices.toLocaleString('id-ID')} HP` : '—'],
+    [
+      'Keamanan push (token Expo)',
+      m?.pushSecured == null ? '—' : m.pushSecured ? <span className="text-emerald-700 font-semibold">Aktif</span> : <span className="text-amber-700 font-semibold">Belum dipasang</span>,
+    ],
+    ['Versi app', <span className="inline-flex items-center gap-1.5">Els App 2.5.2 ke atas <AppVersionBadge compact /></span>],
+    ['Atur per jenis notifikasi', 'Tab Saluran → kolom Push'],
+    ['Kirim push ke banyak jemaat', 'Broadcast → Push Notifikasi'],
+  ];
+  return (
+    <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+      <div className="px-3 sm:px-5 py-4 border-b border-neutral-100 flex items-start gap-3">
+        <span className="w-9 h-9 rounded-lg bg-gradient-to-br from-violet-500 to-violet-700 text-white flex items-center justify-center shrink-0">
+          <BellRing className="w-5 h-5" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <h2 className="font-semibold text-neutral-900">Push ke HP</h2>
+          <p className="text-xs text-neutral-500">Notifikasi yang muncul di HP jemaat walau Els App tertutup.</p>
+        </div>
+        <button type="button" onClick={() => q.refetch()} className="p-1.5 rounded-lg hover:bg-neutral-100 text-neutral-500" title="Cek ulang" aria-label="Cek ulang">
+          <RefreshCw className={`w-4 h-4 ${q.isFetching ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+      <dl className="divide-y divide-neutral-100">
+        {rows.map(([k, v]) => (
+          <div key={k} className="px-3 sm:px-5 py-2.5 grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-0.5 sm:gap-3 text-sm">
+            <dt className="text-neutral-500">{k}</dt>
+            <dd className="text-neutral-900 break-words">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="px-3 sm:px-5 py-4 border-t border-neutral-100 bg-neutral-50 flex flex-col sm:flex-row sm:items-center gap-2">
+        <p className="text-xs text-neutral-600 flex-1">
+          Kirim tes ke HP Anda sendiri — pastikan Anda login di Els App 2.5.2 dengan akun yang sama dan mengizinkan notifikasi.
+        </p>
+        <button
+          type="button"
+          onClick={() => test.mutate()}
+          disabled={test.isPending}
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-r from-brand-500 to-brand-700 disabled:opacity-50"
+        >
+          {test.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Kirim tes ke HP saya
+        </button>
       </div>
     </div>
   );
@@ -166,7 +331,7 @@ function ConfigCard({ config }: { config: WaConfig }) {
     onSuccess: (res: any) => {
       const d = res.data.data as { noHp: string; pengirim?: string | null; peringatan?: string[] };
       // "Terkirim" dari Fonnte = masuk antrean; pengiriman dilakukan HP pengirim.
-      toast.success(`Masuk antrean Fonnte → ${d.noHp}${d.pengirim ? ` (dari ${d.pengirim})` : ''}`, { duration: 5000 });
+      toast.success(`Pesan tes masuk antrean pengiriman → ${d.noHp}${d.pengirim ? ` (dari ${d.pengirim})` : ''}`, { duration: 5000 });
       for (const w of d.peringatan ?? []) toast(w, { icon: <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />, duration: 9000 });
       void qc.invalidateQueries({ queryKey: ['wa-config', 'device'] });
     },
@@ -176,57 +341,39 @@ function ConfigCard({ config }: { config: WaConfig }) {
     },
   });
 
+  const catLabel = CATEGORY_META[(config.category || 'LAINNYA').toUpperCase()]?.label ?? config.category;
   return (
-    <div
-      className={`bg-white border rounded-xl overflow-hidden ${
-        config.isEnabled ? 'border-emerald-200' : 'border-neutral-200'
-      }`}
-    >
-      <div className="flex items-center justify-between px-4 sm:px-5 py-3 flex-wrap gap-2">
-        <button
-          onClick={() => setOpen(!open)}
-          className="flex items-center gap-2 flex-1 min-w-0 text-left"
-        >
-          {open ? (
-            <ChevronDown className="w-4 h-4 text-neutral-400 shrink-0" />
-          ) : (
-            <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
-          )}
+    <div className={open ? 'bg-neutral-50/60' : ''}>
+      <div className="px-3 sm:px-5 py-3 flex flex-col sm:grid sm:grid-cols-[1fr_140px_110px] sm:items-center gap-2 sm:gap-3">
+        <button onClick={() => setOpen(!open)} className="flex items-center gap-2 min-w-0 text-left" aria-expanded={open}>
+          {open ? <ChevronDown className="w-4 h-4 text-neutral-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />}
           <div className="min-w-0 flex-1">
-            <div className="font-semibold text-neutral-900 text-sm truncate">{config.label}</div>
-            <div className="text-xs text-neutral-500 truncate">
-              {config.description ?? config.type}
-            </div>
+            <div className="font-semibold text-neutral-900 text-sm">{config.label}</div>
+            {config.description ? <div className="text-xs text-neutral-500 line-clamp-2">{config.description}</div> : null}
           </div>
         </button>
-        <button
-          onClick={() => toggleMut.mutate()}
-          disabled={toggleMut.isPending}
-          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${
-            config.isEnabled
-              ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
-              : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
-          }`}
-        >
-          {config.isEnabled ? (
-            <>
-              <Power className="w-3.5 h-3.5" />
-              Aktif
-            </>
-          ) : (
-            <>
-              <PowerOff className="w-3.5 h-3.5" />
-              Nonaktif
-            </>
-          )}
-        </button>
+        <span className="hidden sm:block text-xs text-neutral-600 truncate">{catLabel}</span>
+        <div className="flex items-center justify-between sm:justify-end gap-2 pl-6 sm:pl-0">
+          <span className="sm:hidden text-[11px] text-neutral-500">{catLabel}</span>
+          <button
+            onClick={() => toggleMut.mutate()}
+            disabled={toggleMut.isPending}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${
+              config.isEnabled ? 'bg-gradient-to-r from-emerald-500 to-emerald-700 text-white' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
+            }`}
+            title={config.isEnabled ? 'Klik untuk mematikan' : 'Klik untuk menyalakan'}
+          >
+            {config.isEnabled ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
+            {config.isEnabled ? 'Aktif' : 'Mati'}
+          </button>
+        </div>
       </div>
 
       {open && (
-        <div className="border-t border-neutral-100 p-4 sm:p-5 space-y-4">
+        <div className="border-t border-neutral-100 px-3 sm:px-5 py-4 space-y-4">
           {config.placeholders.length > 0 && (
             <div className="text-xs text-neutral-500">
-              Placeholder tersedia:{' '}
+              Data otomatis (klik untuk menyisipkan):{' '}
               {config.placeholders.map((p) => (
                 <button
                   key={p}
@@ -242,7 +389,7 @@ function ConfigCard({ config }: { config: WaConfig }) {
                   }}
                   onMouseDown={(e) => e.preventDefault()}
                   className="inline-block bg-neutral-100 hover:bg-emerald-100 px-1.5 py-0.5 mr-1 mb-1 rounded font-mono text-[11px]"
-                  title={`Insert {${p}}`}
+                  title={`Sisipkan {${p}}`}
                 >
                   {`{${p}}`}
                 </button>
@@ -251,7 +398,7 @@ function ConfigCard({ config }: { config: WaConfig }) {
           )}
 
           <div>
-            <label className="block text-xs font-medium text-neutral-700 mb-1">Template</label>
+            <label className="block text-xs font-medium text-neutral-700 mb-1">Isi pesan</label>
             <textarea
               id={`tmpl-${config.id}`}
               ref={ref}
@@ -262,11 +409,11 @@ function ConfigCard({ config }: { config: WaConfig }) {
             />
             {unknown.length ? (
               <p className="text-xs text-amber-700 mt-1">
-                Placeholder tidak dikenal untuk jenis ini: {unknown.map((u) => `{${u}}`).join(', ')} — akan terkirim apa adanya.
+                Tulisan {unknown.map((u) => `{${u}}`).join(', ')} tidak dikenal untuk pesan ini — akan terkirim apa adanya ke jemaat.
               </p>
             ) : null}
-            {!template.trim() ? <p className="text-xs text-red-600 mt-1">Template tidak boleh kosong.</p> : null}
-            {dirty ? <p className="text-xs text-neutral-500 mt-1">Ada perubahan yang belum disimpan. Test Kirim memakai isi editor ini.</p> : null}
+            {!template.trim() ? <p className="text-xs text-red-600 mt-1">Isi pesan tidak boleh kosong.</p> : null}
+            {dirty ? <p className="text-xs text-neutral-500 mt-1">Ada perubahan yang belum disimpan. Kirim tes memakai isi di atas.</p> : null}
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2 justify-end">
@@ -274,21 +421,21 @@ function ConfigCard({ config }: { config: WaConfig }) {
               type="text"
               value={testNoHp}
               onChange={(e) => setTestNoHp(e.target.value)}
-              placeholder="noHp test (kosong = nomor Anda)"
+              placeholder="No. WhatsApp tujuan tes (kosong = nomor Anda)"
               className="px-3 py-2 border border-neutral-300 rounded-lg text-sm flex-1 min-w-0"
             />
             <button
               onClick={() => testMut.mutate()}
               disabled={testMut.isPending}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white border border-brand-300 text-brand-700 hover:bg-brand-50 rounded-lg text-sm font-semibold disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
-              Test Kirim
+              Kirim tes WhatsApp
             </button>
             <button
               onClick={() => saveMut.mutate()}
               disabled={saveMut.isPending || !dirty || !template.trim()}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-gradient-to-r from-brand-500 to-brand-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               Simpan
@@ -339,10 +486,12 @@ function DeviceStatus() {
       }`}
     >
       <div className="flex items-start gap-3">
-        <Smartphone className={`w-5 h-5 shrink-0 mt-0.5 ${ok ? 'text-emerald-600' : 'text-red-600'}`} />
+        <span className={`w-9 h-9 rounded-lg text-white inline-flex items-center justify-center shrink-0 bg-gradient-to-br ${ok ? 'from-emerald-500 to-emerald-700' : 'from-red-500 to-red-700'}`}>
+          <Smartphone className="w-5 h-5" />
+        </span>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-sm font-semibold text-neutral-900">Perangkat pengirim (Fonnte)</p>
+            <p className="text-sm font-semibold text-neutral-900">HP pengirim WhatsApp (Fonnte)</p>
             {q.isLoading ? (
               <span className="text-xs text-neutral-500">Memeriksa…</span>
             ) : d?.error ? (

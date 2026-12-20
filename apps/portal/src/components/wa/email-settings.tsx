@@ -90,7 +90,7 @@ export function EmailSettings() {
   return (
     <div className="bg-white border border-neutral-200 rounded-xl mb-6 overflow-hidden">
       <div className="px-3 sm:px-5 py-4 flex items-start gap-3">
-        <span className="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+        <span className="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-500 to-sky-700 text-white flex items-center justify-center shrink-0">
           <Mail className="w-5 h-5" />
         </span>
         <div className="flex-1 min-w-0">
@@ -104,7 +104,7 @@ export function EmailSettings() {
               </span>
             )}
           </div>
-          <p className="text-xs text-neutral-500">OTP email, link masuk, notifikasi email, pengumuman, dan laporan cadangan dikirim lewat SendGrid.</p>
+          <p className="text-xs text-neutral-500">Kode masuk (OTP), link masuk, notifikasi, pengumuman, dan laporan cadangan dikirim lewat email (SendGrid).</p>
         </div>
         <button type="button" onClick={() => q.refetch()} className="p-1.5 rounded-lg hover:bg-neutral-100 text-neutral-500" title="Cek ulang">
           <RefreshCw className={`w-4 h-4 ${q.isFetching ? 'animate-spin' : ''}`} />

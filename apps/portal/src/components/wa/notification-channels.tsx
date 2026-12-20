@@ -59,9 +59,9 @@ function Check({ on, disabled, implied, onChange, title }: { on: boolean; disabl
   );
 }
 
-export function NotificationChannels() {
+export function NotificationChannels({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const q = useQuery({
     queryKey: KEY,
     queryFn: async () => (await apiClient.get<{ data: Row[]; meta: Meta }>('/admin/wa-config/channels')).data,
@@ -90,7 +90,7 @@ export function NotificationChannels() {
   return (
     <div className="bg-white border border-neutral-200 rounded-xl mb-6 overflow-hidden">
       <button type="button" onClick={() => setOpen((v) => !v)} className="w-full px-3 sm:px-5 py-4 flex items-start gap-3 text-left">
-        <span className="w-9 h-9 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+        <span className="w-9 h-9 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center shrink-0">
           <Bell className="w-5 h-5" />
         </span>
         <div className="flex-1">

@@ -975,6 +975,7 @@ export const SECTIONS: Section[] = [
           'Announcement: halaman detail lebar penuh — 2 kolom di layar lebar (konten | penerima & pengiriman), bertumpuk di HP.',
           'Spiritual Journey → Request: saringan cabang.',
           'Message Provider → Saluran notifikasi: atur per jenis notifikasi In-app / WhatsApp / Email / Email bila tanpa WA. Gateway & OTP: statistik OTP & versi app aktif.',
+          'Message Provider kini dibagi 5 tab (bisa digeser di HP): WhatsApp (penyedia, kode OTP, HP pengirim + tes per penyedia), Email (pengirim + kirim tes email), Push HP (jumlah HP aktif, keamanan + kirim tes push ke HP Anda), Saluran (tiap notifikasi lewat mana), dan Template WA (tabel per kategori dengan cari & saring; klik baris untuk mengubah isi pesan atau kirim tes WhatsApp). Tautan langsung: /dashboard/wa-config?tab=saluran.',
           'Analitik App: rute penghubung tidak dihitung dobel, kiriman ulang dari app tidak dobel, kiriman analitik tidak masuk "total request"; nama halaman lengkap.',
           'Analitik App → tab Halaman: tabel dikelompokkan per fitur (mis. Catatan = Catatan saya + tulis + detail) — klik grup untuk melihat halamannya, atau "Buka semua". Kartu "Proporsi halaman yang sering dibuka" (selain Beranda): donat per fitur + peringkat dengan persentase dan halaman yang paling sering dibuka di tiap fitur.',
           'Pelayanan → Pendaftaran per cabang: status bawaan kini "Belum dibuka" (lihat Service).',

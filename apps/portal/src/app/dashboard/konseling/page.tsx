@@ -193,6 +193,9 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   });
   const [pick, setPick] = useState('');
   const [bidangF, setBidangF] = useState('');
+  // Cari & saring konselor saat menugaskan (nama / gelar / profesi / cabang / bidang).
+  const [cariK, setCariK] = useState('');
+  const [profesiF, setProfesiF] = useState('');
   const [alasan, setAlasan] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const done = () => {
@@ -218,6 +221,18 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   });
   const d = det.data;
   const open = d && ['BARU', 'DITUGASKAN', 'DIJADWALKAN'].includes(d.status);
+  const filteredOpts = useMemo(() => {
+    const q = cariK.trim().toLowerCase();
+    return (opts.data?.data ?? []).filter((o) => {
+      const prof = o.profil?.profesi?.trim() ?? '';
+      if (profesiF === '__NONE__' ? !!prof : profesiF && prof !== profesiF) return false;
+      if (bidangF && !o.profil?.bidang.some((b) => b.id === bidangF)) return false;
+      if (!q) return true;
+      return [o.namaLengkap, o.profil?.namaGelar, prof, o.cabang, ...o.pelayanan, ...(o.profil?.bidang ?? []).map((b) => b.nama)]
+        .filter(Boolean)
+        .some((x) => String(x).toLowerCase().includes(q));
+    });
+  }, [opts.data, cariK, profesiF, bidangF]);
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
       <div className="w-full max-w-xl h-full bg-white shadow-xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -308,21 +323,65 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                 ) : (
                   <>
                   {(() => {
+                    const all = opts.data?.data ?? [];
                     const bs = new Map<string, string>();
-                    for (const o of opts.data?.data ?? []) for (const b of o.profil?.bidang ?? []) bs.set(b.id, b.nama);
-                    return bs.size ? (
-                      <select value={bidangF} onChange={(e) => setBidangF(e.target.value)} className="w-full px-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white">
-                        <option value="">Semua bidang keahlian</option>
-                        {[...bs.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, nama]) => (
-                          <option key={id} value={id}>
-                            {nama}
-                          </option>
-                        ))}
-                      </select>
-                    ) : null;
+                    for (const o of all) for (const b of o.profil?.bidang ?? []) bs.set(b.id, b.nama);
+                    const profs = [...new Set(all.map((o) => o.profil?.profesi?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+                    const tanpaProfesi = all.some((o) => !o.profil?.profesi?.trim());
+                    const aktifFilter = !!(cariK.trim() || profesiF || bidangF);
+                    return (
+                      <div className="space-y-2">
+                        <div className="relative">
+                          <Search className="w-4 h-4 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            value={cariK}
+                            onChange={(e) => setCariK(e.target.value)}
+                            placeholder="Cari konselor (nama, gelar, profesi, cabang, keahlian)"
+                            className="w-full pl-8 pr-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <select value={profesiF} onChange={(e) => setProfesiF(e.target.value)} className="w-full px-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white">
+                            <option value="">Semua profesi</option>
+                            {profs.map((x) => (
+                              <option key={x} value={x}>
+                                {x}
+                              </option>
+                            ))}
+                            {tanpaProfesi && profs.length ? <option value="__NONE__">Belum diisi profesinya</option> : null}
+                          </select>
+                          <select value={bidangF} onChange={(e) => setBidangF(e.target.value)} className="w-full px-2 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white">
+                            <option value="">Semua bidang keahlian</option>
+                            {[...bs.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, nama]) => (
+                              <option key={id} value={id}>
+                                {nama}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-neutral-500">
+                          <span>
+                            {filteredOpts.length} dari {all.length} konselor
+                          </span>
+                          {aktifFilter ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCariK('');
+                                setProfesiF('');
+                                setBidangF('');
+                              }}
+                              className="text-brand-600 hover:underline"
+                            >
+                              Hapus filter
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
                   })()}
                   <div className="max-h-72 overflow-y-auto border border-neutral-200 rounded-lg divide-y divide-neutral-100">
-                    {(opts.data?.data ?? []).filter((o) => !bidangF || o.profil?.bidang.some((b) => b.id === bidangF)).map((o) => (
+                    {filteredOpts.map((o) => (
                       <label key={o.id} className={`flex items-start gap-2 px-3 py-2 cursor-pointer ${pick === o.id ? 'bg-brand-50' : 'hover:bg-neutral-50'}`}>
                         <input type="radio" name="konselor" checked={pick === o.id} onChange={() => setPick(o.id)} className="mt-1 accent-brand-500" />
                         <div className="flex-1 min-w-0">
@@ -350,7 +409,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                         </div>
                       </label>
                     ))}
-                    {opts.data && !opts.data.data.length ? <div className="px-3 py-4 text-xs text-neutral-500">Tidak ada konselor yang sesuai.</div> : null}
+                    {opts.data && !filteredOpts.length ? <div className="px-3 py-4 text-xs text-neutral-500">Tidak ada konselor yang sesuai.</div> : null}
                   </div>
                   </>
                 )}

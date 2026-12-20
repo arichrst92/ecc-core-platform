@@ -32,10 +32,21 @@ const hm = (d: Date, tz: string) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(d).replace(':', '.');
 const NOT_PELAYAN = { OR: [{ checkinMethod: null }, { checkinMethod: { not: 'PELAYAN' } }] };
 
+/** Usia (tahun penuh) hari ini di zona cabang; null bila tanggal lahir kosong. */
+function usiaTahun(lahir: Date | null, tz: string): number | null {
+  if (!lahir) return null;
+  const [y, m, d] = ymd(new Date(), tz).split('-').map(Number) as [number, number, number];
+  const ly = lahir.getUTCFullYear();
+  const lm = lahir.getUTCMonth() + 1;
+  const ld = lahir.getUTCDate();
+  const age = y - ly - (m < lm || (m === lm && d < ld) ? 1 : 0);
+  return age >= 0 && age < 150 ? age : null;
+}
+
 export async function computeCkidsBook(anakId: string, tahunQ?: number) {
   const anak = await prisma.jemaat.findUnique({
     where: { id: anakId },
-    select: { id: true, namaLengkap: true, createdAt: true, cabang: { select: { nama: true, timezone: true } } },
+    select: { id: true, namaLengkap: true, fotoUrl: true, tanggalLahir: true, createdAt: true, cabang: { select: { nama: true, timezone: true } } },
   });
   if (!anak) return null;
   const tzAnak = tzOr(anak.cabang?.timezone);
@@ -98,7 +109,14 @@ export async function computeCkidsBook(anakId: string, tahunQ?: number) {
   stamps.sort((a, b) => (a.tanggal + (a.jam ?? '')).localeCompare(b.tanggal + (b.jam ?? '')));
 
   return {
-    anak: { id: anak.id, nama: anak.namaLengkap, cabang: anak.cabang?.nama ?? null, terdaftarAt: anak.createdAt.toISOString() },
+    anak: {
+      id: anak.id,
+      nama: anak.namaLengkap,
+      cabang: anak.cabang?.nama ?? null,
+      terdaftarAt: anak.createdAt.toISOString(),
+      fotoUrl: anak.fotoUrl,
+      usia: usiaTahun(anak.tanggalLahir, tzAnak),
+    },
     tahun,
     tahunList,
     total: stamps.length,
@@ -149,10 +167,22 @@ export function stampAngle(id: string): number {
   return (Math.abs(h) % 17) - 8;
 }
 
+/** Warna cap & halaman bulan bergantian — sama dengan app (`AttendanceBook.tsx` KID_COLORS). */
+const KID_COLORS = [
+  { ink: '#F97316', page: '#FFF7ED', edge: '#FDBA74', title: '#C2410C' },
+  { ink: '#EC4899', page: '#FDF2F8', edge: '#F9A8D4', title: '#BE185D' },
+  { ink: '#0EA5E9', page: '#F0F9FF', edge: '#7DD3FC', title: '#0369A1' },
+  { ink: '#22C55E', page: '#F0FDF4', edge: '#86EFAC', title: '#15803D' },
+  { ink: '#8B5CF6', page: '#F5F3FF', edge: '#C4B5FD', title: '#6D28D9' },
+  { ink: '#EAB308', page: '#FEFCE8', edge: '#FDE047', title: '#A16207' },
+];
+
 export function renderCkidsBookHtml(opts: {
   lang: 'id' | 'en';
   isMobileUa: boolean;
   book: NonNullable<Awaited<ReturnType<typeof computeCkidsBook>>>;
+  /** URL foto anak (absolut, https) atau null → inisial. */
+  fotoAbs: string | null;
   dicetakOleh: string;
 }) {
   const { lang, book: b } = opts;
@@ -165,51 +195,80 @@ export function renderCkidsBookHtml(opts: {
   }
   const dayLabel = (iso: string) =>
     new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === 'en' ? 'en-GB' : 'id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  let stampNo = 0;
   const months = [...byMonth.keys()]
     .sort((x, y) => x - y)
     .map((m) => {
+      const col = KID_COLORS[m % KID_COLORS.length]!;
       const list = byMonth.get(m)!;
       const cells = list
-        .map(
-          (s) => `<div class="st"><img src="${CKIDS_STAMP_DATA_URL}" alt="" style="transform:rotate(${stampAngle(s.id)}deg)"/>
-<div class="st-d">${esc(dayLabel(s.tanggal))}${s.jam ? ` · ${esc(s.jam)}` : ''}</div><div class="st-t">${s.jenis === 'EVENT' ? `<b>Event</b> · ` : ''}${esc(s.judul)}</div></div>`,
-        )
+        .map((s) => {
+          const ink = KID_COLORS[stampNo++ % KID_COLORS.length]!.ink;
+          return `<div class="st"><i class="stamp" style="background:${ink};transform:rotate(${stampAngle(s.id)}deg)"></i>
+<div class="st-d">${esc(dayLabel(s.tanggal))}</div><div class="st-t">${s.jenis === 'EVENT' ? `<b>Event</b> · ` : ''}${esc(s.judul)}</div></div>`;
+        })
         .join('');
-      return `<div class="mon"><div class="mon-h"><span>${MONTHS[lang][m]} ${b.tahun}</span><span class="mon-n">${list.length} ${L('cap', 'stamps')}</span></div><div class="grid">${cells}</div></div>`;
+      return `<div class="mon" style="background:${col.page};border-color:${col.edge}"><div class="mon-h"><span style="color:${col.title}">✦ ${MONTHS[lang][m]}</span><span class="mon-n" style="background:${col.ink}">${list.length} ${L('cap', 'stamps')}</span></div><div class="grid">${cells}</div></div>`;
     })
     .join('');
+  const initials = b.anak.nama
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+  const foto = opts.fotoAbs
+    ? `<img class="ava" src="${esc(opts.fotoAbs)}" alt=""/>`
+    : `<div class="ava ava-i">${esc(initials)}</div>`;
+  const dots = [
+    [44, 8, 10, '#FDE047'], [30, 3, 6, '#F9A8D4'], [62, 5, 6, '#86EFAC'], [76, 14, 9, '#7DD3FC'],
+    [92, 40, 12, '#FDE047'], [86, 82, 8, '#F9A8D4'], [3, 80, 8, '#86EFAC'], [48, 88, 6, '#7DD3FC'],
+  ]
+    .map(([l, t, z, c]) => `<i class="dot" style="left:${l}%;top:${t}%;width:${z}px;height:${z}px;background:${c}"></i>`)
+    .join('');
   const CSS = `
-  .cover { display: flex; align-items: center; gap: 14px; }
-  .cover img { width: 74px; height: 74px; background: #fff; border-radius: 50%; padding: 4px; }
-  .kpis3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-  .kpi3 { background: #fff; border: 1px solid #fed7aa; border-radius: 12px; padding: 8px 10px; }
-  .kpi3 .v { font-size: 20px; font-weight: 800; color: #c2410c; } .kpi3 .l { font-size: 9px; color: #64748b; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
-  .mon { margin-top: 12px; break-inside: avoid; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 10px 12px; }
-  .mon-h { display: flex; justify-content: space-between; font-weight: 800; font-size: 12px; color: #0f172a; margin-bottom: 6px; }
-  .mon-n { color: #c2410c; font-size: 10px; }
+  body { background: #fffaf3; }
+  .cover { position: relative; overflow: hidden; border-radius: 26px; padding: 18px 20px; color: #fff; background: linear-gradient(135deg, #f97316, #c2410c); }
+  .cover .dot { position: absolute; border-radius: 50%; opacity: .95; }
+  .cover:after { content: ''; position: absolute; right: -40px; bottom: -50px; width: 170px; height: 170px; border-radius: 50%; background: rgba(255,255,255,.12); }
+  .tag { display: inline-block; background: rgba(255,255,255,.22); border-radius: 999px; padding: 3px 10px; font-size: 9.5px; font-weight: 800; letter-spacing: .12em; }
+  .who { display: flex; align-items: center; gap: 16px; margin-top: 12px; position: relative; z-index: 1; }
+  .ava-wrap { position: relative; background: #fff; border-radius: 50%; padding: 4px; transform: rotate(-4deg); }
+  .ava { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; display: block; }
+  .ava-i { background: linear-gradient(135deg, #fb923c, #c2410c); color: #fff; font-size: 30px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .ava-star { position: absolute; right: -4px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; background: #fde047; border: 2px solid #fff; color: #a16207; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .who h1 { font-size: 26px; margin: 0; font-weight: 900; line-height: 1.1; }
+  .age { display: inline-block; margin-top: 6px; background: #fde047; color: #713f12; font-weight: 800; border-radius: 999px; padding: 2px 11px; font-size: 11px; }
+  .meta2 { font-size: 9.5px; opacity: .9; margin-top: 6px; }
+  .count { display: flex; gap: 10px; align-items: center; margin-top: 14px; position: relative; z-index: 1; }
+  .big { background: #fff; color: #ea580c; border-radius: 16px; padding: 6px 14px; text-align: center; transform: rotate(-2deg); }
+  .big b { display: block; font-size: 28px; font-weight: 900; line-height: 1; } .big span { font-size: 8.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #c2410c; }
+  .pill { background: rgba(255,255,255,.22); border-radius: 999px; padding: 4px 11px; font-size: 10.5px; font-weight: 700; }
+  .mon { margin-top: 12px; break-inside: avoid; border: 2px dashed; border-radius: 22px; padding: 10px 12px 8px; }
+  .mon-h { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 14px; margin-bottom: 4px; }
+  .mon-n { color: #fff; font-size: 9.5px; font-weight: 800; border-radius: 999px; padding: 2px 9px; }
   .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 6px; }
   .st { text-align: center; break-inside: avoid; }
-  .st img { width: 78px; height: 78px; display: block; margin: 0 auto 2px; opacity: .92; }
-  .st-d { font-size: 9px; font-weight: 700; color: #0f172a; } .st-t { font-size: 8.5px; color: #64748b; line-height: 1.25; word-break: break-word; }
-  .empty { margin-top: 14px; background: #fff; border: 1px dashed #fdba74; border-radius: 14px; padding: 18px; text-align: center; color: #9a3412; font-size: 11px; }
+  .stamp { display: block; width: 76px; height: 76px; margin: 2px auto 3px; -webkit-mask: url(${CKIDS_STAMP_DATA_URL}) center / contain no-repeat; mask: url(${CKIDS_STAMP_DATA_URL}) center / contain no-repeat; }
+  .st-d { font-size: 9px; font-weight: 800; color: #262626; } .st-t { font-size: 8.5px; color: #737373; line-height: 1.25; word-break: break-word; }
+  .empty { margin-top: 14px; background: #fff7ed; border: 2px dashed #fdba74; border-radius: 22px; padding: 22px; text-align: center; color: #9a3412; font-size: 11.5px; font-weight: 600; }
 `;
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><title>${esc(L('Buku Hadir CKids', 'CKids Attendance Book'))} — ${esc(b.anak.nama)} — ${b.tahun}</title>
 <style>${REPORT_CSS}${CSS}</style></head><body>
-${opts.isMobileUa ? `<div class="noprint"><button onclick="window.print()">${L('Simpan / Cetak PDF', 'Save / Print PDF')}</button><div style="margin-top:6px">${L('Bila dialog cetak tidak muncul: ketuk menu ⋮ → <b>Buka di Chrome</b> → ⋮ → <b>Bagikan</b> → <b>Cetak</b> → Simpan sebagai PDF. iPhone: tombol Bagikan → Cetak / Simpan ke File.', 'If no print dialog appears: tap ⋮ → <b>Open in Chrome</b> → ⋮ → <b>Share</b> → <b>Print</b> → Save as PDF. iPhone: Share → Print / Save to Files.')}</div></div><script>setTimeout(() => window.print(), 900);</script>` : `<div class="noprint"><strong>Print Preview — ${L('Buku Hadir CKids', 'CKids Attendance Book')}</strong> · ${L('Tekan <kbd>Ctrl/Cmd + P</kbd> lalu pilih “Save as PDF” (aktifkan “Background graphics”).', 'Press <kbd>Ctrl/Cmd + P</kbd> and choose “Save as PDF” (enable “Background graphics”).')}<button onclick="window.print()">Print / Save as PDF</button></div>`}
+${opts.isMobileUa ? `<div class="noprint"><button onclick="window.print()">${L('Simpan / Cetak PDF', 'Save / Print PDF')}</button><div style="margin-top:6px">${L('Bila dialog cetak tidak muncul: ketuk menu ⋮ → <b>Buka di Chrome</b> → ⋮ → <b>Bagikan</b> → <b>Cetak</b> → Simpan sebagai PDF. iPhone: tombol Bagikan → Cetak / Simpan ke File.', 'If no print dialog appears: tap ⋮ → <b>Open in Chrome</b> → ⋮ → <b>Share</b> → <b>Print</b> → Save as PDF. iPhone: Share → Print / Save to Files.')}</div></div><script>setTimeout(() => window.print(), 1200);</script>` : `<div class="noprint"><strong>Print Preview — ${L('Buku Hadir CKids', 'CKids Attendance Book')}</strong> · ${L('Tekan <kbd>Ctrl/Cmd + P</kbd> lalu pilih “Save as PDF” (aktifkan “Background graphics”).', 'Press <kbd>Ctrl/Cmd + P</kbd> and choose “Save as PDF” (enable “Background graphics”).')}<button onclick="window.print()">Print / Save as PDF</button></div>`}
 <div class="page">
-  <div class="hero"><div class="cover"><img src="${CKIDS_STAMP_DATA_URL}" alt="CKids"/><div>
-    <div class="eyebrow">${L('Buku Hadir CKids', 'CKids Attendance Book')}</div>
-    <h1>${esc(b.anak.nama)}</h1>
-    <div class="meta">${b.anak.cabang ? `${esc(b.anak.cabang)} · ` : ''}${L('dibuat', 'generated')} ${esc(generated)} ${L('oleh', 'by')} ${esc(opts.dicetakOleh)}</div>
-    <div class="period">${L('Tahun', 'Year')} ${b.tahun}</div>
-  </div></div></div>
-  <div class="kpis3">
-    <div class="kpi3"><div class="l">${L('Total cap', 'Total stamps')}</div><div class="v">${b.total}</div></div>
-    <div class="kpi3"><div class="l">${L('Ibadah anak', 'Kids service')}</div><div class="v">${b.ibadahCount}</div></div>
-    <div class="kpi3"><div class="l">${L('Event anak', 'Kids event')}</div><div class="v">${b.eventCount}</div></div>
+  <div class="cover">${dots}
+    <span class="tag">★ ${L('BUKU HADIR CKIDS', 'CKIDS ATTENDANCE BOOK')} ${b.tahun}</span>
+    <div class="who"><div class="ava-wrap">${foto}<span class="ava-star">★</span></div><div>
+      <h1>${esc(b.anak.nama)}</h1>
+      ${b.anak.usia != null ? `<span class="age">${b.anak.usia} ${L('tahun', b.anak.usia === 1 ? 'year old' : 'years old')}</span>` : ''}
+      <div class="meta2">${b.anak.cabang ? `${esc(b.anak.cabang)} · ` : ''}${L('dibuat', 'generated')} ${esc(generated)} ${L('oleh', 'by')} ${esc(opts.dicetakOleh)}</div>
+    </div></div>
+    <div class="count"><div class="big"><b>${b.total}</b><span>${L('cap', 'stamps')}</span></div>
+      <span class="pill">${b.ibadahCount}× ${L('ibadah anak', 'kids service')}</span><span class="pill">${b.eventCount}× ${L('event anak', 'kids event')}</span></div>
   </div>
-  ${months || `<div class="empty">${L('Belum ada cap di tahun ini. Cap muncul setiap kali anak check-in di ibadah anak atau event anak.', 'No stamps this year yet. A stamp appears every time the child checks in at a kids service or kids event.')}</div>`}
+  ${months || `<div class="empty">${L('Bukunya masih kosong. Cap muncul setiap kali anak check-in di ibadah anak atau event anak.', 'The book is still empty. A stamp appears every time the child checks in at a kids service or kids event.')}</div>`}
   <div class="foot"><span>Els App · CKids</span><span>${L('Satu cap untuk setiap kehadiran', 'One stamp for every attendance')}</span></div>
 </div></body></html>`;
 }

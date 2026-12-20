@@ -8,6 +8,7 @@ import { prisma } from '@ecc/database';
 import { Forbidden, NotFound } from '../lib/errors.js';
 import { computeCkidsBook, renderCkidsBookHtml, verifyCkidsBookToken } from '../lib/ckids-book.js';
 import { getMyChildrenIds } from './admin/me.js';
+import { absUrl } from '../lib/worship.js';
 
 export const ckidsBookPublicRouter = Router();
 
@@ -23,6 +24,7 @@ ckidsBookPublicRouter.get('/:token', async (req, res) => {
     lang: p.l === 'en' ? 'en' : 'id',
     isMobileUa: /mobi|android|iphone|ipad|ipod/.test(ua),
     book,
+    fotoAbs: absUrl(req, book.anak.fotoUrl),
     dicetakOleh: saya?.namaLengkap ?? '—',
   });
   res.setHeader(

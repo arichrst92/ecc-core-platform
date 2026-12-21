@@ -31,6 +31,7 @@ import {
 import { BadRequest, NotFound } from '../lib/errors.js';
 import { hargaLabel, hitView, publicItemsOf, serializeItem } from '../lib/local-market.js';
 import { publicBrowseLimiter } from '../middleware/rate-limit.js';
+import { imageColor } from '../lib/image-color.js';
 import { publicCatalog, publicVideoWhere, videoView } from '../lib/video-channel.js';
 import { parseLinks } from '../lib/announcement.js';
 import { generateOccurrences } from '../lib/ibadah-occurrences.js';
@@ -86,6 +87,19 @@ publicUnauthRouter.get('/app-config', async (_req, res) => {
 //  GET /public/maintenance — global maintenance flag
 //  Mobile splash + periodic polling. No auth.
 // ============================================================
+/**
+ * GET /public/image-color?src=<url gambar>
+ * Warna dominan gambar hero untuk latar kartu share Els App 2.5.2. Hanya gambar
+ * upload server ini (/uploads/...) & thumbnail YouTube (lib/image-color.ts);
+ * selain itu `data: null` → app memakai latar bawaan.
+ */
+publicUnauthRouter.get('/image-color', publicBrowseLimiter, async (req, res) => {
+  const src = typeof req.query.src === 'string' ? req.query.src : '';
+  const data = src ? await imageColor(src) : null;
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.json({ success: true, data });
+});
+
 publicUnauthRouter.get('/maintenance', async (_req, res) => {
   const row = await prisma.maintenanceMode.findUnique({
     where: { id: 'global' },

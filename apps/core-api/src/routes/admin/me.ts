@@ -28,6 +28,7 @@
  *   - GET    /admin/me/branch-change-requests   → list request user (riwayat)
  *   - POST   /admin/me/branch-change-request    → submit request pindah cabang
  */
+import { notifyReservasiCancelledBy } from '../../lib/ticket-cancel-notify.js';
 import { ZONE_MET_DAYS, ZONE_NOT_MET_DAYS } from '../../lib/app-rules.js';
 import { homecellAdmin } from '../../lib/homecell-pic.js';
 import { Router, type Request, type Response } from 'express';
@@ -2201,7 +2202,7 @@ meRouter.post('/reservasi/:id/cancel', async (req, res) => {
   const r = await prisma.reservasi.findUnique({
     where: { id: req.params.id },
     include: {
-      ibadah: { select: { nama: true, jamMulai: true, registrasiTutupMenit: true, cabang: { select: { timezone: true } } } },
+      ibadah: { select: { id: true, nama: true, jamMulai: true, registrasiTutupMenit: true, cabang: { select: { timezone: true } } } },
       jemaat: { select: { namaLengkap: true } },
     },
   });
@@ -2227,6 +2228,8 @@ meRouter.post('/reservasi/:id/cancel', async (req, res) => {
     before: r,
     after: updated,
   });
+  // Dibatalkan keluarga / pengajak → pemilik tiket diberi tahu (lonceng + push).
+  void notifyReservasiCancelledBy([r.jemaatId], jemaatId, r.ibadah, r.tanggalIbadah);
   res.json({ success: true, data: updated, message: 'Reservasi dibatalkan.' });
 });
 

@@ -11,6 +11,7 @@
  * self check-in ANAKNYA (≤ batas usia) bila ibadah.allowKidsSelfCheckin — kode jemput
  * dibuat otomatis & dikirim ke wali; orang dewasa tidak bisa check-in ke ibadah anak.
  */
+import { notifyReservasiCancelledBy } from '../../lib/ticket-cancel-notify.js';
 import { Router, type Request } from 'express';
 import { prisma } from '@ecc/database';
 import { z } from 'zod';
@@ -539,6 +540,7 @@ meIbadahRouter.post('/:id/reservasi/cancel', async (req, res) => {
       resourceLabel: `Batal reservasi mandiri (${upd.count}) → ${ibadah.nama} @ ${tanggal}`,
       metadata: { kind: 'self-reserve-cancel', ibadahId: ibadah.id, tanggal, jemaatIds: unique },
     });
+    void notifyReservasiCancelledBy(unique, u.jemaatId, ibadah, tanggal);
   }
   res.json({
     success: true,

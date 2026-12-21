@@ -622,6 +622,14 @@ function EventPageInner() {
         loading={deleteMut.isPending}
         title="Hapus event?"
         itemName={deleting?.judul}
+        note={
+          deleting && deleting.pesertaCount > 0 ? (
+            <>
+              Event ini punya <b>{deleting.pesertaCount} peserta</b>. Semua peserta & pengajaknya akan diberi tahu bahwa
+              event dibatalkan (lonceng + push). Pembayaran / pemberian yang sudah masuk perlu dikembalikan manual.
+            </>
+          ) : undefined
+        }
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && deleteMut.mutateAsync(deleting.id)}
       />

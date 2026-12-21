@@ -10,6 +10,7 @@
  * QR tiket = kode jemaat peserta (sama dengan kartu QR; dipindai usher).
  * Check-in mandiri per tiket memakai POST /admin/me/event-checkin/:eventId.
  */
+import { notifyEventCancelledBy } from '../../lib/ticket-cancel-notify.js';
 import { Router, type Request } from 'express';
 import { prisma } from '@ecc/database';
 import { BadRequest, NotFound, Unauthorized } from '../../lib/errors.js';
@@ -261,6 +262,8 @@ meEventTiketRouter.post('/:id/cancel', async (req, res) => {
       donations: { select: { status: true } },
       event: {
         select: {
+          id: true,
+          slug: true,
           judul: true,
           isActive: true,
           tipeBayar: true,
@@ -296,6 +299,7 @@ meEventTiketRouter.post('/:id/cancel', async (req, res) => {
     select: { id: true, status: true, cancelledAt: true },
   });
   await revokeEventRole(p.eventId, p.jemaatId).catch(() => 0);
+  void notifyEventCancelledBy([p.jemaatId], u.jemaatId, p.event);
   audit(req, {
     action: 'UPDATE',
     resource: 'event_participation',

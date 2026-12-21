@@ -1,4 +1,5 @@
 import { DEFAULT_TZ, instantInTzLabel, todayInTz } from '../../lib/tz.js';
+import { notifyReservasiCancelledAdmin } from '../../lib/ticket-cancel-notify.js';
 import { BATAL_KETERANGAN, BATAL_LABEL, batalJenis, rekapDariHitungan, type BatalJenis } from '../../lib/event-rekap.js';
 import { isWalkIn } from '../../lib/event-impact.js';
 import { Router } from 'express';
@@ -435,7 +436,7 @@ reservasiRouter.patch('/:id/status', kWrite, async (req, res) => {
   const input = updateReservasiStatusSchema.parse(req.body);
   const before = await prisma.reservasi.findUnique({
     where: { id: req.params.id },
-    include: { jemaat: { select: { namaLengkap: true } }, ibadah: { select: { nama: true } } },
+    include: { jemaat: { select: { namaLengkap: true } }, ibadah: { select: { id: true, nama: true } } },
   });
   if (!before) throw NotFound('Reservasi tidak ditemukan');
 
@@ -465,6 +466,8 @@ reservasiRouter.patch('/:id/status', kWrite, async (req, res) => {
     before,
     after: updated,
   });
+  // Dibatalkan admin dari Portal → pemilik tiket diberi tahu (lonceng + push).
+  if (input.status === 'CANCEL' && before.status !== 'CANCEL') void notifyReservasiCancelledAdmin(before.jemaatId, before.ibadah, before.tanggalIbadah);
   res.json({ success: true, data: updated });
 });
 
@@ -1434,12 +1437,34 @@ export async function generateUniquePickupCode(
 
 // ===== Delete =====
 
+/**
+ * DELETE /:id — reservasi AKTIF (Terdaftar / Hadir) tidak dihapus permanen: diubah menjadi
+ * "Dibatalkan Admin" (tetap di Riwayat & laporan) dan pemilik diberi tahu (2026-12).
+ * Reservasi yang sudah dibatalkan → dihapus permanen (bersih-bersih).
+ */
 reservasiRouter.delete('/:id', kDelete, async (req, res) => {
   const before = await prisma.reservasi.findUnique({
     where: { id: req.params.id },
-    include: { jemaat: { select: { namaLengkap: true } }, ibadah: { select: { nama: true } } },
+    include: { jemaat: { select: { namaLengkap: true } }, ibadah: { select: { id: true, nama: true } } },
   });
   if (!before) throw NotFound('Reservasi tidak ditemukan');
+  if (before.status !== 'CANCEL') {
+    const updated = await prisma.reservasi.update({
+      where: { id: before.id },
+      data: { status: 'CANCEL', cancelledAt: new Date(), cancelReason: 'ADMIN' },
+    });
+    audit(req, {
+      action: 'UPDATE',
+      resource: 'reservasi',
+      resourceId: before.id,
+      resourceLabel: `Dibatalkan admin: ${before.jemaat.namaLengkap} @ ${before.ibadah.nama}`,
+      before,
+      after: updated,
+      metadata: { kind: 'admin-cancel-via-delete' },
+    });
+    void notifyReservasiCancelledAdmin(before.jemaatId, before.ibadah, before.tanggalIbadah);
+    return res.status(204).end();
+  }
   await prisma.reservasi.delete({ where: { id: req.params.id } });
   audit(req, {
     action: 'DELETE',

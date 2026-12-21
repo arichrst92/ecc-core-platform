@@ -9,6 +9,12 @@ interface Props {
   loading?: boolean;
   title?: string;
   itemName?: string;
+  /** Keterangan tambahan (kotak kuning) di bawah pesan. */
+  note?: React.ReactNode;
+  /** Ganti kalimat bawaan "Anda akan menghapus … tidak bisa dibatalkan". */
+  message?: React.ReactNode;
+  /** Label tombol merah (bawaan "Hapus"). */
+  confirmLabel?: string;
 }
 
 export function ConfirmDelete({
@@ -18,6 +24,9 @@ export function ConfirmDelete({
   loading,
   title = 'Hapus data?',
   itemName,
+  note,
+  message,
+  confirmLabel = 'Hapus',
 }: Props) {
   if (!open) return null;
   return (
@@ -32,7 +41,9 @@ export function ConfirmDelete({
             <div className="flex-1">
               <h2 className="font-semibold text-neutral-900">{title}</h2>
               <p className="text-sm text-neutral-600 mt-1">
-                {itemName ? (
+                {message ? (
+                  message
+                ) : itemName ? (
                   <>
                     Anda akan menghapus <strong>{itemName}</strong>. Aksi ini tidak bisa dibatalkan.
                   </>
@@ -40,6 +51,9 @@ export function ConfirmDelete({
                   'Aksi ini tidak bisa dibatalkan.'
                 )}
               </p>
+              {note ? (
+                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 leading-relaxed">{note}</div>
+              ) : null}
             </div>
           </div>
           <div className="flex justify-end gap-2 mt-6">
@@ -56,7 +70,7 @@ export function ConfirmDelete({
               className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              Hapus
+              {confirmLabel}
             </button>
           </div>
         </div>

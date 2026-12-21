@@ -11,6 +11,7 @@
  *   - Participation lifecycle (DAFTAR → MENUNGGU_VERIFIKASI → BAYAR → HADIR / BATAL)
  *   - Bukti transfer upload per participation + admin approval
  */
+import { notifyEventCancelledBy, notifyEventDeleted } from '../../lib/ticket-cancel-notify.js';
 import { pushEventPublished } from '../../lib/push-broadcast.js';
 import { afterPetugasChanged } from '../../lib/pelayan-autohadir.js';
 import { grantRegisterRoles } from '../../lib/onboarding-roles.js';
@@ -1187,6 +1188,8 @@ async function notifyEventUpdated(before: EventTimePlace, after: EventTimePlace)
 eventRouter.delete('/:id', W('delete'), async (req, res) => {
   const before = await prisma.event.findUnique({ where: { id: req.params.id } });
   if (!before) throw NotFound('Event tidak ditemukan');
+  // Peserta aktif diberi tahu SEBELUM dihapus (partisipasi ikut terhapus).
+  const notified = await notifyEventDeleted(before);
   await prisma.event.delete({ where: { id: before.id } });
   // Cleanup files (best-effort, tidak block kalau gagal)
   await deleteContentHero('event', before.id).catch(() => {});
@@ -1198,6 +1201,7 @@ eventRouter.delete('/:id', W('delete'), async (req, res) => {
     resourceId: before.id,
     resourceLabel: before.judul,
     before,
+    metadata: { pesertaDiberitahu: notified },
   });
   res.status(204).end();
 });
@@ -2471,7 +2475,7 @@ eventRouter.post('/:idOrSlug/peserta/:participationId/self-cancel', async (req, 
 
   const event = await prisma.event.findFirst({
     where: idOrSlugWhere(idOrSlug),
-    select: { id: true, judul: true },
+    select: { id: true, judul: true, slug: true },
   });
   if (!event) throw NotFound('Event tidak ditemukan');
 
@@ -2510,6 +2514,8 @@ eventRouter.post('/:idOrSlug/peserta/:participationId/self-cancel', async (req, 
     data: { status: 'BATAL', cancelledAt: new Date(), cancelReason: 'SELF' }, // dibatalkan keluarga = Batal Mandiri
   });
   await revokeEventRole(existing.eventId, existing.jemaatId).catch(() => 0);
+  // Dibatalkan keluarga → pemilik pendaftaran diberi tahu (lonceng + push).
+  void notifyEventCancelledBy([existing.jemaatId], selfId, event);
 
   audit(req, {
     action: 'UPDATE',

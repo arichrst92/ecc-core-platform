@@ -66,6 +66,8 @@ const TITLE: Rule[] = [
   [/^Selamat ulang tahun, (.+)!$/s, (m) => `Happy birthday, ${m[1]}!`],
   // Ibadah & event
   [/^Ibadah ditiadakan: (.+)$/s, (m) => `Service cancelled: ${m[1]}`],
+  [/^Reservasi dibatalkan: (.+)$/s, (m) => `Reservation cancelled: ${m[1]}`],
+  [/^Event dibatalkan: (.+)$/s, (m) => `Event cancelled: ${m[1]}`],
   [/^Pendaftaran diterima: (.+)$/s, (m) => `Registration received: ${m[1]}`],
   [/^Pembayaran dikonfirmasi: (.+)$/s, (m) => `Payment confirmed: ${m[1]}`],
   [/^Bukti pembayaran ditolak: (.+)$/s, (m) => `Payment proof rejected: ${m[1]}`],
@@ -178,6 +180,12 @@ const BODY: Rule[] = [
   // Ibadah & event
   [/^(.+) ditiadakan(?: — (.+))?\. Reservasi Anda untuk tanggal ini otomatis dibatalkan\.$/s, (m) =>
     `${d(m[1])} is cancelled${m[2] ? ` — ${m[2]}` : ''}. Your reservation for this date was cancelled automatically.`],
+  [/^Reservasi Anda di (.+) dibatalkan oleh admin ibadah\. Hubungi admin bila ada pertanyaan\.$/s, (m) =>
+    `Your reservation for ${d(m[1])} was cancelled by the service admin. Contact the admin if you have questions.`],
+  [/^Reservasi Anda di (.+) dibatalkan oleh (.+)\.$/s, (m) => `Your reservation for ${d(m[1])} was cancelled by ${m[2]}.`],
+  [/^Pendaftaran Anda di "(.+)" dibatalkan oleh (.+)\.$/s, (m) => `Your registration for "${m[1]}" was cancelled by ${m[2]}.`],
+  [/^Event "(.+)" dibatalkan oleh panitia\. Pendaftaran Anda ikut dibatalkan\.( Hubungi panitia untuk pembayaran \/ pemberian yang sudah dikirim\.)?$/s, (m) =>
+    `The event "${m[1]}" was cancelled by the committee. Your registration was cancelled too.${m[2] ? ' Contact the committee about payments / giving you already sent.' : ''}`],
   [/^Anda terdaftar sebagai peserta\. Silakan upload bukti transfer untuk konfirmasi\.$/, () =>
     "You're registered. Please upload your transfer proof for confirmation."],
   [/^Anda terdaftar sebagai peserta event gratis\. Sampai jumpa di hari H!$/, () => "You're registered for this free event. See you there!"],

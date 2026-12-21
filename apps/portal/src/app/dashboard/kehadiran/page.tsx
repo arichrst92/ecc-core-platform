@@ -306,7 +306,7 @@ export default function KehadiranPage() {
     mutationFn: async (id: string) => apiClient.delete(`/admin/reservasi/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['reservasi'] });
-      toast.success('Reservasi dihapus');
+      toast.success(deleting && deleting.status !== 'CANCEL' ? 'Reservasi dibatalkan & pemilik diberi tahu' : 'Reservasi dihapus');
       setDeleting(null);
     },
     onError: (err: any) => toast.error(err.response?.data?.error?.message ?? 'Gagal'),
@@ -983,8 +983,17 @@ export default function KehadiranPage() {
         open={!!deleting}
         loading={deleteMut.isPending}
         onClose={() => setDeleting(null)}
-        title="Hapus reservasi?"
+        title={deleting && deleting.status !== 'CANCEL' ? 'Batalkan reservasi?' : 'Hapus reservasi?'}
         itemName={deleting ? `${deleting.kode} — ${deleting.jemaat.namaLengkap}` : undefined}
+        confirmLabel={deleting && deleting.status !== 'CANCEL' ? 'Batalkan' : 'Hapus'}
+        message={
+          deleting && deleting.status !== 'CANCEL' ? (
+            <>
+              Reservasi <strong>{deleting.kode} — {deleting.jemaat.namaLengkap}</strong> diubah menjadi <b>Dibatalkan Admin</b>{' '}
+              (tetap tercatat di laporan) dan pemilik tiket diberi tahu lewat notifikasi.
+            </>
+          ) : undefined
+        }
         onConfirm={() => deleting && deleteMut.mutate(deleting.id)}
       />
     </div>

@@ -1667,7 +1667,7 @@ eventRouter.post('/:id/peserta', lockEventParam, async (req, res) => {
   void createNotification({
     jemaatId: input.jemaatId,
     type: 'EVENT_REGISTERED',
-    title: `Registrasi diterima: ${event.judul}`,
+    title: `Pendaftaran diterima: ${event.judul}`,
     body: event.tipeBayar !== 'GRATIS'
       ? `Anda terdaftar sebagai peserta. Silakan upload bukti transfer untuk konfirmasi.`
       : `Anda terdaftar sebagai peserta event gratis. Sampai jumpa di hari H!`,
@@ -1920,7 +1920,7 @@ eventRouter.post('/:id/peserta/batch', lockEventParam, async (req, res) => {
     void createNotification({
       jemaatId: p.jemaatId,
       type: 'EVENT_REGISTERED',
-      title: `Registrasi diterima: ${event.judul}`,
+      title: `Pendaftaran diterima: ${event.judul}`,
       body:
         event.tipeBayar !== 'GRATIS'
           ? `Anda terdaftar sebagai peserta. Silakan upload bukti transfer untuk konfirmasi.`
@@ -3811,7 +3811,7 @@ async function approveParticipation(req: import('express').Request, eventId: str
   void createNotification({
     jemaatId: before.jemaatId,
     type: 'EVENT_APPROVED',
-    title: `Pendaftaran approved: ${before.event.judul}`,
+    title: `Pembayaran dikonfirmasi: ${before.event.judul}`,
     body: `Pembayaran Anda untuk event "${before.event.judul}" sudah dikonfirmasi. Sampai jumpa di hari H!`,
     actionUrl: `/event/${before.eventId}`,
     metadata: { eventId: before.eventId, eventJudul: before.event.judul, participationId: before.id },

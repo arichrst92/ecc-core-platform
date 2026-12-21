@@ -549,7 +549,7 @@ tamuRouter.patch('/:id', async (req, res) => {
       jemaatId: input.followupById,
       type: 'TAMU_FOLLOWUP_ASSIGNED',
       title: 'Tamu untuk di-follow-up',
-      body: `Kamu ditugaskan mem-follow-up ${before.namaLengkap}. Buka Tamu Saya → Untuk di-follow-up untuk menghubunginya.`,
+      body: `Anda ditugaskan menindaklanjuti ${before.namaLengkap}. Buka Tamu Saya → Untuk di-follow-up untuk menghubunginya.`,
       actionUrl: '/profile/my-guests?tab=followup',
       metadata: { tamuId: before.id },
     });

@@ -182,7 +182,7 @@ meVisitRouter.post('/', async (req, res) => {
   void createNotification({
     jemaatId: target.id,
     type: 'VISIT_RECORDED',
-    title: `${created.initiator.namaLengkap} mencatat visit dgn Anda`,
+    title: `${created.initiator.namaLengkap} mencatat visit dengan Anda`,
     body: `${created.judul}${input.lokasi ? ` @ ${input.lokasi}` : ''}. Kalau ini keliru, buka detail visit untuk klarifikasi.`,
     actionUrl: `/visit/${created.id}`,
     metadata: {
@@ -235,7 +235,7 @@ meVisitRouter.post('/guest', async (req, res) => {
     void createNotification({
       jemaatId: tamu.id,
       type: 'VISIT_RECORDED',
-      title: `${created.initiator.namaLengkap} mencatat visit dgn Anda`,
+      title: `${created.initiator.namaLengkap} mencatat visit dengan Anda`,
       body: `${created.judul}${input.lokasi ? ` @ ${input.lokasi}` : ''}. Kalau ini keliru, buka detail visit untuk klarifikasi.`,
       actionUrl: `/visit/${created.id}`,
       metadata: { visitId: created.id, initiatorId: jemaatId, initiatorNama: created.initiator.namaLengkap, judul: created.judul },

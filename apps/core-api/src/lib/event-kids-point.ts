@@ -104,7 +104,7 @@ export async function awardEventKidsPoint(
         await createNotificationBatch(guardians, {
           type: 'POINT_EARNED',
           title: `${p.jemaat.namaLengkap} +${res.amount} point`,
-          body: `Dari kehadiran event ${p.event.judul}. Balance sekarang: ${res.newBalance} pts.`,
+          body: `Dari kehadiran event ${p.event.judul}. Saldo sekarang: ${res.newBalance} point.`,
           actionUrl: '/ckids',
           metadata: { anakId: p.jemaat.id, amount: res.amount, newBalance: res.newBalance, source: 'KEHADIRAN_KIDS', eventId: p.event.id },
         });

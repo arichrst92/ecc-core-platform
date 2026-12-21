@@ -5480,6 +5480,8 @@ model PushToken {
   token      String   @unique @db.VarChar(200)
   platform   String   @db.VarChar(10)
   appVersion String?  @map("app_version") @db.VarChar(20)
+  /// Bahasa app di HP ini ('id' | 'en', 2.5.2) → teks push bawaan diterjemahkan (lib/notif-i18n.ts). NULL = Indonesia.
+  lang       String?  @db.VarChar(5)
   createdAt  DateTime @default(now()) @map("created_at")
   lastSeenAt DateTime @default(now()) @map("last_seen_at")
 

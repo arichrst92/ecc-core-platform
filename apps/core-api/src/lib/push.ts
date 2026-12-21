@@ -18,6 +18,7 @@
  *
  * Opsional env EXPO_ACCESS_TOKEN (bila "Enhanced push security" dinyalakan di Expo).
  */
+import { GENERIC_EN, localizeNotif } from './notif-i18n.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
@@ -298,11 +299,25 @@ export async function sendPush(recipients: PushRecipient[], p: PushPayload): Pro
     const body = (generic?.body ?? pushBody(p.type, p.body)).slice(0, 300);
     const image = generic ? null : (p.image ?? null);
     const meta = compactMeta(p.metadata);
+    // English (HP berbahasa English, 2.5.2) — teks bawaan diterjemahkan; isi dari luar tetap.
+    const genericEn = GENERIC_EN[p.type];
+    let en: { title: string; body: string } | null = null;
+    // Chat & announcement / push Portal = tulisan orang → tidak diterjemahkan (hanya judul chat per penerima).
+    const ownText = p.type === 'CHAT' || p.type === 'ANNOUNCEMENT';
+    const enText = () =>
+      (en ??= ownText
+        ? { title, body }
+        : genericEn
+        ? genericEn
+        : (() => {
+            const x = localizeNotif('en', p.title, pushBody(p.type, p.body), p.type);
+            return { title: x.title.slice(0, 120), body: x.body.slice(0, 300) };
+          })());
 
     for (let i = 0; i < ids.length; i += 2000) {
       const part = ids.slice(i, i + 2000);
       const [tokens, prefs] = await Promise.all([
-        prisma.pushToken.findMany({ where: { jemaatId: { in: part } }, select: { jemaatId: true, token: true, platform: true } }),
+        prisma.pushToken.findMany({ where: { jemaatId: { in: part } }, select: { jemaatId: true, token: true, platform: true, lang: true } }),
         prisma.pushPreference.findMany({ where: { jemaatId: { in: part }, mutedGroups: { has: group } }, select: { jemaatId: true } }),
       ]);
       const muted = new Set(prefs.map((x) => x.jemaatId));
@@ -311,10 +326,13 @@ export async function sendPush(recipients: PushRecipient[], p: PushPayload): Pro
       for (const [jid, n] of badge) rememberBadge(jid, n);
       const msgs: ExpoMessage[] = tokens
         .filter((t) => !muted.has(t.jemaatId))
-        .map((t) => ({
+        .map((t) => {
+          const isEn = t.lang === 'en';
+          const own = p.titleFor?.get(t.jemaatId);
+          return {
           to: t.token,
-          title: (p.titleFor?.get(t.jemaatId) ?? title).slice(0, 120),
-          body,
+          title: (isEn ? (own ? localizeNotif('en', own, '').title : enText().title) : (own ?? title)).slice(0, 120),
+          body: isEn ? enText().body : body,
           sound: 'default',
           priority: 'high',
           channelId: group.toLowerCase(),
@@ -330,7 +348,8 @@ export async function sendPush(recipients: PushRecipient[], p: PushPayload): Pro
           ...(t.platform === 'ios' ? { badge: badge.get(t.jemaatId) ?? 0 } : {}),
           ...(image ? { richContent: { image }, mutableContent: true } : {}),
           ...(p.collapseKey ? { tag: p.collapseKey, collapseId: p.collapseKey.slice(0, 60) } : {}),
-        }));
+          } as ExpoMessage;
+        });
       out.hp += msgs.length;
       if (msgs.length) {
         const r = await sendMessages(msgs);

@@ -1407,7 +1407,7 @@ async function notifyPointEarned(
   await createNotificationBatch(guardians, {
     type: 'POINT_EARNED',
     title: `${anakNama} +${amount} point`,
-    body: `Dari kehadiran ${ibadahNama}. Balance sekarang: ${newBalance} pts.`,
+    body: `Dari kehadiran ${ibadahNama}. Saldo sekarang: ${newBalance} point.`,
     actionUrl: '/ckids',
     metadata: { anakId, amount, newBalance, source: 'KEHADIRAN_KIDS' },
   });

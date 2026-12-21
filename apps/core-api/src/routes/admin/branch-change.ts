@@ -150,8 +150,8 @@ branchChangeRouter.post('/:id/review', async (req, res) => {
     void createNotification({
       jemaatId: before.jemaatId,
       type: 'BRANCH_CHANGE_APPROVED',
-      title: 'Perubahan cabang di-approve',
-      body: `Permohonan pindah cabang Anda sudah disetujui. Cabang aktif Anda sudah di-update.${input.reviewNote ? ` Catatan admin: ${input.reviewNote}` : ''}`,
+      title: 'Pindah cabang disetujui',
+      body: `Permohonan pindah cabang Anda sudah disetujui. Cabang aktif Anda sudah diperbarui.${input.reviewNote ? ` Catatan admin: ${input.reviewNote}` : ''}`,
       actionUrl: `/settings/change-branch`,
       metadata: {
         requestId: updated.id,

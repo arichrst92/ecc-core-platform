@@ -317,7 +317,7 @@ async function notifyGiftRedeemed(
   await createNotificationBatch(guardians, {
     type: 'GIFT_REDEEMED',
     title: `${anakNama} tukar ${hadiahNama}`,
-    body: `-${pointCost} pts. Balance sekarang: ${newBalance} pts.`,
+    body: `-${pointCost} point. Saldo sekarang: ${newBalance} point.`,
     actionUrl: '/ckids',
     metadata: { anakId, redeemId, hadiahNama, pointCost, newBalance },
   });
@@ -339,7 +339,7 @@ async function notifyPointAdjusted(
   await createNotificationBatch(guardians, {
     type: 'POINT_ADJUSTED',
     title: `${anakNama} ${sign}${amount} point (koreksi admin)`,
-    body: `${note ? `${note}. ` : ''}Balance sekarang: ${newBalance} pts.`,
+    body: `${note ? `${note}. ` : ''}Saldo sekarang: ${newBalance} point.`,
     actionUrl: '/ckids',
     metadata: { anakId, amount, newBalance, note, source: 'MANUAL_ADJUST' },
   });
@@ -589,8 +589,8 @@ giftStallRouter.post('/redeems/:id/cancel', requireCkids(['cancel-redeem'], { ma
         ? `${old.jemaat.namaLengkap} ganti hadiah: ${old.hadiahNama} → ${result.replacement.hadiahNama}`
         : `Penukaran ${old.hadiahNama} dibatalkan`,
       body: result.replacement
-        ? `+${old.pointDeducted} / -${result.replacement.pointDeducted} pts. Balance sekarang: ${result.newBalance} pts.`
-        : `${old.pointDeducted} pts dikembalikan ke ${old.jemaat.namaLengkap}. Balance sekarang: ${result.newBalance} pts.`,
+        ? `+${old.pointDeducted} / -${result.replacement.pointDeducted} point. Saldo sekarang: ${result.newBalance} point.`
+        : `${old.pointDeducted} point dikembalikan ke ${old.jemaat.namaLengkap}. Saldo sekarang: ${result.newBalance} point.`,
       actionUrl: '/ckids',
       metadata: { anakId: old.jemaatId, redeemId: old.id, replacementRedeemId: result.replacement?.id ?? null },
     });

@@ -72,6 +72,7 @@ import { eventPelayanRows, ibadahHadirRows } from '../../lib/pelayan-hadir.js';
 import { ibadahServingKeys } from '../../lib/pelayan-autohadir.js';
 import { audit } from '../../lib/audit.js';
 import { apiBase } from '../../lib/worship.js';
+import { localizeNotif, notifLang } from '../../lib/notif-i18n.js';
 import { saveProfilePhoto } from '../../lib/storage.js';
 import { generateUniqueKode } from '../../lib/kode-reservasi.js';
 import { flexImageUpload } from '../../lib/image-upload.js';
@@ -2521,8 +2522,14 @@ meRouter.get('/notifications', async (req, res) => {
   });
 
   const hasMore = rows.length > limit;
-  const data = hasMore ? rows.slice(0, limit) : rows;
-  const nextCursor = hasMore ? data[data.length - 1]?.createdAt.toISOString() : null;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const nextCursor = hasMore ? page[page.length - 1]?.createdAt.toISOString() : null;
+  // App berbahasa English (2.5.2, header X-App-Lang) → teks bawaan diterjemahkan; announcement tetap.
+  const lang = notifLang(req.get('x-app-lang'));
+  const data =
+    lang === 'en'
+      ? page.map((n) => (n.type === 'ANNOUNCEMENT' ? n : { ...n, ...localizeNotif('en', n.title, n.body ?? '', n.type) }))
+      : page;
 
   res.json({
     success: true,

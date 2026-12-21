@@ -1,7 +1,7 @@
 /**
  * Push notifikasi (Els App 2.5.2) — /admin/me/push
  *
- *   POST   /token     { token, platform: ios|android, appVersion? } → daftarkan / perbarui HP ini
+ *   POST   /token     { token, platform: ios|android, appVersion?, lang? (id|en, 2.5.2) } → daftarkan / perbarui HP ini
  *   DELETE /token     { token } → hapus (logout / matikan notifikasi)
  *   GET    /prefs     { groups: [{ key, muted }] }
  *   PUT    /prefs     { muted: PushGroup[] }
@@ -10,6 +10,7 @@
 import { Router, type Request } from 'express';
 import { prisma } from '@ecc/database';
 import { z } from 'zod';
+import { notifLang } from '../../lib/notif-i18n.js';
 import { Unauthorized } from '../../lib/errors.js';
 import { PUSH_GROUPS } from '../../lib/push.js';
 import { recordBroadcastOpen } from '../../lib/push-broadcast.js';
@@ -31,13 +32,15 @@ mePushRouter.post('/token', async (req, res) => {
       token: z.string().trim().regex(TOKEN_RE, 'Alamat push tidak valid'),
       platform: z.enum(['ios', 'android']),
       appVersion: z.string().trim().max(20).nullish(),
+      lang: z.string().trim().max(10).nullish(),
     })
     .parse(req.body ?? {});
   // Satu HP = satu pemilik: bila HP berganti akun, alamat pindah ke akun yang login sekarang.
   await prisma.pushToken.upsert({
     where: { token: b.token },
-    create: { token: b.token, jemaatId, platform: b.platform, appVersion: b.appVersion ?? null },
-    update: { jemaatId, platform: b.platform, appVersion: b.appVersion ?? null, lastSeenAt: new Date() },
+    create: { token: b.token, jemaatId, platform: b.platform, appVersion: b.appVersion ?? null, lang: b.lang ? notifLang(b.lang) : null },
+    // App lama tidak mengirim lang → bahasa yang tersimpan tidak diubah.
+    update: { jemaatId, platform: b.platform, appVersion: b.appVersion ?? null, lastSeenAt: new Date(), ...(b.lang ? { lang: notifLang(b.lang) } : {}) },
   });
   res.json({ success: true, data: { ok: true } });
 });

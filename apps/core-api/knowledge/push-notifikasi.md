@@ -29,3 +29,4 @@ summary: Mulai Els App 2.5.2 notifikasi lonceng juga dikirim sebagai push ke HP.
 - **Announcement:** centang kanal **Kirim juga sebagai push**; riwayatnya ikut tampil di Push Notifikasi.
 - Hanya admin pusat yang diberi Role Access menu Push Notifikasi (pengiriman bisa ke semua cabang).
 - Push dikirim kapan pun (tanpa jam tenang). WhatsApp tetap dikirim seperti biasa.
+- **Bahasa push (Els App 2.5.2)**: push & daftar notifikasi mengikuti bahasa app di HP (Profil → Bahasa). English → judul & isi bawaan diterjemahkan (nama, judul event, catatan admin tetap seperti aslinya); isi chat, announcement dan push dari Portal tampil persis seperti yang ditulis pengirim. Ganti bahasa → HP didaftarkan ulang otomatis. App versi lama selalu bahasa Indonesia.

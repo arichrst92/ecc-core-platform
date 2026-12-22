@@ -1042,8 +1042,11 @@ meHomecellRouter.patch('/:id/asisten', async (req, res) => {
   res.json({ success: true, data: { jemaatId: input.jemaatId, isAsisten: input.isAsisten } });
 });
 
-// Ubah info homecell dari app: nama, deskripsi, alamat, link Google Maps,
-// kategori, rentang usia. Field yang tidak dikirim tidak diubah.
+// Ubah info homecell dari app: deskripsi, alamat, link Google Maps, kategori,
+// rentang usia. Field yang tidak dikirim tidak diubah.
+// Nama homecell hanya bisa diubah admin di Portal (2026-12). App ≤ 2.5.1 selalu
+// mengirim `nama` (nilai saat ini) → nama sama diterima & diabaikan; nama beda
+// ditolak dengan pesan (tampil apa adanya di app).
 meHomecellRouter.patch('/:id', async (req, res) => {
   if (!UUID_RE.test(req.params.id)) throw NotFound('Homecell tidak ditemukan');
   await assertLeaderOrAreaPic(req, req.params.id);
@@ -1055,8 +1058,13 @@ meHomecellRouter.patch('/:id', async (req, res) => {
   if (nextMin != null && nextMax != null && nextMin > nextMax) {
     throw BadRequest('Usia minimal tidak boleh lebih besar dari usia maksimal.');
   }
+  const normNama = (v: string) => v.trim().replace(/\s+/g, ' ');
+  if (input.nama !== undefined && normNama(input.nama) !== normNama(before.nama)) {
+    throw BadRequest(
+      `Nama homecell hanya bisa diubah oleh admin di Portal. Kembalikan nama ke "${before.nama}" untuk menyimpan perubahan lainnya.`,
+    );
+  }
   const data: Prisma.HomecellUpdateInput = {};
-  if (input.nama !== undefined) data.nama = input.nama;
   if (input.deskripsi !== undefined) data.deskripsi = input.deskripsi;
   if (input.alamat !== undefined) data.alamat = input.alamat;
   if (input.kategori !== undefined) data.kategori = input.kategori;

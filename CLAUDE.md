@@ -2,7 +2,7 @@
 
 ## Kontrak server ↔ app (WAJIB dicek sebelum mengubah aturan server)
 
-**Versi app:** Els App **2.5.1** sudah rilis di store (production, Desember 2026). Perubahan app sesudahnya masuk **2.5.2** (`app.json` `version`; nomor build Android/iOS dinaikkan otomatis oleh EAS, `appVersionSource: remote`). Di tabel ini "app ≤ 2.5.1" = yang sedang terpasang di HP jemaat.
+**Versi app:** Els App **2.5.2** sudah rilis di App Store & Google Play (production, Desember 2026). Perubahan app sesudahnya masuk **2.5.3** (`app.json` `version`; nomor build Android/iOS dinaikkan otomatis oleh EAS, `appVersionSource: remote`). Di tabel ini baris bertanda "2.5.2" sudah terpasang di HP jemaat yang memperbarui; "app ≤ 2.5.1" = jemaat yang belum memperbarui (masih banyak — tetap jaga kompatibilitasnya). User Manual app (Profil → User Manual) = PDF `apps/portal/public/download/manual.pdf` & `manual-en.pdf` (v2.5.2), diperbarui tanpa update app.
 
 App Els App (repo `ecc-mobile-app`) **tidak bisa diperbarui lewat OTA** dan
 **tidak mengambil teks dari server**. Beberapa angka & perhitungan aturan server

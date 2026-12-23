@@ -24,7 +24,8 @@ export type PendingKey =
   | 'eventPayment'
   | 'groupJoin'
   | 'groupApproval'
-  | 'homecellLokasi';
+  | 'homecellLokasi'
+  | 'homecellApproval';
 export type PendingCounts = Partial<Record<PendingKey, number>>;
 
 /** Keterangan & halaman tujuan per badge. */
@@ -42,6 +43,7 @@ export const PENDING_META: Record<PendingKey, { label: string; target: string }>
   groupJoin: { label: 'permintaan bergabung group menunggu', target: '/dashboard/group?permintaan=1' },
   groupApproval: { label: 'pengajuan group baru menunggu persetujuan', target: '/dashboard/group?pengajuan=1' },
   homecellLokasi: { label: 'homecell dengan titik lokasi salah di peta', target: '/dashboard/homecell?lokasi=bermasalah' },
+  homecellApproval: { label: 'pengajuan homecell / zona menunggu persetujuan', target: '/dashboard/homecell-approval' },
 };
 
 export const PENDING_QUERY_KEY = ['pending-counts'] as const;

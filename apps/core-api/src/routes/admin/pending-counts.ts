@@ -14,6 +14,7 @@
  *   groupJoin       Group                  permintaan bergabung group PENDING (Group tulis)
  *   groupApproval   Group                  pengajuan group baru dari app menunggu persetujuan (Group tulis)
  *   homecellLokasi  Homecell               homecell aktif yang titik lokasinya salah di peta
+ *   homecellApproval Approval Homecell & Zona  pengajuan dari Portal menunggu persetujuan (lingkup cabang approver)
  *
  * Murah: hanya COUNT berindeks; Portal memanggil tiap 60 detik + saat pindah halaman.
  */
@@ -25,6 +26,7 @@ import { logger } from '../../lib/logger.js';
 import { approvalScope, scopeRequestWhere } from './ministry.js';
 import { pendingPaymentTotal } from '../../lib/event-payment-pending.js';
 import { homecellLokasiIssues } from '../../lib/homecell-location.js';
+import { homecellApprovalPendingCount } from './homecell-approval.js';
 
 export const pendingCountsRouter = Router();
 
@@ -77,6 +79,7 @@ pendingCountsRouter.get('/', async (req, res) => {
     jobs.groupJoin = () => prisma.groupJoinRequest.count({ where: { status: 'PENDING', group: { isActive: true } } });
     jobs.groupApproval = () => prisma.group.count({ where: { approvalStatus: 'PENDING', isActive: true } });
   }
+  if (can('homecell-approval') || can('homecell-approval-all')) jobs.homecellApproval = () => homecellApprovalPendingCount(req);
   if (can('homecell')) {
     jobs.homecellLokasi = async () => {
       let n = 0;

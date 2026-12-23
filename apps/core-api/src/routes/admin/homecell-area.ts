@@ -10,6 +10,7 @@ import {
 } from '@ecc/shared-types';
 import { BadRequest, NotFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
+import { registerApplier, sendSubmit, submitOrApply } from '../../lib/homecell-approval.js';
 import { assertPenggembalaanRole, PENGGEMBALAAN } from '../../lib/homecell-pic.js';
 import { resolvePeriod, ymd } from '../../lib/last-attendance.js';
 import { DEMO_AGE_GROUPS, computeAreaStats } from '../../lib/homecell-area-stats.js';
@@ -367,6 +368,58 @@ homecellAreaRouter.get('/:id', async (req, res) => {
   res.json({ success: true, data: { ...item, pastors: item.pastors.map((p) => p.jemaat) } });
 });
 
+// ===== Penerap (dipakai langsung & saat pengajuan disetujui — lib/homecell-approval.ts) =====
+type ZonaData = Record<string, unknown> & { pastorIds?: string[] };
+
+async function applyZonaCreate(input: ZonaData) {
+  const { pastorIds, ...data } = input;
+  if (typeof data.picJemaatId === 'string') await assertPenggembalaanRole(data.picJemaatId, PENGGEMBALAAN.ZONE_LEADER);
+  const created = await prisma.homecellArea.create({ data: data as Prisma.HomecellAreaUncheckedCreateInput });
+  if (pastorIds?.length) await setAreaPastors(created.id, pastorIds);
+  return created;
+}
+async function applyZonaUpdate(id: string, input: ZonaData) {
+  const { pastorIds, ...data } = input;
+  const before = await prisma.homecellArea.findUnique({ where: { id } });
+  if (!before) throw NotFound('Zona tidak ditemukan (mungkin sudah dihapus).');
+  if (typeof data.picJemaatId === 'string') await assertPenggembalaanRole(data.picJemaatId, PENGGEMBALAAN.ZONE_LEADER);
+  const updated = await prisma.homecellArea.update({ where: { id }, data: data as Prisma.HomecellAreaUncheckedUpdateInput });
+  if (pastorIds) await setAreaPastors(updated.id, pastorIds);
+  return { before, updated };
+}
+async function applyZonaDelete(id: string) {
+  const before = await prisma.homecellArea.findUnique({
+    where: { id },
+    include: { _count: { select: { homecells: true } } },
+  });
+  if (!before) throw NotFound('Zona tidak ditemukan (mungkin sudah dihapus).');
+  if (before._count.homecells > 0) {
+    throw BadRequest(`Area masih punya ${before._count.homecells} homecell — hapus dulu`);
+  }
+  await prisma.homecellArea.delete({ where: { id } });
+  const { _count, ...row } = before;
+  void _count;
+  return row;
+}
+
+registerApplier('ZONA', 'CREATE', async ({ payload }) => {
+  const c = await applyZonaCreate((payload ?? {}) as ZonaData);
+  return { id: c.id, nama: c.nama };
+});
+registerApplier('ZONA', 'UPDATE', async ({ targetId, payload }) => {
+  const { updated } = await applyZonaUpdate(targetId!, (payload ?? {}) as ZonaData);
+  return { id: updated.id, nama: updated.nama };
+});
+registerApplier('ZONA', 'DELETE', async ({ targetId }) => {
+  const b = await applyZonaDelete(targetId!);
+  return { id: b.id, nama: b.nama };
+});
+
+async function pastorIdsOf(areaId: string): Promise<string[]> {
+  const rows = await prisma.homecellAreaPastor.findMany({ where: { areaId }, select: { jemaatId: true } });
+  return rows.map((r) => r.jemaatId);
+}
+
 // ===== Create =====
 homecellAreaRouter.post('/', async (req, res) => {
   await requireMenuP(req, 'homecell-area', 'write');
@@ -375,17 +428,23 @@ homecellAreaRouter.post('/', async (req, res) => {
   if (input.picJemaatId) {
     await assertPenggembalaanRole(input.picJemaatId, PENGGEMBALAAN.ZONE_LEADER);
   }
-  const { pastorIds, ...data } = input;
-  const created = await prisma.homecellArea.create({ data });
-  if (pastorIds?.length) await setAreaPastors(created.id, pastorIds);
-  audit(req, {
+  const r = await submitOrApply(req, {
+    entity: 'ZONA',
     action: 'CREATE',
-    resource: 'homecell_area',
-    resourceId: created.id,
-    resourceLabel: created.nama,
-    after: created,
+    targetId: null,
+    targetNama: input.nama,
+    cabangIds: [input.cabangId],
+    payload: JSON.parse(JSON.stringify(input)),
+    apply: async () => {
+      const created = await applyZonaCreate(input);
+      audit(req, { action: 'CREATE', resource: 'homecell_area', resourceId: created.id, resourceLabel: created.nama, after: created });
+      return created;
+    },
   });
-  res.status(201).json({ success: true, data: created });
+  if (!r.applied) {
+    audit(req, { action: 'CREATE', resource: 'homecell_change_request', resourceId: r.requestId, resourceLabel: `Ajukan buat zona ${input.nama}` });
+  }
+  sendSubmit(res, r, 201);
 });
 
 // ===== Update =====
@@ -397,18 +456,25 @@ homecellAreaRouter.patch('/:id', async (req, res) => {
   }
   const before = await prisma.homecellArea.findUnique({ where: { id: req.params.id } });
   if (!before) throw NotFound('Zona tidak ditemukan');
-  const { pastorIds, ...data } = input;
-  const updated = await prisma.homecellArea.update({ where: { id: req.params.id }, data });
-  if (pastorIds) await setAreaPastors(updated.id, pastorIds);
-  audit(req, {
+  const beforeSnap = { ...before, pastorIds: await pastorIdsOf(before.id) };
+  const r = await submitOrApply(req, {
+    entity: 'ZONA',
     action: 'UPDATE',
-    resource: 'homecell_area',
-    resourceId: updated.id,
-    resourceLabel: updated.nama,
-    before,
-    after: updated,
+    targetId: before.id,
+    targetNama: before.nama,
+    cabangIds: [before.cabangId, input.cabangId],
+    payload: JSON.parse(JSON.stringify(input)),
+    before: beforeSnap,
+    apply: async () => {
+      const { updated } = await applyZonaUpdate(before.id, input);
+      audit(req, { action: 'UPDATE', resource: 'homecell_area', resourceId: updated.id, resourceLabel: updated.nama, before, after: updated });
+      return updated;
+    },
   });
-  res.json({ success: true, data: updated });
+  if (!r.applied) {
+    audit(req, { action: 'CREATE', resource: 'homecell_change_request', resourceId: r.requestId, resourceLabel: `Ajukan ubah zona ${before.nama}` });
+  }
+  sendSubmit(res, r, 200);
 });
 
 // ===== Delete =====
@@ -422,13 +488,24 @@ homecellAreaRouter.delete('/:id', async (req, res) => {
   if (before._count.homecells > 0) {
     throw BadRequest(`Area masih punya ${before._count.homecells} homecell — hapus dulu`);
   }
-  await prisma.homecellArea.delete({ where: { id: req.params.id } });
-  audit(req, {
+  const { _count, ...beforeRow } = before;
+  void _count;
+  const r = await submitOrApply(req, {
+    entity: 'ZONA',
     action: 'DELETE',
-    resource: 'homecell_area',
-    resourceId: before.id,
-    resourceLabel: before.nama,
-    before,
+    targetId: before.id,
+    targetNama: before.nama,
+    cabangIds: [before.cabangId],
+    payload: null,
+    before: beforeRow,
+    apply: async () => {
+      await applyZonaDelete(before.id);
+      audit(req, { action: 'DELETE', resource: 'homecell_area', resourceId: before.id, resourceLabel: before.nama, before: beforeRow });
+      return null;
+    },
   });
-  res.status(204).end();
+  if (!r.applied) {
+    audit(req, { action: 'CREATE', resource: 'homecell_change_request', resourceId: r.requestId, resourceLabel: `Ajukan hapus zona ${before.nama}` });
+  }
+  sendSubmit(res, r, 204);
 });

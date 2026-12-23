@@ -11,6 +11,7 @@ import { useSearchParams } from 'next/navigation';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { CrudPage } from '@/components/crud/crud-page';
+import { MyPendingChanges } from '@/components/homecell/change-request-bits';
 import { homecellAreaResource, AREA_TIER_LEGEND } from '@/lib/resources/homecell-area-config';
 import { apiClient } from '@/lib/api-client';
 import { usePersistentState } from '@/lib/use-persistent-state';
@@ -182,6 +183,7 @@ function HomecellAreaInner() {
           <Trophy className="w-4 h-4" /> Leaderboard Zona
         </Link>
       </div>
+      <MyPendingChanges entity="ZONA" />
       <CrudPage config={homecellAreaResource} extraParams={extraParams} />
     </div>
   );

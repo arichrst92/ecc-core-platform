@@ -483,6 +483,17 @@ export const SECTIONS: Section[] = [
           'Set jadwal pertemuan (hari + jam), alamat lokasi.',
         ],
       },
+      { kind: 'menu-card', href: '/dashboard/homecell-approval', label: 'Approval Homecell & Zona', description: 'Buat, ubah, dan hapus homecell / zona di Portal oleh admin yang tidak punya akses approval disimpan sebagai pengajuan dan baru diterapkan setelah disetujui. Approver diatur di Role Access: "Approval Homecell & Zona (cabang sendiri)" untuk cabang jemaat itu, "(semua cabang)" untuk semua cabang — perubahan approver langsung tersimpan. Pengajuan sendiri harus disetujui approver lain. Perubahan pemimpin homecell / PIC zona dari Els App dan pengelolaan anggota / jadwal tidak lewat approval.' },
+      {
+        kind: 'steps',
+        title: 'Alur approval homecell & zona',
+        items: [
+          'Admin tanpa akses approval menyimpan homecell / zona → muncul pesan "menunggu persetujuan" dan daftar "Pengajuan … Anda" di atas tabel (bisa dibatalkan selama menunggu).',
+          'Approver membuka Community → Approval Homecell & Zona (badge menunjukkan jumlah yang menunggu), melihat isi sebelum → sesudah, lalu Setujui atau Tolak dengan alasan.',
+          'Disetujui → perubahan langsung diterapkan. Bila data sudah berubah (mis. homecell sudah dihapus), persetujuan gagal dengan pesan dan pengajuan tetap menunggu.',
+          'Pindah homecell ke zona di cabang lain / pindah cabang zona → approver harus mencakup cabang asal dan tujuan.',
+        ],
+      },
       {
         kind: 'steps',
         title: 'Manage anggota homecell',

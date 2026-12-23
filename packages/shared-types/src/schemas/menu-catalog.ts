@@ -70,6 +70,8 @@ export const MENU_CATALOG: MenuItem[] = [
   // Community
   { key: 'homecell-area', label: 'Zona', href: '/dashboard/homecell-area', group: 'Community' },
   { key: 'homecell', label: 'Homecell', href: '/dashboard/homecell', group: 'Community' },
+  { key: 'homecell-approval', label: 'Approval Homecell & Zona (cabang sendiri)', href: '/dashboard/homecell-approval', group: 'Community', approval: 'Write = setujui / tolak pengajuan buat, ubah & hapus homecell dan zona dari Portal untuk cabang jemaat ini sendiri. Perubahan approver langsung tersimpan. Read = lihat daftar pengajuan cabang sendiri.' },
+  { key: 'homecell-approval-all', label: 'Approval Homecell & Zona (semua cabang)', href: '/dashboard/homecell-approval', group: 'Community', parent: 'homecell-approval', approval: 'Write = setujui / tolak pengajuan homecell & zona dari semua cabang. Perubahan approver langsung tersimpan.' },
   { key: 'homecell-material', label: 'Homecell Material', href: '/dashboard/homecell-material', group: 'Community' },
   { key: 'group', label: 'Group', href: '/dashboard/group', group: 'Community', approval: 'Write juga = setujui / tolak permintaan bergabung group' },
 

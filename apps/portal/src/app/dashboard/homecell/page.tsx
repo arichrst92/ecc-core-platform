@@ -8,6 +8,7 @@ import { AlertTriangle, FileText } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { LOKASI_CODE_LABEL, type LokasiIssueCode } from '@/components/homecell/lokasi-issue';
 import { CrudPage } from '@/components/crud/crud-page';
+import { MyPendingChanges } from '@/components/homecell/change-request-bits';
 import { ATTENDANCE_TIER_CLASS, homecellResource } from '@/lib/resources/homecell-config';
 import { apiClient } from '@/lib/api-client';
 import { usePersistentState } from '@/lib/use-persistent-state';
@@ -154,6 +155,7 @@ function HomecellInner() {
           <Trophy className="w-4 h-4" /> Leaderboard Homecell
         </Link>
       </div>
+      <MyPendingChanges entity="HOMECELL" />
       <CrudPage config={homecellResource} extraParams={extraParams} />
     </div>
   );

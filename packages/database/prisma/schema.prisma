@@ -5670,3 +5670,36 @@ model ChatReport {
   @@index([status, createdAt])
   @@map("chat_report")
 }
+
+/// Pengajuan perubahan homecell / zona dari Portal (2026-12) — admin tanpa akses
+/// approval mengajukan, approver (menu `homecell-approval` cabang sendiri /
+/// `homecell-approval-all` semua cabang) menyetujui. App tidak memakai ini.
+model HomecellChangeRequest {
+  id            String    @id @default(uuid()) @db.Uuid
+  // HOMECELL | ZONA
+  entity        String    @db.VarChar(10)
+  // CREATE | UPDATE | DELETE
+  action        String    @db.VarChar(10)
+  targetId      String?   @map("target_id") @db.Uuid
+  targetNama    String    @map("target_nama") @db.VarChar(200)
+  // Cabang yang tersentuh (asal & tujuan) — approver harus mencakup semuanya.
+  cabangIds     String[]  @default([]) @map("cabang_ids") @db.Uuid
+  // Data siap tulis (lokasi sudah di-resolve saat diajukan).
+  payload       Json?
+  before        Json?
+  // PENDING | APPROVED | REJECTED | CANCELLED
+  status        String    @default("PENDING") @db.VarChar(12)
+  requestedById String?   @map("requested_by_id") @db.Uuid
+  decidedById   String?   @map("decided_by_id") @db.Uuid
+  decidedAt     DateTime? @map("decided_at")
+  catatan       String?   @db.Text
+  // ID homecell / zona hasil CREATE yang disetujui.
+  resultId      String?   @map("result_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([entity, targetId])
+  @@index([requestedById])
+  @@map("homecell_change_request")
+}

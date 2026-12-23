@@ -15,6 +15,7 @@ import {
 } from '@ecc/shared-types';
 import { BadRequest, NotFound, Unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
+import { cabangOfZona, registerApplier, sendSubmit, submitOrApply } from '../../lib/homecell-approval.js';
 import { MAPS_URL_ERROR } from '../../lib/geo.js';
 import { homecellLokasiIssues, jarakKeCabangKm, lokasiIssue, resolveHomecellLokasi, type LokasiIssueCode } from '../../lib/homecell-location.js';
 import { assertCanManageHomecell, homecellAdmin, assertPenggembalaanRole, PENGGEMBALAAN } from '../../lib/homecell-pic.js';
@@ -582,6 +583,47 @@ async function resolveLokasi(mapsUrl: string | null | undefined, ctx: { areaId?:
   return { mapsUrl, latitude: loc.lat, longitude: loc.lng };
 }
 
+// ===== Penerap (dipakai langsung & saat pengajuan disetujui — lib/homecell-approval.ts) =====
+type HcData = Record<string, unknown>;
+
+async function applyHomecellCreate(data: HcData) {
+  return prisma.homecell.create({ data: data as Prisma.HomecellUncheckedCreateInput });
+}
+async function applyHomecellUpdate(id: string, data: HcData) {
+  const before = await prisma.homecell.findUnique({ where: { id } });
+  if (!before) throw NotFound('Homecell tidak ditemukan (mungkin sudah dihapus).');
+  const nextMin = data.usiaMin === undefined ? before.usiaMin : (data.usiaMin as number | null);
+  const nextMax = data.usiaMax === undefined ? before.usiaMax : (data.usiaMax as number | null);
+  if (nextMin != null && nextMax != null && nextMin > nextMax) {
+    throw BadRequest('Usia minimal tidak boleh lebih besar dari usia maksimal.');
+  }
+  if (typeof data.picJemaatId === 'string') await assertPenggembalaanRole(data.picJemaatId, PENGGEMBALAAN.HOMECELL_LEADER);
+  const updated = await prisma.homecell.update({ where: { id }, data: data as Prisma.HomecellUncheckedUpdateInput });
+  return { before, updated };
+}
+async function applyHomecellDelete(id: string) {
+  const before = await prisma.homecell.findUnique({ where: { id } });
+  if (!before) throw NotFound('Homecell tidak ditemukan (mungkin sudah dihapus).');
+  await prisma.homecell.delete({ where: { id } }); // CASCADE members
+  return before;
+}
+
+registerApplier('HOMECELL', 'CREATE', async ({ payload }) => {
+  const data = (payload ?? {}) as HcData;
+  if (typeof data.picJemaatId === 'string') await assertPenggembalaanRole(data.picJemaatId, PENGGEMBALAAN.HOMECELL_LEADER);
+  if (typeof data.areaId === 'string') await cabangOfZona(data.areaId);
+  const c = await applyHomecellCreate(data);
+  return { id: c.id, nama: c.nama };
+});
+registerApplier('HOMECELL', 'UPDATE', async ({ targetId, payload }) => {
+  const { updated } = await applyHomecellUpdate(targetId!, (payload ?? {}) as HcData);
+  return { id: updated.id, nama: updated.nama };
+});
+registerApplier('HOMECELL', 'DELETE', async ({ targetId }) => {
+  const b = await applyHomecellDelete(targetId!);
+  return { id: b.id, nama: b.nama };
+});
+
 // ===== Create =====
 homecellRouter.post('/', async (req, res) => {
   await requireMenuP(req, 'homecell', 'write');
@@ -590,15 +632,24 @@ homecellRouter.post('/', async (req, res) => {
     await assertPenggembalaanRole(input.picJemaatId, PENGGEMBALAAN.HOMECELL_LEADER);
   }
   const { mapsUrl, ...rest } = input;
-  const created = await prisma.homecell.create({ data: { ...rest, ...(await resolveLokasi(mapsUrl, { areaId: input.areaId })) } });
-  audit(req, {
+  const data = { ...rest, ...(await resolveLokasi(mapsUrl, { areaId: input.areaId })) };
+  const r = await submitOrApply(req, {
+    entity: 'HOMECELL',
     action: 'CREATE',
-    resource: 'homecell',
-    resourceId: created.id,
-    resourceLabel: created.nama,
-    after: created,
+    targetId: null,
+    targetNama: input.nama,
+    cabangIds: [await cabangOfZona(input.areaId)],
+    payload: JSON.parse(JSON.stringify(data)),
+    apply: async () => {
+      const created = await applyHomecellCreate(data);
+      audit(req, { action: 'CREATE', resource: 'homecell', resourceId: created.id, resourceLabel: created.nama, after: created });
+      return created;
+    },
   });
-  res.status(201).json({ success: true, data: created });
+  if (!r.applied) {
+    audit(req, { action: 'CREATE', resource: 'homecell_change_request', resourceId: r.requestId, resourceLabel: `Ajukan buat homecell ${input.nama}` });
+  }
+  sendSubmit(res, r, 201);
 });
 
 // ===== Update =====
@@ -608,7 +659,7 @@ homecellRouter.patch('/:id', async (req, res) => {
   if (input.picJemaatId) {
     await assertPenggembalaanRole(input.picJemaatId, PENGGEMBALAAN.HOMECELL_LEADER);
   }
-  const before = await prisma.homecell.findUnique({ where: { id: req.params.id } });
+  const before = await prisma.homecell.findUnique({ where: { id: req.params.id }, include: { area: { select: { cabangId: true } } } });
   if (!before) throw NotFound('Homecell tidak ditemukan');
   // PATCH parsial: cek rentang usia terhadap nilai yang sudah tersimpan juga.
   const nextMin = input.usiaMin === undefined ? before.usiaMin : input.usiaMin;
@@ -617,35 +668,53 @@ homecellRouter.patch('/:id', async (req, res) => {
     throw BadRequest('Usia minimal tidak boleh lebih besar dari usia maksimal.');
   }
   const { mapsUrl, ...rest } = input;
-  const updated = await prisma.homecell.update({
-    where: { id: req.params.id },
-    data: { ...rest, ...(mapsUrl === undefined ? {} : await resolveLokasi(mapsUrl, { areaId: input.areaId ?? before.areaId })) },
-  });
-  audit(req, {
+  const data = { ...rest, ...(mapsUrl === undefined ? {} : await resolveLokasi(mapsUrl, { areaId: input.areaId ?? before.areaId })) };
+  const { area, ...beforeRow } = before;
+  const r = await submitOrApply(req, {
+    entity: 'HOMECELL',
     action: 'UPDATE',
-    resource: 'homecell',
-    resourceId: updated.id,
-    resourceLabel: updated.nama,
-    before,
-    after: updated,
+    targetId: before.id,
+    targetNama: before.nama,
+    // Pindah zona ke cabang lain → approver harus mencakup cabang asal & tujuan.
+    cabangIds: [area?.cabangId, input.areaId && input.areaId !== before.areaId ? await cabangOfZona(input.areaId) : null],
+    payload: JSON.parse(JSON.stringify(data)),
+    before: beforeRow,
+    apply: async () => {
+      const { updated } = await applyHomecellUpdate(before.id, data);
+      audit(req, { action: 'UPDATE', resource: 'homecell', resourceId: updated.id, resourceLabel: updated.nama, before: beforeRow, after: updated });
+      return updated;
+    },
   });
-  res.json({ success: true, data: updated });
+  if (!r.applied) {
+    audit(req, { action: 'CREATE', resource: 'homecell_change_request', resourceId: r.requestId, resourceLabel: `Ajukan ubah homecell ${before.nama}` });
+  }
+  sendSubmit(res, r, 200);
 });
 
 // ===== Delete =====
 homecellRouter.delete('/:id', async (req, res) => {
   await requireMenuP(req, 'homecell', 'delete');
-  const before = await prisma.homecell.findUnique({ where: { id: req.params.id } });
+  const before = await prisma.homecell.findUnique({ where: { id: req.params.id }, include: { area: { select: { cabangId: true } } } });
   if (!before) throw NotFound('Homecell tidak ditemukan');
-  await prisma.homecell.delete({ where: { id: req.params.id } }); // CASCADE members
-  audit(req, {
+  const { area, ...beforeRow } = before;
+  const r = await submitOrApply(req, {
+    entity: 'HOMECELL',
     action: 'DELETE',
-    resource: 'homecell',
-    resourceId: before.id,
-    resourceLabel: before.nama,
-    before,
+    targetId: before.id,
+    targetNama: before.nama,
+    cabangIds: [area?.cabangId],
+    payload: null,
+    before: beforeRow,
+    apply: async () => {
+      await applyHomecellDelete(before.id);
+      audit(req, { action: 'DELETE', resource: 'homecell', resourceId: before.id, resourceLabel: before.nama, before: beforeRow });
+      return null;
+    },
   });
-  res.status(204).end();
+  if (!r.applied) {
+    audit(req, { action: 'CREATE', resource: 'homecell_change_request', resourceId: r.requestId, resourceLabel: `Ajukan hapus homecell ${before.nama}` });
+  }
+  sendSubmit(res, r, 204);
 });
 
 // ============================================================

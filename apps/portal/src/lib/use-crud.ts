@@ -10,6 +10,17 @@ import {
 } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { apiClient } from './api-client';
+
+/**
+ * 2026-12: beberapa resource (homecell, zona) menyimpan perubahan admin tanpa
+ * akses approval sebagai pengajuan → server membalas 202 + `pending.message`.
+ */
+type PendingReply = { pending?: { id: string; message: string } };
+function pendingMessage(res: { status: number; data: unknown }): string | null {
+  if (res.status !== 202) return null;
+  return (res.data as PendingReply)?.pending?.message ?? 'Perubahan dikirim dan menunggu persetujuan.';
+}
+const toastPending = (msg: string) => toast(msg, { duration: 6000 });
 import type { PaginatedResponse, SingleResponse } from './crud-types';
 
 interface ListParams {
@@ -92,11 +103,14 @@ export function useCreate<T>(resource: string, endpoint: string) {
   return useMutation({
     mutationFn: async (input: Partial<T>) => {
       const res = await apiClient.post<SingleResponse<T>>(endpoint, input);
-      return res.data.data;
+      const pending = pendingMessage(res);
+      return { data: res.data.data, pending };
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: [resource] });
-      toast.success('Berhasil ditambahkan');
+      qc.invalidateQueries({ queryKey: ['change-requests-mine'] });
+      if (r.pending) toastPending(r.pending);
+      else toast.success('Berhasil ditambahkan');
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.error?.message ?? 'Gagal menambah data');
@@ -109,11 +123,14 @@ export function useUpdate<T>(resource: string, endpoint: string) {
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: Partial<T> }) => {
       const res = await apiClient.patch<SingleResponse<T>>(`${endpoint}/${id}`, input);
-      return res.data.data;
+      const pending = pendingMessage(res);
+      return { data: res.data.data, pending };
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: [resource] });
-      toast.success('Perubahan tersimpan');
+      qc.invalidateQueries({ queryKey: ['change-requests-mine'] });
+      if (r.pending) toastPending(r.pending);
+      else toast.success('Perubahan tersimpan');
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.error?.message ?? 'Gagal menyimpan');
@@ -125,11 +142,14 @@ export function useDelete(resource: string, endpoint: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      await apiClient.delete(`${endpoint}/${id}`);
+      const res = await apiClient.delete(`${endpoint}/${id}`);
+      return pendingMessage(res);
     },
-    onSuccess: () => {
+    onSuccess: (pending) => {
       qc.invalidateQueries({ queryKey: [resource] });
-      toast.success('Data dihapus');
+      qc.invalidateQueries({ queryKey: ['change-requests-mine'] });
+      if (pending) toastPending(pending);
+      else toast.success('Data dihapus');
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.error?.message ?? 'Gagal menghapus');

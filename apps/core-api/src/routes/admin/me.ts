@@ -106,7 +106,7 @@ import { meSpiritualJourneyRouter } from './me-spiritual-journey.js';
 import { notDiscoverableByPhone, privacyGate } from '../../lib/privacy.js';
 import { activeWindow, hidePickupCode, isActiveRow, relationFor } from '../../lib/my-reservasi.js';
 import { resolveIbadahDuties } from '../../lib/ibadah-duty.js';
-import { cabangKota, tzOr } from '../../lib/tz.js';
+import { calendarDateOf, cabangKota, tzOr } from '../../lib/tz.js';
 import { getLastMeetingMap } from '../../lib/homecell-last-attendance.js';
 import { todayWib } from '../../lib/last-attendance.js';
 import { canCancelCheckin, canCancelReservasi } from '../../lib/reservasi-window.js';
@@ -750,6 +750,7 @@ meRouter.get('/scanner-events', async (req, res) => {
               tanggalSelesai: true,
               lokasi: true,
               butuhKehadiran: true,
+              cabang: { select: { timezone: true } },
             },
           },
         },
@@ -758,6 +759,12 @@ meRouter.get('/scanner-events', async (req, res) => {
     },
     orderBy: { eventPelayanan: { event: { tanggalMulai: 'desc' } } },
   });
+  // App (semua versi) menyaring `tanggalSelesai >= hari ini (YYYY-MM-DD HP)`. Event satu hari
+  // sering tanpa tanggalSelesai (null → tersaring) dan tanggal yang tersimpan sebagai jam lokal
+  // (mis. 17:00Z = 00:00 WIB) terbaca sehari lebih awal → kirim hari terakhir event sebagai
+  // "YYYY-MM-DD" menurut zona cabang (cadangan: tanggal mulai). (2026-12)
+  const lastDay = (ev: { tanggalMulai: Date; tanggalSelesai: Date | null; cabang: { timezone: string | null } | null }) =>
+    calendarDateOf(ev.tanggalSelesai ?? ev.tanggalMulai, tzOr(ev.cabang?.timezone)).toISOString().slice(0, 10);
   const data = rows
     .filter((r) => r.eventPelayanan.event.butuhKehadiran)
     .map((r) => ({
@@ -765,7 +772,7 @@ meRouter.get('/scanner-events', async (req, res) => {
       judul: r.eventPelayanan.event.judul,
       slug: r.eventPelayanan.event.slug,
       tanggalMulai: r.eventPelayanan.event.tanggalMulai,
-      tanggalSelesai: r.eventPelayanan.event.tanggalSelesai,
+      tanggalSelesai: lastDay(r.eventPelayanan.event),
       lokasi: r.eventPelayanan.event.lokasi,
       pelayananNama: r.eventPelayanan.pelayanan.nama,
       role: r.pelayananRole.nama,

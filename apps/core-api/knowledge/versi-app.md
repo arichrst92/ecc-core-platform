@@ -7,7 +7,7 @@ summary: Status rilis Els App (2.5.0 & 2.5.1), fitur yang beda antar versi, atur
 
 # Versi Els App
 
-## Status rilis (per 31 Desember 2026 — perbarui tiap rilis)
+## Status rilis (per 26 Desember 2026 — perbarui tiap rilis)
 - **2.5.2**: versi di App Store & Google Play (Desember 2026).
 - **2.5.3**: rilis berikutnya (disiapkan; belum di toko).
 - Els App juga tersedia sebagai **web** (elsapp.eccchurch.global) — isi versi baru tersedia setelah deploy web. iPhone: persembahan dibuka lewat browser sesuai kebijakan App Store.

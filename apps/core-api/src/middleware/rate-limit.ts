@@ -199,6 +199,16 @@ export const sendgridWebhookLimiter = makeLimiter('sendgrid-webhook', {
  * 60/menit/IP cukup untuk pattern browse (user tap-tap tab atau filter cabang).
  * Lihat docs/backend-request-public-endpoints-for-guest.md.
  */
+/**
+ * Placeholder gambar 32 px Els App 2.5.3 (`GET /public/thumb`) — penghitung sendiri,
+ * supaya puluhan gambar kecil per layar (banyak HP di WiFi gereja satu IP) tidak
+ * menghabiskan jatah `publicBrowseLimiter` (tamu menjelajah ibadah/event).
+ */
+export const publicThumbLimiter = makeLimiter('public-thumb', {
+  windowMs: 1 * 60 * 1000,
+  limit: 6000,
+});
+
 export const publicBrowseLimiter = makeLimiter('public-browse', {
   windowMs: 1 * 60 * 1000,
   limit: 1500, // per IP — banyak tamu di WiFi gereja satu IP

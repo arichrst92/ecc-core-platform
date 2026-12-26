@@ -30,7 +30,7 @@ import {
 } from '@ecc/shared-types';
 import { BadRequest, NotFound } from '../lib/errors.js';
 import { hargaLabel, hitView, publicItemsOf, serializeItem } from '../lib/local-market.js';
-import { publicBrowseLimiter } from '../middleware/rate-limit.js';
+import { publicBrowseLimiter, publicThumbLimiter } from '../middleware/rate-limit.js';
 import { imageColor } from '../lib/image-color.js';
 import { publicCatalog, publicVideoWhere, videoView } from '../lib/video-channel.js';
 import { parseLinks } from '../lib/announcement.js';
@@ -43,6 +43,7 @@ import { attendanceInfo, hadirCountByEvent } from '../lib/event-attendance.js';
 import { thumbUrl } from '../lib/image-thumb.js';
 import { PUBLIC_UPLOADS_PREFIX, UPLOADS_DIR } from '../lib/storage.js';
 import path from 'node:path';
+import fs from 'node:fs/promises';
 
 export const publicUnauthRouter = Router();
 
@@ -112,10 +113,22 @@ publicUnauthRouter.get('/image-color', publicBrowseLimiter, async (req, res) => 
  * di `/uploads/_thumb/32/…`. Selain itu 404 → app tanpa placeholder.
  */
 const THUMB_SIZES = new Set([32]);
-publicUnauthRouter.get('/thumb', publicBrowseLimiter, async (req, res) => {
+publicUnauthRouter.get('/thumb', publicThumbLimiter, async (req, res) => {
   const src = typeof req.query.src === 'string' ? req.query.src.trim() : '';
   const size = Number(req.query.s);
   if (!THUMB_SIZES.has(size) || src.length > 1000 || !src.startsWith(`${PUBLIC_UPLOADS_PREFIX}/`)) {
+    return res.status(404).end();
+  }
+  // Gambar asli sudah dihapus / bukan file → 404 tanpa mencatat peringatan di log
+  // (app memuat ulang placeholder setiap kali gambar tampil).
+  const srcRel = path.posix.normalize(src.split('?')[0]!.slice(PUBLIC_UPLOADS_PREFIX.length + 1));
+  const srcAbs = path.join(UPLOADS_DIR, srcRel);
+  if (srcRel.startsWith('..') || !srcAbs.startsWith(UPLOADS_DIR + path.sep) || srcRel.startsWith('_thumb/')) {
+    return res.status(404).end();
+  }
+  const st = await fs.stat(srcAbs).catch(() => null);
+  if (!st?.isFile() || !/\.(jpe?g|png|webp|gif|heic|heif|avif)$/i.test(srcRel)) {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     return res.status(404).end();
   }
   const t = await thumbUrl(src, size);

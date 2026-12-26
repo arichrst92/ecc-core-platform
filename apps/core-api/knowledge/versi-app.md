@@ -7,11 +7,18 @@ summary: Status rilis Els App (2.5.0 & 2.5.1), fitur yang beda antar versi, atur
 
 # Versi Els App
 
-## Status rilis (per 23 November 2026 — perbarui tiap rilis)
-- **2.5.0**: versi di App Store & Google Play.
-- **2.5.1**: rilis berikutnya (disiapkan; belum di toko). Berisi semua tampilan app 21–23 Nov 2026.
-- Els App juga tersedia sebagai **web** (elsapp.eccchurch.global) — isi 2.5.1 tersedia setelah deploy web. iPhone: persembahan dibuka lewat browser sesuai kebijakan App Store.
+## Status rilis (per 31 Desember 2026 — perbarui tiap rilis)
+- **2.5.2**: versi di App Store & Google Play (Desember 2026).
+- **2.5.3**: rilis berikutnya (disiapkan; belum di toko).
+- Els App juga tersedia sebagai **web** (elsapp.eccchurch.global) — isi versi baru tersedia setelah deploy web. iPhone: persembahan dibuka lewat browser sesuai kebijakan App Store.
 - Cek versi di app: Profil → Pengaturan → **Cek pembaruan**.
+
+## Yang baru di 2.5.3 (dibanding 2.5.2)
+- **Akses Cepat Beranda dikelompokkan Gereja / Pribadi**: saklar di atas grid (selalu mulai di Gereja). Tiap kelompok menampilkan 7 fitur favorit + **Lainnya** (semua fitur kelompok itu + kolom **cari fitur** yang mencari di Gereja & Pribadi, termasuk kata sehari-hari seperti "jemput", "uang", "ayat"). **Atur** → ketuk fitur untuk memberi bintang (maks 7 per kelompok) → **Selesai**; favorit disimpan per akun (sama di semua HP & web). Petunjuk muncul sekali per akun.
+  - Gereja: Ibadah, Event, Homecell, Ministry, Keluarga, Group, CKids, Media*, Berita, Zona, Kabar Jemaat, Jadwal Pelayanan, Visit, Tamu Saya, Materi Homecell (pemimpin homecell), Mode Scanner (petugas scan).
+  - Pribadi: Alkitab, Renungan, Doa, Beri, Tiket Saya, Kartu QR, Konseling, Kalender, Catatan Saya, Bible 365, Spiritual Journey, Resolusi, Catatan Keuangan, Local Market, Usaha Saya, Chat*, Kilas Balik, Notifikasi, Kritik & Saran, User Manual. (*hanya bila tersedia)
+  - "Fitur X hilang dari Beranda" → fitur ada di **Lainnya** atau di kelompok lain; bisa diberi bintang lewat Atur. Mode Simulasi Portal tidak mengubah favorit jemaat.
+- **Kilas Balik** tahunan, sapaan sesuai jam + **Ayat hari ini** di header, perayaan saat check-in / doa terjawab / resolusi tercapai / cap Buku Hadir, gambar lebih halus, keyboard tidak menutupi isian di HP lipat, tombol Jelajahi di Group Saya.
 
 ## Yang baru di 2.5.1 (dibanding 2.5.0)
 - **Mode Scanner petugas**: tombol tidak bertumpuk (pilihan mode disembunyikan bila hanya Check-in); angka hadir/total + ikon daftar → **Daftar Hadir** (tab Discan petugas · Semua hadir · Belum hadir: jam, kode, petugas yang scan, tamu + pengundang, Terlambat, Tamu walk-in / Walk-in, umur & status jemput anak, status bayar event); **panel info** terlipat (jam "Waktu <kota>", lokasi, status jendela scan, ringkasan hadir · belum hadir · walk-in · terlambat · self check-in · discan saya); tanggal = hari ini zona cabang.

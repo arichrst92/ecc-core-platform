@@ -71,6 +71,7 @@ import { setVerifiedPhone } from '../../lib/tamu-merge.js';
 import { thumbUrl } from '../../lib/image-thumb.js';
 import { eventPelayanRows, ibadahHadirRows } from '../../lib/pelayan-hadir.js';
 import { computeYearRecap } from '../../lib/year-recap.js';
+import { currentSimulasi } from '../../lib/simulasi.js';
 import { ibadahServingKeys } from '../../lib/pelayan-autohadir.js';
 import { audit } from '../../lib/audit.js';
 import { apiBase } from '../../lib/worship.js';
@@ -722,6 +723,41 @@ meRouter.get('/stats', async (req, res) => {
       totalAttended: joins.length,
     },
   });
+});
+
+// Akses Cepat Beranda (Els App 2.5.3): favorit per kelompok, maks 7, disimpan per akun.
+// Kunci fitur ditentukan app (`src/features/quickaccess/catalog.ts`); server hanya memeriksa
+// bentuknya — kunci yang tidak dikenal app diabaikan di app.
+const QA_KEY = z.string().regex(/^[a-z0-9_-]{1,30}$/);
+const QA_LIST = z.array(QA_KEY).max(7);
+meRouter.get('/quick-access', async (req, res) => {
+  const jemaatId = assertJemaatId(req);
+  const p = await prisma.quickAccessPref.findUnique({ where: { jemaatId } });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    success: true,
+    data: { gereja: p?.gereja ?? null, pribadi: p?.pribadi ?? null, hintSeen: !!p?.hintSeenAt, saved: !!p },
+  });
+});
+meRouter.put('/quick-access', async (req, res) => {
+  const jemaatId = assertJemaatId(req);
+  const body = z
+    .object({ gereja: QA_LIST.optional(), pribadi: QA_LIST.optional(), hintSeen: z.literal(true).optional() })
+    .parse(req.body ?? {});
+  const uniq = (a?: string[]) => (a ? [...new Set(a)] : undefined);
+  const data = {
+    ...(body.gereja ? { gereja: uniq(body.gereja) } : {}),
+    ...(body.pribadi ? { pribadi: uniq(body.pribadi) } : {}),
+    ...(body.hintSeen ? { hintSeenAt: new Date() } : {}),
+  };
+  // Mode Simulasi (admin melihat app sebagai jemaat): pilihan jemaat tidak diubah.
+  if (currentSimulasi()) {
+    const cur = await prisma.quickAccessPref.findUnique({ where: { jemaatId } });
+    res.json({ success: true, data: { gereja: body.gereja ?? cur?.gereja ?? null, pribadi: body.pribadi ?? cur?.pribadi ?? null, hintSeen: true, saved: false } });
+    return;
+  }
+  const p = await prisma.quickAccessPref.upsert({ where: { jemaatId }, create: { jemaatId, ...data }, update: data });
+  res.json({ success: true, data: { gereja: p.gereja, pribadi: p.pribadi, hintSeen: !!p.hintSeenAt, saved: true } });
 });
 
 // GET /admin/me/year-recap?tahun=2026 — Kilas Balik tahunan (Els App 2.5.3).

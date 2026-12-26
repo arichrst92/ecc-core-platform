@@ -136,6 +136,7 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
     // Push (2.5.2): alamat HP & preferensi kategori.
     await tx.pushToken.deleteMany({ where: { jemaatId: j.id } });
     await tx.pushPreference.deleteMany({ where: { jemaatId: j.id } });
+    await tx.quickAccessPref.deleteMany({ where: { jemaatId: j.id } });
     await tx.pushBroadcastOpen.deleteMany({ where: { jemaatId: j.id } });
     // Chat (2.5.2): keanggotaan dihapus; pesan tetap di ruang tanpa nama pengirim ("Akun dihapus").
     await tx.chatMember.deleteMany({ where: { jemaatId: j.id } });

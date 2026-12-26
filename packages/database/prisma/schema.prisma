@@ -5500,6 +5500,19 @@ model PushPreference {
   @@map("push_preference")
 }
 
+/// Akses Cepat Beranda Els App 2.5.3: fitur favorit per kelompok (Gereja / Pribadi), maks 7,
+/// disimpan per akun (sama di semua HP & web). Kosong / NULL = urutan bawaan app.
+model QuickAccessPref {
+  jemaatId   String    @id @map("jemaat_id") @db.Uuid
+  gereja     String[]  @default([]) @db.VarChar(30)
+  pribadi    String[]  @default([]) @db.VarChar(30)
+  /// Diisi setelah jemaat menutup petunjuk pertama kali.
+  hintSeenAt DateTime? @map("hint_seen_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@map("quick_access_pref")
+}
+
 /// Tiket kirim Expo — dicek ±15 menit kemudian (receipt) untuk membuang token mati.
 model PushTicket {
   id        String   @id @db.VarChar(64)

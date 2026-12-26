@@ -40,6 +40,10 @@ import { eventGivingWindow } from '../lib/event-time.js';
 import { tzOr } from '../lib/tz.js';
 import { attendanceInfo, hadirCountByEvent } from '../lib/event-attendance.js';
 
+import { thumbUrl } from '../lib/image-thumb.js';
+import { PUBLIC_UPLOADS_PREFIX, UPLOADS_DIR } from '../lib/storage.js';
+import path from 'node:path';
+
 export const publicUnauthRouter = Router();
 
 // ============================================================
@@ -98,6 +102,33 @@ publicUnauthRouter.get('/image-color', publicBrowseLimiter, async (req, res) => 
   const data = src ? await imageColor(src) : null;
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.json({ success: true, data });
+});
+
+/**
+ * GET /public/thumb?s=32&src=/uploads/... (Els App 2.5.3)
+ * Gambar sangat kecil (sisi terpanjang 32 px, WebP) sebagai placeholder buram saat
+ * gambar hero dimuat (`expo-image` placeholder). Hanya gambar upload server ini
+ * (`lib/image-thumb.ts` menolak path di luar UPLOADS_DIR); dibuat sekali lalu disimpan
+ * di `/uploads/_thumb/32/…`. Selain itu 404 → app tanpa placeholder.
+ */
+const THUMB_SIZES = new Set([32]);
+publicUnauthRouter.get('/thumb', publicBrowseLimiter, async (req, res) => {
+  const src = typeof req.query.src === 'string' ? req.query.src.trim() : '';
+  const size = Number(req.query.s);
+  if (!THUMB_SIZES.has(size) || src.length > 1000 || !src.startsWith(`${PUBLIC_UPLOADS_PREFIX}/`)) {
+    return res.status(404).end();
+  }
+  const t = await thumbUrl(src, size);
+  if (!t || !t.startsWith(`${PUBLIC_UPLOADS_PREFIX}/_thumb/`)) return res.status(404).end();
+  const rel = t.split('?')[0]!.slice(PUBLIC_UPLOADS_PREFIX.length + 1);
+  const abs = path.join(UPLOADS_DIR, rel);
+  if (!abs.startsWith(UPLOADS_DIR + path.sep)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'public, max-age=2592000');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.type('image/webp');
+  return res.sendFile(abs, (err) => {
+    if (err && !res.headersSent) res.status(404).end();
+  });
 });
 
 publicUnauthRouter.get('/maintenance', async (_req, res) => {

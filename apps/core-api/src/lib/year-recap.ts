@@ -77,8 +77,10 @@ export async function computeYearRecap(jemaatId: string, tahunReq?: number): Pro
   const [hadir, pelayanIbadah, eventServed, eventHadir, homecell, bab, doaKirim, doaJawab, resolusi, diajakRows, visit] =
     await Promise.all([
       ibadahHadirRows({ jemaatIds: [jemaatId], from: dateFrom, to: dateTo }),
+      // Satu pertemuan dihitung sekali walau bertugas di beberapa pelayanan sekaligus.
       prisma.$queryRaw<{ c: bigint }[]>`
-        SELECT count(*) AS c FROM (${ibadahPelayanSql({ jemaatIds: [jemaatId], from: dateFrom, to: dateTo })}) s`,
+        SELECT count(DISTINCT (s.ibadah_id, s.tanggal_ibadah)) AS c
+        FROM (${ibadahPelayanSql({ jemaatIds: [jemaatId], from: dateFrom, to: dateTo })}) s`,
       // Event: tanggal mulai disaring longgar lalu dipastikan per tanggal kalender (zona cabang).
       eventPelayanRows({ jemaatIds: [jemaatId], from: new Date(from.getTime() - DAY), to: new Date(to.getTime() + DAY) }),
       prisma.eventParticipation.findMany({

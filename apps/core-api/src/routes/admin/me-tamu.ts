@@ -17,7 +17,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '@ecc/database';
-import { Forbidden, NotFound, Unauthorized } from '../../lib/errors.js';
+import { ApiError, Forbidden, NotFound, Unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { kategoriKey, memberPhoneError, resolveTamu, sameNama, tamuInputSchema } from '../../lib/tamu.js';
 import { TAMU_STATUSES, TAMU_STATUS_LABEL, appTamuStatus, effectiveTamuStatus, tamuAttendance, tamuHasAttended } from '../../lib/tamu-status.js';
@@ -312,9 +312,29 @@ meTamuRouter.patch('/followup/:id', async (req, res) => {
   res.json({ success: true, data: { ...updated, catatan: updated.tamuCatatan } });
 });
 
+// Hapus dari Tamu Saya (2026-12): hanya bila tamu BELUM pernah ikut event (pendaftaran yang
+// dibatalkan tidak dihitung). Sudah pernah ikut event → tamu sedang di-follow-up tim
+// penjangkauan; penghapusan dilakukan admin di Portal. Pesan server tampil apa adanya di app.
 meTamuRouter.delete('/:id', async (req, res) => {
   const u = me(req);
-  const r = await prisma.jemaatTamu.deleteMany({ where: { inviterId: u.jemaatId, tamuId: String(req.params.id ?? '') } });
+  const tamuId = String(req.params.id ?? '');
+  const link = await prisma.jemaatTamu.findFirst({
+    where: { inviterId: u.jemaatId, tamuId },
+    select: { tamu: { select: { namaLengkap: true } } },
+  });
+  if (!link) throw NotFound('Tamu tidak ditemukan di daftar Anda');
+  const pernahEvent = await prisma.eventParticipation.findFirst({
+    where: { jemaatId: tamuId, status: { not: 'BATAL' } },
+    select: { id: true },
+  });
+  if (pernahEvent) {
+    throw new ApiError(
+      409,
+      'TAMU_FOLLOWUP',
+      `Tamu ${link.tamu.namaLengkap} tidak bisa dihapus karena sedang di followup oleh tim penjangkauan ECC`,
+    );
+  }
+  const r = await prisma.jemaatTamu.deleteMany({ where: { inviterId: u.jemaatId, tamuId } });
   if (r.count === 0) throw NotFound('Tamu tidak ditemukan di daftar Anda');
   audit(req, { action: 'DELETE', resource: 'jemaat_tamu', resourceId: String(req.params.id), resourceLabel: 'Hapus tamu dari daftar saya' });
   res.json({ success: true, data: { id: req.params.id } });

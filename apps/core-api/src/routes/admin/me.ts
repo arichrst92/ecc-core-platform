@@ -70,6 +70,7 @@ import { scheduleBadgeSync } from '../../lib/push.js';
 import { setVerifiedPhone } from '../../lib/tamu-merge.js';
 import { thumbUrl } from '../../lib/image-thumb.js';
 import { eventPelayanRows, ibadahHadirRows } from '../../lib/pelayan-hadir.js';
+import { computeYearRecap } from '../../lib/year-recap.js';
 import { ibadahServingKeys } from '../../lib/pelayan-autohadir.js';
 import { audit } from '../../lib/audit.js';
 import { apiBase } from '../../lib/worship.js';
@@ -721,6 +722,17 @@ meRouter.get('/stats', async (req, res) => {
       totalAttended: joins.length,
     },
   });
+});
+
+// GET /admin/me/year-recap?tahun=2026 — Kilas Balik tahunan (Els App 2.5.3).
+// Hanya angka milik jemaat login (lib/year-recap.ts). Tanpa `tahun` = tahun berjalan.
+meRouter.get('/year-recap', async (req, res) => {
+  const jemaatId = assertJemaatId(req);
+  const t = Number(req.query.tahun);
+  const data = await computeYearRecap(jemaatId, Number.isInteger(t) ? t : undefined);
+  if (!data) throw NotFound('Data jemaat tidak ditemukan');
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.json({ success: true, data });
 });
 
 // ============================================================

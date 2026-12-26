@@ -32,6 +32,8 @@ summary: Alur prayer request & petugas doa, kritik & saran, konten broadcast (be
 - **Ajakan ECC Worship (2.5.1)**: di Alkitab & Catatan ("baca/mencatat sambil mendengarkan ECC Worship") dan di detail homecell untuk PIC & asisten ("tidak punya pemain musik? Coba ECC Worship karaoke") → membuka menu ECC Worship.
 - **Renungan di Beranda (2.5.1)**: hanya renungan bertanggal **hari ini**; tidak ada → section disembunyikan (2.5.0 menampilkan renungan terbit terakhir).
 - **Kalender (2.5.1)**: ulang tahun **Anda sendiri** ikut tampil.
+- **Renungan di Beranda (2.5.3)**: di zona yang lebih maju dari WIB (WITA/Malaysia, Australia), setelah tengah malam renungan kemarin tetap tampil sampai renungan hari itu terbit (renungan global terbit 00:00 WIB). Header Beranda 2.5.3 menampilkan **Ayat hari ini** dari ayat acuan renungan hari ini.
+- **Kilas Balik (2.5.3)**: ringkasan tahunan pribadi berupa story — jumlah ibadah (check-in + bertugas pelayan), minggu berbeda & rentetan minggu terpanjang, ibadah favorit, homecell, event, orang yang diajak hadir, kunjungan, kali melayani, bab Bible 365, jumlah doa dikirim/terjawab (tanpa isi), resolusi tercapai. Dibuka dari Profil → Kilas Balik (semua tahun sejak bergabung) dan kartu Beranda (Desember = tahun berjalan, Januari = tahun lalu; bisa ditutup). Kartu ringkasan bisa dibagikan sebagai gambar. Hanya angka milik jemaat itu sendiri; tidak ada di Portal. Angka "0" / halaman tidak muncul → memang belum ada data di tahun itu (mis. check-in tidak tercatat).
 
 ## Announcement (pengumuman)
 - Portal → **Announcement**: susun pengumuman ke penerima tertentu dan pantau pengiriman (halaman detail: konten | penerima & pengiriman).

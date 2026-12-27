@@ -771,7 +771,8 @@ meRouter.get('/menu-addon', async (req, res) => {
     orderBy: [{ urutan: 'asc' }, { nama: 'asc' }],
     select: { kode: true, nama: true, ikon: true, url: true, grup: true, tampilDepan: true },
   });
-  res.setHeader('Cache-Control', 'private, max-age=120');
+  // Tanpa cache HTTP (dulu max-age=120 → app / web memakai daftar lama setelah admin mengubah / menghapus).
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ success: true, data: rows });
 });
 

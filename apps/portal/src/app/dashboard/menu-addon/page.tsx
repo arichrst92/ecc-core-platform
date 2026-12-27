@@ -14,6 +14,7 @@ import {
   Coffee, ExternalLink, FileText, Gift, Globe, GraduationCap, Handshake, HandHeart, Heart, HeartHandshake, House, Image as ImageIcon,
   Info, LayoutGrid, Link as LinkIcon, Loader2, Mail, MapPin, Megaphone, MessageCircle, Mic, Music, Newspaper, Pencil, Phone, Plus,
   QrCode, Radio, ShieldCheck, ShoppingBag, Sparkles, Star, Store, Ticket, Trash2, Trophy, UserPlus, Users, Utensils, Video, Wallet, X,
+  Share2, AtSign, Hash, ThumbsUp, CirclePlay, Podcast, Rss, Send, Smartphone, MessagesSquare, Tv,
   type LucideIcon,
 } from 'lucide-react';
 import { MENU_ADDON_ICONS, type MenuAddonIcon } from '@ecc/shared-types';
@@ -30,6 +31,7 @@ const ICON_MAP: Record<MenuAddonIcon, LucideIcon> = {
   phone: Phone, mail: Mail, 'message-circle': MessageCircle, info: Info, 'circle-help': CircleHelp, star: Star, sparkles: Sparkles,
   trophy: Trophy, handshake: Handshake, house: House, bus: Bus, utensils: Utensils, coffee: Coffee, briefcase: Briefcase,
   'shield-check': ShieldCheck,
+  'share-2': Share2, 'at-sign': AtSign, 'hash': Hash, 'thumbs-up': ThumbsUp, 'circle-play': CirclePlay, 'podcast': Podcast, 'rss': Rss, 'send': Send, 'smartphone': Smartphone, 'messages-square': MessagesSquare, 'tv': Tv,
 };
 
 type Addon = {

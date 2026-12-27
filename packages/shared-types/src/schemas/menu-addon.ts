@@ -12,6 +12,8 @@ export const MENU_ADDON_ICONS = [
   'megaphone', 'newspaper', 'file-text', 'clipboard-list', 'clipboard-check', 'gift', 'ticket', 'qr-code',
   'wallet', 'store', 'shopping-bag', 'map-pin', 'phone', 'mail', 'message-circle', 'info', 'circle-help',
   'star', 'sparkles', 'trophy', 'handshake', 'house', 'bus', 'utensils', 'coffee', 'briefcase', 'shield-check',
+  // Media sosial (umum, tanpa logo merek): bagikan, @, #, suka, putar video, siaran, kirim, HP, obrolan, TV
+  'share-2', 'at-sign', 'hash', 'thumbs-up', 'circle-play', 'podcast', 'rss', 'send', 'smartphone', 'messages-square', 'tv',
 ] as const;
 export type MenuAddonIcon = (typeof MENU_ADDON_ICONS)[number];
 

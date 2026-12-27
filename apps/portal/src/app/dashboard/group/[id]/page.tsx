@@ -44,7 +44,7 @@ interface GroupMember {
   tanggalKeluar: string | null;
   isActive: boolean;
   catatan: string | null;
-  jemaat: { id: string; namaLengkap: string; fotoUrl: string | null; noHp: string | null };
+  jemaat: { id: string; namaLengkap: string; fotoUrl: string | null; noHp: string | null; isTamu?: boolean; tamuKategori?: string | null };
 }
 
 interface GroupDetail {
@@ -398,6 +398,11 @@ export default function GroupDetailPage() {
                     >
                       {m.jemaat.namaLengkap}
                     </Link>
+                    {m.jemaat.isTamu ? (
+                      <span className="ml-2 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold bg-violet-100 text-violet-700 align-middle">
+                        Tamu · {m.jemaat.tamuKategori === 'NEW_COMER' ? 'New Comer' : 'Visitor'}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-3 sm:px-5 py-3 text-neutral-600">{m.jemaat.noHp ?? '-'}</td>
                   <td className="px-3 sm:px-5 py-3 text-neutral-600">

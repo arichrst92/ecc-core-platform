@@ -376,7 +376,8 @@ groupRouter.get('/:id', async (req, res) => {
         orderBy: { tanggalBergabung: 'desc' },
         include: {
           jemaat: {
-            select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true },
+            // isTamu / tamuKategori (2026-12): tamu yang ditambahkan PIC → label "Tamu" (app 2.5.3 & Portal; app lama mengabaikan).
+            select: { id: true, namaLengkap: true, fotoUrl: true, noHp: true, isTamu: true, tamuKategori: true },
           },
         },
       },

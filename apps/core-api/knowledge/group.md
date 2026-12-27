@@ -16,6 +16,7 @@ summary: Jenis group, siapa yang melihat group private, alur bergabung (selalu d
 - **Publik**: terlihat semua jemaat. **Private**: hanya terlihat oleh anggota, PIC, dan (di Portal) pemegang Role Access menu Group.
 - Setiap group (publik & private) punya **kode/QR** untuk dibuka lewat scan di app; kode dibuat otomatis saat PIC/admin membuka group lama. Kode hanya terlihat oleh PIC/admin.
 - Gambar group diunggah dengan crop 16:9.
+- **Tamu di group (2026-12)**: PIC group / admin bisa menambahkan **tamu** (orang yang belum memakai Els App) lewat Tambah anggota (cari nama — tamu berlabel Tamu · Visitor/New Comer). Tamu tidak bisa gabung sendiri (tanpa akun), **tidak ikut ruang chat group**, dan tampil dengan label **Tamu** di daftar anggota (Portal & app 2.5.3). Bila tamu mendaftar Els App dengan nomor & nama yang cocok, keanggotaannya langsung terlihat di akunnya.
 
 ## Membuat group = pengajuan (2026-11)
 - Group yang dibuat jemaat dari **Els App** (siapa pun, termasuk Fulltimer) berstatus **Menunggu persetujuan**. Pembuat otomatis jadi PIC.

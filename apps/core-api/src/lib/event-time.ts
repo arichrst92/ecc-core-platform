@@ -95,8 +95,17 @@ export function givingWindowError(ev: OnlineRegEvent, tz: string, now: Date = ne
 }
 
 /** Pesan penolakan sesuai jenis event (pasangan eventOnlineRegClosesAt). */
-export function onlineRegClosedMessage(ev: { tipeBayar?: string | null } & CheckinCfg): string {
-  return ev.tipeBayar === 'NOMINAL_BEBAS' ? GIVING_CLOSED_MESSAGE : registrationClosedMessage(ev);
+export function onlineRegClosedMessage(ev: { tipeBayar?: string | null; modeEvent?: string | null } & CheckinCfg): string {
+  if (ev.tipeBayar === 'NOMINAL_BEBAS') return GIVING_CLOSED_MESSAGE;
+  // Event online (tanpa lokasi) tidak punya walk-in di lokasi (2026-12).
+  if (ev.modeEvent === 'ONLINE') return onlineEventRegClosedMessage(ev);
+  return registrationClosedMessage(ev);
+}
+
+/** Event ONLINE: tanpa ajakan walk-in di lokasi. */
+export function onlineEventRegClosedMessage(cfg?: CheckinCfg | null): string {
+  if (cfgRegCloseMin(cfg) === 0) return 'Pendaftaran online sudah ditutup karena event sudah dimulai.';
+  return `Pendaftaran online sudah ditutup (batasnya ${regCloseRuleText(cfg, 'event')}).`;
 }
 
 export function registrationClosedMessage(cfg?: CheckinCfg | null): string {

@@ -29,6 +29,7 @@ describe('eventOnlineRegClosesAt', () => {
   it('pesan penolakan sesuai jenis event', () => {
     expect(onlineRegClosedMessage({ tipeBayar: 'NOMINAL_BEBAS' })).toBe(GIVING_CLOSED_MESSAGE);
     expect(onlineRegClosedMessage({ tipeBayar: 'GRATIS' })).toMatch(/Pendaftaran online sudah ditutup/);
+    expect(onlineRegClosedMessage({ tipeBayar: 'GRATIS', modeEvent: 'ONLINE' })).not.toMatch(/walk-in/);
   });
 });
 

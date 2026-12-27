@@ -107,7 +107,7 @@ export async function buildEventRules(eventId: string): Promise<EventRule[]> {
     rules.push({
       key: 'daftar',
       judul: 'Pendaftaran',
-      isi: `Jemaat daftar sendiri lewat Els App${ev.isPublic ? ' atau website' : ''} sampai ${regCloseRuleText(ev, 'event')} (${at(eventRegistrationClosesAt(ev, tz))}). Setelah itu pendaftaran online ditutup — hanya admin di Portal atau petugas di lokasi yang bisa menambahkan peserta.`,
+      isi: `Jemaat daftar sendiri lewat Els App${ev.isPublic ? ' atau website' : ''} sampai ${regCloseRuleText(ev, 'event')} (${at(eventRegistrationClosesAt(ev, tz))}). Setelah itu pendaftaran online ditutup — hanya admin di Portal${ev.modeEvent === 'ONLINE' ? '' : ' atau petugas di lokasi'} yang bisa menambahkan peserta.`,
       tone: 'info',
     });
   }

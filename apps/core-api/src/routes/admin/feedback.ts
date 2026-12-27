@@ -17,6 +17,8 @@ import { audit } from '../../lib/audit.js';
 import { createNotification } from '../../lib/notification.js';
 import { resolveJemaatAccess } from '../../lib/menu-access.js';
 import { FEEDBACK_KATEGORI, feedbackPersonSelect, replySchema } from '../../lib/feedback.js';
+import { apiBase } from '../../lib/worship.js';
+import { lampiranOut } from '../../lib/feedback-files.js';
 
 export const feedbackRouter = Router();
 
@@ -102,8 +104,13 @@ feedbackRouter.get('/:id', async (req, res) => {
     orderBy: { createdAt: 'asc' },
     select: { id: true, isi: true, fromAdmin: true, createdAt: true, author: { select: feedbackPersonSelect } },
   });
+  const lampiran = await prisma.feedbackLampiran.findMany({
+    where: { feedbackId: fb.id },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, width: true, height: true },
+  });
   const { _count, ...rest } = fb;
-  res.json({ success: true, data: { ...rest, replyCount: _count.replies, replies } });
+  res.json({ success: true, data: { ...rest, replyCount: _count.replies, replies, lampiran: lampiranOut(lampiran, apiBase(req)) } });
 });
 
 const adminReplySchema = replySchema.extend({ status: z.enum(STATUS).optional() });

@@ -5,12 +5,20 @@
  *   POST /                → kirim { tipe, kategori, isi, appInfo? }
  *   GET  /:id             → detail + percakapan (tandai balasan admin terbaca)
  *   POST /:id/replies     → tanggapan lanjutan saya { isi }
+ *   POST /:id/lampiran    → unggah 1 screenshot (multipart "file"; maks 3, ≤ 24 jam setelah kirim) — 2.5.3
+ *   DELETE /:id/lampiran/:lampiranId → hapus screenshot saya (≤ 24 jam)
  */
+import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import { prisma } from '@ecc/database';
 import { NotFound, Unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { createFeedbackSchema, feedbackPersonSelect, replySchema } from '../../lib/feedback.js';
+import { BadRequest } from '../../lib/errors.js';
+import { apiBase } from '../../lib/worship.js';
+import { FEEDBACK_MAX_LAMPIRAN, deleteFeedbackImage, feedbackUpload, lampiranOut, saveFeedbackImage } from '../../lib/feedback-files.js';
+
+const LAMPIRAN_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const meFeedbackRouter = Router();
 
@@ -92,10 +100,16 @@ meFeedbackRouter.get('/:id', async (req, res) => {
   if (fb.unreadForUser) {
     await prisma.feedback.update({ where: { id: fb.id }, data: { unreadForUser: false } });
   }
+  const lampiran = await prisma.feedbackLampiran.findMany({
+    where: { feedbackId: fb.id },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, width: true, height: true },
+  });
   res.json({
     success: true,
     data: {
       ...fb,
+      lampiran: lampiranOut(lampiran, apiBase(req)),
       unreadForUser: false,
       // Nama admin tidak ditampilkan ke jemaat — cukup "Tim Gereja".
       replies: replies.map((r) => ({ ...r, author: r.fromAdmin ? null : r.author })),
@@ -126,4 +140,34 @@ meFeedbackRouter.post('/:id/replies', async (req, res) => {
     metadata: { feedbackId: fb.id, dibukaKembali: fb.status === 'SELESAI' },
   });
   res.status(201).json({ success: true, data: reply });
+});
+
+meFeedbackRouter.post('/:id/lampiran', feedbackUpload(), async (req, res) => {
+  const { fb } = await loadMine(req);
+  const file = (req as unknown as { file?: Express.Multer.File }).file;
+  if (!file) throw BadRequest('Pilih gambar yang akan dikirim.');
+  if (Date.now() - fb.createdAt.getTime() > LAMPIRAN_WINDOW_MS) {
+    throw BadRequest('Screenshot hanya bisa ditambahkan sampai 24 jam setelah kritik/saran dikirim. Kirim lewat chat dengan tim gereja.');
+  }
+  const n = await prisma.feedbackLampiran.count({ where: { feedbackId: fb.id } });
+  if (n >= FEEDBACK_MAX_LAMPIRAN) throw BadRequest(`Maksimal ${FEEDBACK_MAX_LAMPIRAN} screenshot per kritik/saran.`);
+  const id = crypto.randomUUID();
+  const saved = await saveFeedbackImage(fb.id, id, file);
+  const row = await prisma.feedbackLampiran.create({
+    data: { id, feedbackId: fb.id, size: saved.size, width: saved.width ?? null, height: saved.height ?? null },
+    select: { id: true, width: true, height: true },
+  });
+  audit(req, { action: 'CREATE', resource: 'feedback_lampiran', resourceId: row.id, resourceLabel: 'Screenshot kritik/saran', metadata: { feedbackId: fb.id } });
+  res.status(201).json({ success: true, data: lampiranOut([row], apiBase(req))[0] });
+});
+
+meFeedbackRouter.delete('/:id/lampiran/:lampiranId', async (req, res) => {
+  const { fb } = await loadMine(req);
+  if (Date.now() - fb.createdAt.getTime() > LAMPIRAN_WINDOW_MS) throw BadRequest('Screenshot tidak bisa dihapus lagi (lebih dari 24 jam).');
+  const lid = String(req.params.lampiranId ?? '');
+  const row = UUID_RE.test(lid) ? await prisma.feedbackLampiran.findFirst({ where: { id: lid, feedbackId: fb.id } }) : null;
+  if (!row) throw NotFound('Screenshot tidak ditemukan');
+  await prisma.feedbackLampiran.delete({ where: { id: row.id } });
+  await deleteFeedbackImage(fb.id, row.id);
+  res.json({ success: true, data: { id: row.id } });
 });

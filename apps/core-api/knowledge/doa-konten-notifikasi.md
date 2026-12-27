@@ -20,6 +20,7 @@ summary: Alur prayer request & petugas doa, kritik & saran, konten broadcast (be
 - Badge Portal = prayer request baru.
 
 ## Kritik & Saran
+- **Screenshot (Els App 2.5.3)**: saat mengirim kritik/saran jemaat bisa melampirkan **maks 3 gambar** (galeri / kamera); bisa ditambah sampai 24 jam setelah kirim. Gambar tampil di detail kiriman (app) dan di Portal → Kritik & Saran (klik untuk ukuran penuh). File privat (bukan /uploads), lokasi foto (EXIF) dihapus otomatis. App versi lama: kirim gambar lewat tombol **Chat** di detail kritik/saran.
 - App: Profil → **Kirim Kritik & Saran** → jenis (Saran/Kritik), topik (Aplikasi, Ibadah, Pelayanan, Event, Homecell, Lainnya) → pesan. Nama & no HP terlihat tim.
 - Portal → **People → Kritik & Saran**: balas → jemaat menerima notifikasi & balasan di percakapan yang sama.
 

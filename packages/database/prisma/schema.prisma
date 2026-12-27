@@ -3717,6 +3717,21 @@ enum FeedbackStatus {
   @@map("feedback_status")
 }
 
+/// Screenshot Kritik & Saran (Els App 2.5.3): file PRIVAT {FEEDBACK_DIR}/{feedbackId}/{id}.jpg, maks 3 per kiriman.
+model FeedbackLampiran {
+  id         String   @id @default(uuid()) @db.Uuid
+  feedbackId String   @map("feedback_id") @db.Uuid
+  size       Int
+  width      Int?
+  height     Int?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  feedback Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+
+  @@index([feedbackId])
+  @@map("feedback_lampiran")
+}
+
 model Feedback {
   id             String         @id @default(uuid()) @db.Uuid
   jemaatId       String         @map("jemaat_id") @db.Uuid
@@ -3735,9 +3750,10 @@ model Feedback {
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
 
-  jemaat  Jemaat          @relation("FeedbackSender", fields: [jemaatId], references: [id], onDelete: Cascade)
-  cabang  CabangGereja?   @relation(fields: [cabangId], references: [id], onDelete: SetNull)
-  replies FeedbackReply[]
+  jemaat   Jemaat             @relation("FeedbackSender", fields: [jemaatId], references: [id], onDelete: Cascade)
+  cabang   CabangGereja?      @relation(fields: [cabangId], references: [id], onDelete: SetNull)
+  replies  FeedbackReply[]
+  lampiran FeedbackLampiran[]
 
   @@index([status, lastActivityAt])
   @@index([jemaatId, createdAt])

@@ -28,6 +28,7 @@ import { publicRouter } from './routes/public/index.js';
 import { publicUnauthRouter } from './routes/public-unauth.js';
 import { worshipMediaRouter } from './routes/worship-media.js';
 import { prayerVoiceRouter } from './routes/prayer-voice.js';
+import { feedbackFileRouter } from './routes/feedback-file.js';
 import { chatFileRouter } from './routes/chat-file.js';
 import { keuanganReportPublicRouter } from './routes/keuangan-report-public.js';
 import { ckidsBookPublicRouter } from './routes/ckids-book-public.js';
@@ -167,6 +168,8 @@ export function createApp(): Express {
   // ECC Worship — streaming audio via URL bertanda tangan (tanpa JWT).
   app.use('/worship-media', worshipMediaRouter);
   app.use('/prayer-voice', prayerVoiceRouter);
+  // Screenshot Kritik & Saran (2.5.3): file privat, link bertanda tangan.
+  app.use('/feedback-file', feedbackFileRouter);
   // Chat (2.5.2): gambar & voice note privat, link bertanda tangan.
   app.use('/chat-file', chatFileRouter);
 

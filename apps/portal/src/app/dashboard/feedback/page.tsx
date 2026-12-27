@@ -253,7 +253,7 @@ function FeedbackDetail({ id }: { id: string }) {
   const [nextStatus, setNextStatus] = useState<Status | ''>('');
   const q = useQuery({
     queryKey: ['feedback', 'detail', id],
-    queryFn: async () => (await apiClient.get<{ data: FeedbackRow & { replies: Reply[] } }>(`/admin/feedback/${id}`)).data.data,
+    queryFn: async () => (await apiClient.get<{ data: FeedbackRow & { replies: Reply[]; lampiran?: { id: string; url: string; thumbUrl: string }[] } }>(`/admin/feedback/${id}`)).data.data,
   });
   useEffect(() => {
     setIsi('');
@@ -328,6 +328,21 @@ function FeedbackDetail({ id }: { id: string }) {
             <span className="ml-auto text-[11px] text-neutral-400">{fmt(f.createdAt)}</span>
           </div>
           <p className="text-sm text-neutral-800 whitespace-pre-line">{f.isi}</p>
+          {f.lampiran?.length ? (
+            <div className="mt-3">
+              <p className="text-[11px] font-semibold text-neutral-500 mb-1.5 flex items-center gap-1.5">
+                Screenshot ({f.lampiran.length}) <AppVersionBadge version="2.5.3" compact />
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {f.lampiran.map((l) => (
+                  <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="block rounded-lg overflow-hidden border border-neutral-200 hover:ring-2 hover:ring-brand-300">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={l.thumbUrl} alt="Screenshot" className="h-28 w-auto max-w-[200px] object-cover bg-neutral-100" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {f.appInfo ? (
             <p className="text-[11px] text-neutral-400 mt-2 flex items-center gap-1">
               <Smartphone className="w-3 h-3" /> {f.appInfo}

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { deleteUfFile } from './universal-form.js';
 import { deletePrayerVoiceFile } from './prayer-voice.js';
+import { deleteFeedbackDir } from './feedback-files.js';
 import { purgeKeuanganOf } from './keuangan.js';
 import path from 'node:path';
 /**
@@ -185,6 +186,12 @@ export async function purgeJemaatPersonalData(jemaatId: string, reason: string) 
   }
   for (const f of ufFiles) files.push(deleteUfFile(f.storageName));
   for (const v of voiceFiles) files.push(deletePrayerVoiceFile(v.voiceFile), deletePrayerVoiceFile(v.pendoaVoiceFile));
+  // Screenshot Kritik & Saran (2.5.3): baris & file dihapus (isi kiriman sudah disamarkan).
+  const fbIds = (await prisma.feedback.findMany({ where: { jemaatId: j.id }, select: { id: true } })).map((f) => f.id);
+  if (fbIds.length) {
+    await prisma.feedbackLampiran.deleteMany({ where: { feedbackId: { in: fbIds } } });
+    for (const id of fbIds) files.push(deleteFeedbackDir(id));
+  }
   const results = await Promise.allSettled(files);
   const fileErrors = results.filter((r) => r.status === 'rejected').length;
   if (fileErrors) logger.warn({ jemaatId: j.id, fileErrors }, 'purge: sebagian file gagal dihapus');

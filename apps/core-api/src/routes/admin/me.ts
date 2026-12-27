@@ -764,7 +764,7 @@ meRouter.put('/quick-access', async (req, res) => {
 // cabang yang sedang dilihat (cabangId dari app) atau cabang jemaat; cabangIds kosong = semua cabang.
 meRouter.get('/menu-addon', async (req, res) => {
   const jemaatId = assertJemaatId(req);
-  const q = typeof req.query.cabangId === 'string' && /^[0-9a-f-]{36}$/i.test(req.query.cabangId) ? req.query.cabangId : null;
+  const q = typeof req.query.cabangId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.query.cabangId) ? req.query.cabangId : null;
   const cabangId = q ?? (await prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { cabangId: true } }))?.cabangId ?? null;
   const rows = await prisma.menuAddon.findMany({
     where: { isActive: true, OR: [{ cabangIds: { isEmpty: true } }, ...(cabangId ? [{ cabangIds: { has: cabangId } }] : [])] },

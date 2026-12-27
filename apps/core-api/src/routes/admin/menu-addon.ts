@@ -73,8 +73,9 @@ menuAddonRouter.patch('/:id', async (req, res) => {
   const cur = UUID_RE.test(id) ? await prisma.menuAddon.findUnique({ where: { id } }) : null;
   if (!cur) throw NotFound('Menu tidak ditemukan');
   assertTarget(s, cur.cabangIds);
-  const input = menuAddonInputSchema.partial().parse(req.body ?? {});
-  if (input.cabangIds) assertTarget(s, input.cabangIds);
+  // Form Portal selalu mengirim semua field (partial() + default akan menimpa field yang tidak dikirim).
+  const input = menuAddonInputSchema.parse(req.body ?? {});
+  assertTarget(s, input.cabangIds);
   const row = await prisma.menuAddon.update({ where: { id }, data: input });
   audit(req, { action: 'UPDATE', resource: 'menu_addon', resourceId: row.id, resourceLabel: `Menu Add-on: ${row.nama}` });
   res.json({ success: true, data: row });

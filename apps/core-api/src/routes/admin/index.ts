@@ -56,6 +56,7 @@ import { analyticsRouter } from './analytics.js';
 import { jemaatResolusiRouter } from './jemaat-resolusi.js';
 import { worshipAdminRouter } from './worship.js';
 import { videoChannelRouter } from './video-channel.js';
+import { menuAddonRouter } from './menu-addon.js';
 import { reportRouter } from './report.js';
 import { spiritualJourneyRouter } from './spiritual-journey.js';
 import { spiritualJourneyRequestRouter } from './spiritual-journey-request.js';
@@ -162,6 +163,7 @@ adminRouter.use('/forecast', forecastRouter);
 // ECC Worship — album, lagu, sinkron lirik (Elsa), statistik.
 adminRouter.use('/worship', worshipAdminRouter);
 adminRouter.use('/video-channel', videoChannelRouter);
+adminRouter.use('/menu-addon', menuAddonRouter);
 // Laporan kehadiran ibadah & event (ringkasan, tren, tamu, export).
 adminRouter.use('/report', reportRouter);
 adminRouter.use('/spiritual-journey-request', spiritualJourneyRequestRouter);

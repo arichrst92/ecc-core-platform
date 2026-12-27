@@ -97,6 +97,8 @@ export const MENU_CATALOG: MenuItem[] = [
   { key: 'chat-moderasi', label: 'Chat — Laporan & Pengaturan', href: '/dashboard/chat?tab=laporan', group: 'Broadcast', approval: 'Read = lihat laporan pesan (isi pesan yang dilaporkan + 10 pesan sekitarnya) · Write = tindak laporan, saklar darurat chat & batas ukuran file' },
   { key: 'push-notifikasi', label: 'Push Notifikasi', href: '/dashboard/push-notifikasi', group: 'Broadcast', approval: 'Read = lihat riwayat push · Write = kirim / jadwalkan push ke HP jemaat (Els App 2.5.2+)' },
   { key: 'universal-form', label: 'Universal Form', href: '/dashboard/universal-form', group: 'Broadcast' },
+  { key: 'menu-addon', label: 'Menu Add-on (cabang sendiri)', href: '/dashboard/menu-addon', group: 'Broadcast', approval: 'Read = lihat menu add-on Akses Cepat · Write = buat / ubah menu add-on untuk cabang jemaat ini sendiri · Delete = hapus (Els App 2.5.3+)' },
+  { key: 'menu-addon-all', label: 'Menu Add-on (semua cabang)', href: '/dashboard/menu-addon', group: 'Broadcast', parent: 'menu-addon', approval: 'Write = buat / ubah menu add-on untuk cabang mana pun atau semua cabang · Delete = hapus' },
 
   // Developer Tools / Access Control
   { key: 'api-key', label: 'API Keys', href: '/dashboard/api-key', group: 'Developer Tools' },

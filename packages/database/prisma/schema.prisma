@@ -5518,6 +5518,27 @@ model PushPreference {
   @@map("push_preference")
 }
 
+/// Menu Add-on Akses Cepat (Els App 2.5.3): tile buatan admin Portal — nama, ikon baku, link https.
+/// `kode` (8 karakter) = kunci favorit di app ("addon-<kode>"). cabangIds kosong = semua cabang.
+model MenuAddon {
+  id          String   @id @default(uuid()) @db.Uuid
+  kode        String   @unique @db.VarChar(12)
+  nama        String   @db.VarChar(30)
+  ikon        String   @db.VarChar(40)
+  url         String   @db.Text
+  grup        String   @default("GEREJA") @db.VarChar(10)
+  cabangIds   String[] @default([]) @map("cabang_ids") @db.Uuid
+  tampilDepan Boolean  @default(false) @map("tampil_depan")
+  isActive    Boolean  @default(true) @map("is_active")
+  urutan      Int      @default(0)
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("menu_addon")
+}
+
 /// Akses Cepat Beranda Els App 2.5.3: fitur favorit per kelompok (Gereja / Pribadi), maks 7,
 /// disimpan per akun (sama di semua HP & web). Kosong / NULL = urutan bawaan app.
 model QuickAccessPref {

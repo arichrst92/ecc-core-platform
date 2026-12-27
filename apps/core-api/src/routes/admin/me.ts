@@ -760,6 +760,21 @@ meRouter.put('/quick-access', async (req, res) => {
   res.json({ success: true, data: { gereja: p.gereja, pribadi: p.pribadi, hintSeen: !!p.hintSeenAt, saved: true } });
 });
 
+// GET /admin/me/menu-addon?cabangId= — Menu Add-on Akses Cepat (Els App 2.5.3): menu aktif untuk
+// cabang yang sedang dilihat (cabangId dari app) atau cabang jemaat; cabangIds kosong = semua cabang.
+meRouter.get('/menu-addon', async (req, res) => {
+  const jemaatId = assertJemaatId(req);
+  const q = typeof req.query.cabangId === 'string' && /^[0-9a-f-]{36}$/i.test(req.query.cabangId) ? req.query.cabangId : null;
+  const cabangId = q ?? (await prisma.jemaat.findUnique({ where: { id: jemaatId }, select: { cabangId: true } }))?.cabangId ?? null;
+  const rows = await prisma.menuAddon.findMany({
+    where: { isActive: true, OR: [{ cabangIds: { isEmpty: true } }, ...(cabangId ? [{ cabangIds: { has: cabangId } }] : [])] },
+    orderBy: [{ urutan: 'asc' }, { nama: 'asc' }],
+    select: { kode: true, nama: true, ikon: true, url: true, grup: true, tampilDepan: true },
+  });
+  res.setHeader('Cache-Control', 'private, max-age=120');
+  res.json({ success: true, data: rows });
+});
+
 // GET /admin/me/year-recap?tahun=2026 — Kilas Balik tahunan (Els App 2.5.3).
 // Hanya angka milik jemaat login (lib/year-recap.ts). Tanpa `tahun` = tahun berjalan.
 meRouter.get('/year-recap', async (req, res) => {

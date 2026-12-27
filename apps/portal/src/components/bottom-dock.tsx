@@ -84,6 +84,7 @@ import {
   Download, Library,
   Inbox,
   ClipboardCheck,
+  LayoutGrid,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { APP_NEXT, AppVersionBadge } from '@/components/ui/app-version-badge';
@@ -195,6 +196,7 @@ const GROUPS: NavGroup[] = [
       { href: '/dashboard/video-channel', label: 'Video Channel', icon: MonitorPlay, menuKey: 'video-channel' },
       { href: '/dashboard/announcement', label: 'Announcement', icon: BellRing, menuKey: 'announcement' },
       { href: '/dashboard/push-notifikasi', label: 'Push Notifikasi', icon: Smartphone, menuKey: 'push-notifikasi', appVersion: APP_NEXT },
+      { href: '/dashboard/menu-addon', label: 'Menu Add-on', icon: LayoutGrid, menuKey: 'menu-addon', appVersion: '2.5.3' },
       { href: '/dashboard/chat', label: 'Chat', icon: MessageCircle, menuKey: 'chat', badge: 'chatLaporan', appVersion: APP_NEXT },
       { href: '/dashboard/universal-form', label: 'Universal Form', icon: ClipboardList, menuKey: 'universal-form' },
     ],

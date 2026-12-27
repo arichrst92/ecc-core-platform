@@ -10,6 +10,7 @@
  * `deskripsi` (markdown) lewat `legacyOnlineBlock`.
  */
 import { prisma } from '@ecc/database';
+import { parseYoutubeStreamId } from '@ecc/shared-types';
 import { eventEndsAt, eventStartsAt } from './event-time.js';
 import { calendarDateOf, instantInTzLabel } from './tz.js';
 import { type CheckinCfg, checkinBounds, hhmmToMin } from './self-checkin.js';
@@ -32,6 +33,9 @@ export interface OnlineView {
   needRegister: boolean;
   /** Kalimat siap tampil (website, app lama). */
   message: string;
+  /** "Stream di app" (2026-12): ID video YouTube untuk pemutar di Els App — hanya bila OPEN. App ≤ 2.5.2 mengabaikan. */
+  streamInApp: boolean;
+  youtubeId: string | null;
 }
 
 type Ev = {
@@ -60,7 +64,7 @@ export async function familyCheckedIn(eventId: string, familyIds: string[]): Pro
 
 export function buildOnlineView(
   ev: Ev,
-  online: { url: string; info: string | null; visibilitas: string; bukaMenit: number } | null,
+  online: { url: string; info: string | null; visibilitas: string; bukaMenit: number; streamInApp?: boolean } | null,
   tz: string,
   viewer: { canSeePeserta: boolean; checkedIn: boolean; loggedIn: boolean; registered?: boolean },
   now: Date = new Date(),
@@ -114,6 +118,8 @@ export function buildOnlineView(
     needCheckin,
     needRegister,
     message,
+    streamInApp: !!online.streamInApp,
+    youtubeId: open && online.streamInApp ? parseYoutubeStreamId(online.url) : null,
   };
 }
 

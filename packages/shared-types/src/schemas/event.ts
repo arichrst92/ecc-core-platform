@@ -129,6 +129,9 @@ export const eventOnlineInputSchema = z.object({
   visibilitas: z.enum(['SEMUA', 'PESERTA']).default('SEMUA'),
   // Link mulai tampil N menit sebelum event mulai (0–1440).
   bukaMenit: z.coerce.number().int().min(0).max(1440).default(30),
+  // Link YouTube → diputar di dalam Els App (pemutar video seperti Media). Hanya untuk link
+  // video / live YouTube ber-ID (server memeriksa). false = link dibuka seperti biasa.
+  streamInApp: z.boolean().default(false),
 });
 export type EventOnlineInput = z.infer<typeof eventOnlineInputSchema>;
 const eventOnlineFields = {

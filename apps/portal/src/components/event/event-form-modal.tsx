@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { X, Loader2, Plus, Trash2, ShieldCheck, Baby } from 'lucide-react';
-import { KIDS_POINT_VIA, KIDS_POINT_VIA_LABEL, type KidsPointVia } from '@ecc/shared-types';
+import { KIDS_POINT_VIA, KIDS_POINT_VIA_LABEL, parseYoutubeStreamId, type KidsPointVia } from '@ecc/shared-types';
 import { apiClient } from '@/lib/api-client';
 import { todayYmd } from '@/lib/dates';
 import { MarkdownEditor } from '@/components/announcement/markdown-editor';
@@ -73,8 +73,8 @@ export type EventFormValues = {
 
 type RoleTriple = { roleId: string; subRoleId: string | null; subRoleStatusId: string | null };
 type EventMode = 'OFFLINE' | 'ONLINE' | 'HYBRID';
-type OnlineCfg = { url: string; info: string | null; visibilitas: 'SEMUA' | 'PESERTA'; bukaMenit: number };
-const EMPTY_ONLINE: OnlineCfg = { url: '', info: '', visibilitas: 'SEMUA', bukaMenit: 30 };
+type OnlineCfg = { url: string; info: string | null; visibilitas: 'SEMUA' | 'PESERTA'; bukaMenit: number; streamInApp?: boolean };
+const EMPTY_ONLINE: OnlineCfg = { url: '', info: '', visibilitas: 'SEMUA', bukaMenit: 30, streamInApp: false };
 
 interface RoleOption {
   id: string;
@@ -375,7 +375,7 @@ export function EventFormModal({
     delete payload.online;
     if (roleConfigReady) {
       payload.online = isOnline
-        ? { url: onl.url.trim(), info: (onl.info ?? '').trim() || null, visibilitas: onl.visibilitas, bukaMenit: Number(onl.bukaMenit) || 0 }
+        ? { url: onl.url.trim(), info: (onl.info ?? '').trim() || null, visibilitas: onl.visibilitas, bukaMenit: Number(onl.bukaMenit) || 0, streamInApp: !!onl.streamInApp && !!parseYoutubeStreamId(onl.url) }
         : null;
     }
     if (roleConfigReady) {
@@ -528,6 +528,29 @@ export function EventFormModal({
                   <Field label="Link acara online" required helper="Link Zoom / Google Meet / YouTube Live / lainnya (diawali https://).">
                     <input value={onl.url} onChange={(e) => setOnl((o) => ({ ...o, url: e.target.value }))} className={inputCls} placeholder="https://zoom.us/j/…" />
                   </Field>
+                  {parseYoutubeStreamId(onl.url) ? (
+                    <label className="flex items-start gap-2.5 rounded-lg border border-brand-200 bg-white p-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={!!onl.streamInApp}
+                        onChange={(e) => setOnl((o) => ({ ...o, streamInApp: e.target.checked }))}
+                        className="mt-0.5 h-4 w-4 accent-brand-600"
+                      />
+                      <span className="text-sm">
+                        <span className="flex flex-wrap items-center gap-2 font-medium text-neutral-800">
+                          Stream di app <AppVersionBadge version="2.5.3" compact />
+                        </span>
+                        <span className="block text-xs text-neutral-600 mt-0.5">
+                          Link YouTube diputar langsung di dalam Els App (pemutar video seperti Media). Tidak dicentang = link dibuka seperti biasa
+                          (aplikasi YouTube / browser). Aturan jam buka &amp; self check-in tetap berlaku.
+                        </span>
+                      </span>
+                    </label>
+                  ) : onl.url.trim() && /youtu\.?be/i.test(onl.url) ? (
+                    <p className="text-xs text-amber-700">
+                      Untuk &quot;Stream di app&quot; pakai link video / live YouTube ber-ID (youtube.com/watch?v=…, youtu.be/…, youtube.com/live/…), bukan halaman channel.
+                    </p>
+                  ) : null}
                   <Field label="Info tambahan (opsional)" helper="Mis. Meeting ID & passcode, atau petunjuk masuk. Tampil bersama link.">
                     <textarea rows={2} value={onl.info ?? ''} maxLength={1000} onChange={(e) => setOnl((o) => ({ ...o, info: e.target.value }))} className={inputCls} placeholder="Meeting ID: 123 456 7890 · Passcode: 1234" />
                   </Field>

@@ -1735,6 +1735,8 @@ model EventOnline {
   info        String?  @db.Text // ID meeting, passcode, petunjuk
   visibilitas String   @default("SEMUA") @db.VarChar(10)
   bukaMenit   Int      @default(30) @map("buka_menit")
+  /// Link YouTube diputar di dalam Els App (2026-12); false = dibuka seperti biasa.
+  streamInApp Boolean  @default(false) @map("stream_in_app")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)

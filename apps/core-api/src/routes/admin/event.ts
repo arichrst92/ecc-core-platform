@@ -35,6 +35,7 @@ import {
   updateEventVolunteerSchema,
   eventCheckinSchema,
   paginationQuerySchema,
+  parseYoutubeStreamId,
 } from '@ecc/shared-types';
 import { ApiError, BadRequest, Conflict, Forbidden, NotFound, Unauthorized } from '../../lib/errors.js';
 import { kategoriKey, resolveTamu, tamuInputSchema, scanTamuInfo } from '../../lib/tamu.js';
@@ -274,6 +275,9 @@ async function assertOnlineConfig(p: {
   if (!isOnlineMode(p.mode)) return;
   const hasLink = p.online ? true : p.online === null ? false : p.eventId ? !!(await loadOnline(p.eventId)) : false;
   if (!hasLink) throw BadRequest('Event online / hybrid wajib diisi link acara online.');
+  if (p.online?.streamInApp && !parseYoutubeStreamId(p.online.url)) {
+    throw BadRequest('"Stream di app" hanya untuk link video / live YouTube (mis. youtube.com/watch?v=…, youtu.be/…, youtube.com/live/…). Matikan opsi ini atau ganti linknya.');
+  }
   // Link baru dibuka setelah self check-in → peserta online harus bisa self check-in.
   if (p.butuhKehadiran && !p.allowSelfCheckin) {
     throw BadRequest('Event online / hybrid yang mencatat kehadiran wajib mengizinkan self check-in (peserta online check-in dari app sebelum link dibuka).');
@@ -287,7 +291,13 @@ async function saveOnline(eventId: string, mode: string, online: EventOnlineInpu
     return;
   }
   if (!online) return;
-  const data = { url: online.url, info: online.info || null, visibilitas: online.visibilitas, bukaMenit: online.bukaMenit };
+  const data = {
+    url: online.url,
+    info: online.info || null,
+    visibilitas: online.visibilitas,
+    bukaMenit: online.bukaMenit,
+    streamInApp: !!online.streamInApp && !!parseYoutubeStreamId(online.url),
+  };
   await prisma.eventOnline.upsert({ where: { eventId }, create: { eventId, ...data }, update: data });
 }
 
@@ -942,7 +952,7 @@ eventRouter.post('/:id/duplicate', async (req, res) => {
         selfCheckinRadiusM: src.selfCheckinRadiusM,
         modeEvent: src.modeEvent,
         online: src.online
-          ? { create: { url: src.online.url, info: src.online.info, visibilitas: src.online.visibilitas, bukaMenit: src.online.bukaMenit } }
+          ? { create: { url: src.online.url, info: src.online.info, visibilitas: src.online.visibilitas, bukaMenit: src.online.bukaMenit, streamInApp: src.online.streamInApp } }
           : undefined,
         sinodeId: src.sinodeId,
         cabangId: src.cabangId,

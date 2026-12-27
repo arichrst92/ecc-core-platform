@@ -28,6 +28,28 @@ export function parseYoutubeVideoId(input: string): string | null {
   return id && YT_ID.test(id) ? id : null;
 }
 
+/**
+ * ID video YouTube untuk diputar di app (event online "Stream di app", 2026-12): seperti
+ * `parseYoutubeVideoId` + live dengan ID (`youtube.com/live/<id>`). Halaman live channel
+ * tanpa ID (`/@channel/live`) → null (tidak bisa disematkan).
+ */
+export function parseYoutubeStreamId(input: string): string | null {
+  const direct = parseYoutubeVideoId(input);
+  if (direct) return direct;
+  const s = (input ?? '').trim();
+  let u: URL;
+  try {
+    u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^(www|m)\./, '').toLowerCase();
+  if (host !== 'youtube.com') return null;
+  const parts = u.pathname.split('/').filter(Boolean);
+  const id = parts[0] === 'live' ? parts[1] ?? null : null;
+  return id && YT_ID.test(id) ? id : null;
+}
+
 /** Link Shorts / live → pesan khusus (hanya video biasa yang diterima). */
 export function youtubeLinkKind(input: string): 'video' | 'shorts' | 'live' | 'playlist' | 'invalid' {
   const s = (input ?? '').toLowerCase();

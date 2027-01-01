@@ -478,7 +478,7 @@ publicUnauthRouter.get('/ibadah/:id/petugas', publicBrowseLimiter, async (req, r
 publicUnauthRouter.get('/announcement/:slug', publicBrowseLimiter, async (req, res) => {
   const slug = String(req.params.slug ?? '').slice(0, 220);
   const a = await prisma.announcement.findFirst({
-    where: { slug, status: { in: ['SENDING', 'SENT'] } },
+    where: { slug, status: { in: ['SENDING', 'SENT'] }, sumber: 'PORTAL' },
     select: { judul: true, isi: true, bannerUrl: true, links: true, startedAt: true, slug: true },
   });
   if (!a) throw NotFound('Pengumuman tidak ditemukan');

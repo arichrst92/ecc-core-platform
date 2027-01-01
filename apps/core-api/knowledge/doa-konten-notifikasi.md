@@ -45,6 +45,7 @@ summary: Alur prayer request & petugas doa, kritik & saran, konten broadcast (be
 - **In-app** (lonceng di app; app memeriksa berkala ±30 detik). Ketuk notifikasi → membuka halaman terkait. *Tandai semua* = sudah dibaca.
 - **WhatsApp & Email** per jenis notifikasi diatur di Portal → Developer Tools → **Message Provider**: aktif/nonaktif, edit template (placeholder mis. {nama}, {event_judul}), **Test** ke nomor sendiri, dan **Saluran notifikasi** per jenis (In-app / WhatsApp / Email / Email bila tanpa WA). Jenis baru default WA nonaktif. Perubahan berlaku ≤60 detik.
 - Jenis penting: CKIDS_CHECKIN/PICKUP, GIFT_REDEEMED, POINT_EARNED/ADJUSTED, FAMILY_LINKED, GROUP_MEMBER_ADDED/REMOVED/DISMISSED, EVENT_REGISTERED/APPROVED/CHECKED_IN/PAYMENT_REJECTED/CANCELLED_BY_ADMIN, HOMECELL_ATTENDED, VISIT_RECORDED, BRANCH_CHANGE_APPROVED/REJECTED, MINISTRY_JOIN_REQUESTED/APPROVED/REJECTED, MINISTRY_DUTY_ASSIGNED/REMOVED (termasuk "tugas diperbarui"), HOMECELL_MATERIAL, pengingat ibadah/event, ulang tahun.
+- **Ucapan ulang tahun**: dikirim pagi hari sebagai notifikasi/push **dan** pengumuman pribadi — ketuk notifikasinya untuk membaca ucapan lengkap (Els App 2.5.1 ke atas; juga muncul sebagai popup saat app dibuka). Tidak tampil di daftar Announcement Portal.
 - Jemaat bisa mematikan pesan WhatsApp (pengingat, ucapan, info) di Pengaturan → Privasi → Pesan WhatsApp; OTP tetap terkirim.
 - Pengingat WA bisa dipicu manual di Developer Tools → **Maintenance**.
 

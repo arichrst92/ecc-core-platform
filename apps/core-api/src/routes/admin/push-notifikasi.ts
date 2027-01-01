@@ -73,7 +73,7 @@ pushNotifikasiRouter.get('/tujuan', R, async (req, res) => {
   const ci = q ? { contains: q, mode: 'insensitive' as const } : undefined;
   let data: { id: string; label: string; sub: string | null }[] = [];
   if (jenis === 'ANNOUNCEMENT') {
-    const a = await prisma.announcement.findMany({ where: { status: { in: ['SENT', 'SENDING', 'SCHEDULED'] }, ...(ci ? { judul: ci } : {}) }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, judul: true, status: true } });
+    const a = await prisma.announcement.findMany({ where: { status: { in: ['SENT', 'SENDING', 'SCHEDULED'] }, sumber: 'PORTAL', ...(ci ? { judul: ci } : {}) }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, judul: true, status: true } });
     data = a.map((x) => ({ id: x.id, label: x.judul, sub: x.status }));
   } else if (jenis === 'EVENT') {
     const e = await prisma.event.findMany({

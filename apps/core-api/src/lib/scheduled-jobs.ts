@@ -347,6 +347,45 @@ export function dispatchBirthdayGreetings() {
   return withJobLock('birthday-greeting', dispatchBirthdayGreetingsInner);
 }
 
+const BIRTHDAY_ISI = [
+  'Keluarga besar ECC mengucapkan **selamat ulang tahun**! 🎉',
+  '',
+  'Terima kasih sudah menjadi bagian dari keluarga ECC. Kiranya Tuhan memberkati Anda dengan kesehatan, sukacita, dan penyertaan-Nya di tahun yang baru ini.',
+  '',
+  '> "TUHAN memberkati engkau dan melindungi engkau; TUHAN menyinari engkau dengan wajah-Nya dan memberi engkau kasih karunia." — Bilangan 6:24–25',
+].join('\n');
+
+/** Announcement pribadi ucapan ulang tahun (satu per jemaat per tahun). Gagal → null. */
+async function birthdayAnnouncement(jemaatId: string, judul: string, year: number): Promise<string | null> {
+  const slug = `ulang-tahun-${year}-${jemaatId}`;
+  try {
+    const found = await prisma.announcement.findUnique({ where: { slug }, select: { id: true } });
+    if (found) return found.id;
+    const now = new Date();
+    const a = await prisma.announcement.create({
+      data: {
+        slug,
+        judul: judul.slice(0, 200),
+        isi: BIRTHDAY_ISI,
+        audienceMode: 'JEMAAT',
+        jemaatIds: [jemaatId],
+        channels: ['IN_APP'],
+        status: 'SENT',
+        sumber: 'ULANG_TAHUN',
+        startedAt: now,
+        completedAt: now,
+        recipientCount: 1,
+        recipients: { create: { jemaatId, inAppStatus: 'SENT' } },
+      },
+      select: { id: true },
+    });
+    return a.id;
+  } catch (e) {
+    logger.error({ err: e instanceof Error ? e.message : String(e) }, '[birthday] announcement gagal');
+    return null;
+  }
+}
+
 async function dispatchBirthdayGreetingsInner(): Promise<{
   sent: number;
   failed: number;
@@ -384,13 +423,19 @@ async function dispatchBirthdayGreetingsInner(): Promise<{
       continue;
     }
     if (otherOn) {
+      const title = `Selamat ulang tahun, ${r.nama_lengkap}!`;
+      const body = 'Keluarga besar ECC mengucapkan selamat ulang tahun. Kiranya Tuhan memberkati Anda di tahun yang baru ini.';
+      // Ucapan juga disimpan sebagai Announcement pribadi → notifikasi / push bisa
+      // diketuk & dibaca utuh (app ≥ 2.5.1 mengenal /announcement/:id; + popup).
+      const annId = ch.inApp || ch.push ? await birthdayAnnouncement(r.id, title, today.getFullYear()) : null;
       await notifyScheduled({
         key: 'BIRTHDAY_GREETING',
         inAppType: 'BIRTHDAY_GREETING',
         jemaatId: r.id,
         dedupKey: `BIRTHDAY_${r.id}_${today.getFullYear()}`,
-        title: `Selamat ulang tahun, ${r.nama_lengkap}!`,
-        body: 'Keluarga besar ECC mengucapkan selamat ulang tahun. Kiranya Tuhan memberkati Anda di tahun yang baru ini.',
+        title,
+        body,
+        ...(annId ? { actionUrl: `/announcement/${annId}`, metadata: { announcementId: annId } } : {}),
         channels: ch,
       });
     }

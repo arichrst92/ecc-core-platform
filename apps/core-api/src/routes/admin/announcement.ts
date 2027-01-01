@@ -79,6 +79,7 @@ announcementRouter.get('/', menuRead, async (req, res) => {
   const status = typeof req.query.status === 'string' && req.query.status ? req.query.status.toUpperCase() : null;
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const where: Prisma.AnnouncementWhereInput = {
+    sumber: 'PORTAL',
     ...(status ? { status: status === 'SENT' ? { in: ['SENT', 'SENDING'] } : status } : {}),
     ...(q ? { judul: { contains: q, mode: 'insensitive' } } : {}),
   };

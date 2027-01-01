@@ -92,7 +92,7 @@ meAnnouncementRouter.post('/:id/dismiss', async (req, res) => {
   await prisma.announcementRecipient.updateMany({ where: { announcementId: id, jemaatId, readAt: null }, data: { readAt: now } });
   // Notifikasi di lonceng ikut ditandai dibaca.
   await prisma.notification.updateMany({
-    where: { jemaatId, type: 'ANNOUNCEMENT', readAt: null, actionUrl: `/announcement/${id}` },
+    where: { jemaatId, type: { in: ['ANNOUNCEMENT', 'BIRTHDAY_GREETING'] }, readAt: null, actionUrl: `/announcement/${id}` },
     data: { readAt: now },
   });
   scheduleBadgeSync(jemaatId);

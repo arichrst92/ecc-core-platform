@@ -4739,6 +4739,9 @@ model Announcement {
   startedAt      DateTime? @map("started_at")
   completedAt    DateTime? @map("completed_at")
   recipientCount Int       @default(0) @map("recipient_count")
+  // PORTAL = dibuat admin; ULANG_TAHUN = ucapan ulang tahun otomatis per jemaat
+  // (tidak tampil di daftar Portal / halaman publik).
+  sumber         String    @default("PORTAL") @db.VarChar(12)
   createdById    String?   @map("created_by_id") @db.Uuid
   updatedById    String?   @map("updated_by_id") @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at")
@@ -4747,6 +4750,7 @@ model Announcement {
   recipients AnnouncementRecipient[]
 
   @@index([status, scheduledAt])
+  @@index([sumber])
   @@map("announcement")
 }
 
